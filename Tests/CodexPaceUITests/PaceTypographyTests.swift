@@ -163,3 +163,31 @@ func timelineDiamondCentersOnItsMarkIncludingEndpoints(fraction: Double) throws 
         #expect(NSFont(name: "ABCAreal-\(weight.rawValue)", size: 14)?.familyName == "ABC Areal")
     }
 }
+
+@Test(arguments: [CGFloat(1), CGFloat(2)]) @MainActor
+func rowGlyphsMatchNativeTextAtOnePixelPerPoint(scale: CGFloat) throws {
+    let sample = "Banked reset"
+    let columnWidth: CGFloat = 200
+    // Share the origin modulo a whole column and the baseline, so the ink
+    // can be compared directly without a golden image tied to one macOS font.
+    let renderer = ImageRenderer(content: HStack(alignment: .firstTextBaseline, spacing: 0) {
+        PaceInkText(value: sample)
+            .environment(\.paceContentScale, scale)
+            .frame(width: columnWidth, alignment: .leading)
+        Text(sample).font(Font(NSFont.systemFont(ofSize: 14 * scale, weight: .medium)))
+            .frame(width: columnWidth, alignment: .leading)
+    }.foregroundStyle(.white).environment(\.displayScale, 1))
+    renderer.scale = 1
+    let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+    let width = Int(columnWidth)
+    #expect(bitmap.pixelsWide == width * 2)
+    var optical: [CGFloat] = [], native: [CGFloat] = []
+    for y in 0..<bitmap.pixelsHigh {
+        for x in 0..<width {
+            optical.append(try #require(bitmap.colorAt(x: x, y: y)).alphaComponent)
+            native.append(try #require(bitmap.colorAt(x: x + width, y: y)).alphaComponent)
+        }
+    }
+    #expect(native.contains { $0 > 0.9 })
+    #expect(optical.elementsEqual(native))
+}

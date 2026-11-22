@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Date and time widths never move the shared middle-dot position.
 struct AlignedTimestamp: View {
+    @Environment(\.paceContentScale) private var scale
     let date: Date
 
     var dateText: String {
@@ -15,15 +16,15 @@ struct AlignedTimestamp: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: PaceMenuLayout.timestampGap) {
+        HStack(alignment: .firstTextBaseline, spacing: PaceMenuLayout.timestampGap * scale) {
             PaceInkText(value: dateText, monospacedDigits: true).fixedSize()
-                .frame(width: PaceMenuLayout.timestampDateWidth, alignment: .trailing)
+                .frame(width: PaceMenuLayout.timestampDateWidth * scale, alignment: .trailing)
             PaceInkText(value: "·").fixedSize()
-                .frame(width: PaceMenuLayout.timestampSeparatorWidth)
+                .frame(width: PaceMenuLayout.timestampSeparatorWidth * scale)
             PaceInkText(value: timeText, monospacedDigits: true).fixedSize()
-                .frame(width: PaceMenuLayout.timestampTimeWidth, alignment: .leading)
+                .frame(width: PaceMenuLayout.timestampTimeWidth * scale, alignment: .leading)
         }
-        .frame(width: PaceMenuLayout.dateWidth, alignment: .leading)
+        .frame(width: PaceMenuLayout.dateWidth * scale, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(dateText), \(timeText)")
     }

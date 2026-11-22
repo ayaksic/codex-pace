@@ -76,45 +76,45 @@ public struct PaceMenuView: View {
     }
 
     private func scaledContent(presentsBuildDetails: Bool) -> some View {
-        ScaledLayout(scale: displayScale) {
-            VStack(spacing: PaceMenuLayout.groupGap) {
-                PaceToolbarLayout {
-                    header(presentsBuildDetails: presentsBuildDetails)
+        VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
+            PaceToolbarLayout(opticalInset: 1.25 * displayScale) {
+                header(presentsBuildDetails: presentsBuildDetails)
+                    // Native symbol bounds can round up at larger sizes.
+                    .frame(height: 16 * displayScale)
+            }
+            if let snapshot = model.snapshot {
+                metrics(snapshot)
+                comparison(snapshot)
+            } else {
+                unavailable
+            }
+            VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
+                if let snapshot = model.snapshot { details(snapshot) }
+                ForEach(model.visibleExpirationRows) { row in
+                    switch row {
+                    case .usageCredits: usageCredits
+                    case .bankedReset(let credit): bankedReset(credit)
+                    }
                 }
-                if let snapshot = model.snapshot {
-                    metrics(snapshot)
-                    comparison(snapshot)
-                } else {
-                    unavailable
+                if model.bankedResetCountWithoutDetails > 0 {
+                    Text(expirationDetailsUnavailableText)
+                        .font(.system(size: 12 * displayScale)).foregroundStyle(PaceColors.secondary)
+                        .frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
                 }
-                VStack(spacing: PaceMenuLayout.groupGap) {
-                    if let snapshot = model.snapshot { details(snapshot) }
-                    ForEach(model.visibleExpirationRows) { row in
-                        switch row {
-                        case .usageCredits: usageCredits
-                        case .bankedReset(let credit): bankedReset(credit)
-                        }
-                    }
-                    if model.bankedResetCountWithoutDetails > 0 {
-                        Text(expirationDetailsUnavailableText)
-                            .font(.system(size: 12)).foregroundStyle(PaceColors.secondary)
-                            .frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
-                    }
-                    if model.snapshot != nil, let error = model.errorMessage {
-                        Text(error)
-                            .font(.system(size: 12))
-                            .foregroundStyle(PaceColors.warning)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                if model.snapshot != nil, let error = model.errorMessage {
+                    Text(error)
+                        .font(.system(size: 12 * displayScale))
+                        .foregroundStyle(PaceColors.warning)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .font(.system(size: 13))
-            .padding(.horizontal, PaceMenuLayout.horizontalPadding)
-            .padding(.vertical, PaceMenuLayout.groupGap)
-            .frame(width: PaceMenuLayout.width)
-            .scaleEffect(displayScale, anchor: .topLeading)
         }
+        .font(.system(size: 13 * displayScale))
+        .padding(.horizontal, PaceMenuLayout.horizontalPadding * displayScale)
+        .padding(.vertical, PaceMenuLayout.groupGap * displayScale)
+        .frame(width: PaceMenuLayout.width * displayScale)
+        .environment(\.paceContentScale, displayScale)
         .fixedSize(horizontal: false, vertical: true)
         .background {
             GeometryReader { geometry in
@@ -125,7 +125,7 @@ public struct PaceMenuView: View {
     }
 
     private func header(presentsBuildDetails: Bool) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 12 * displayScale) {
             Button {
                 NSApplication.shared.terminate(nil)
             } label: {
@@ -149,7 +149,7 @@ public struct PaceMenuView: View {
                 isShowingIdleEditor = true
             } label: {
                 Image(systemName: "moon.zzz")
-                    .font(.system(size: 11))
+                    .font(.system(size: 11 * displayScale))
                     .foregroundStyle(model.plannedIdleSeconds > 0 ? Color.accentColor : .primary)
             }
             .buttonStyle(.plain)
@@ -157,10 +157,10 @@ public struct PaceMenuView: View {
             .accessibilityLabel("Adjust planned idle time")
             .disabled(model.remainingTargetSeconds <= 0)
             versionStatus(presentsBuildDetails: presentsBuildDetails)
-            Spacer()
+            Spacer(minLength: 8 * displayScale)
             if let countdown = model.nextRefreshCountdownFields {
                 Text(DurationDisplay(fields: countdown).compactText)
-                    .font(Font.system(size: 11))
+                    .font(Font.system(size: 11 * displayScale))
                     .foregroundStyle(PaceColors.secondary)
                     .monospacedDigit()
                     .help(model.nextRefreshAt.map { "Next update: \($0.formatted(date: .abbreviated, time: .complete))" } ?? "")
@@ -168,7 +168,8 @@ public struct PaceMenuView: View {
             if model.isRefreshing {
                 ProgressView()
                     .controlSize(.small)
-                    .scaleEffect(0.75)
+                    .scaleEffect(0.75 * displayScale)
+                    .frame(width: 16 * displayScale, height: 16 * displayScale)
             }
             Button {
                 Task { await model.refresh() }
@@ -183,7 +184,7 @@ public struct PaceMenuView: View {
                     isLargeDisplay.toggle()
                 } label: {
                     Text(isLargeDisplay ? "1×" : "2×")
-                        .font(Font.system(size: 12, weight: .medium))
+                        .font(Font.system(size: 12 * displayScale, weight: .medium))
                 }
                 .buttonStyle(.plain)
                 .help(isLargeDisplay ? "Use standard window size" : "Double window size")
@@ -200,7 +201,7 @@ public struct PaceMenuView: View {
                 .accessibilityLabel("Open Codex Pace window")
             }
         }
-        .padding(.horizontal, PaceMenuLayout.barInset)
+        .padding(.horizontal, PaceMenuLayout.barInset * displayScale)
         .frame(maxWidth: .infinity)
     }
 
@@ -221,8 +222,8 @@ public struct PaceMenuView: View {
     }
 
     private var metricDivider: some View {
-        Rectangle().fill(PaceColors.secondary.opacity(0.2)).frame(width: 1)
-            .offset(x: -PaceMenuLayout.columnGap / 2)
+        Rectangle().fill(PaceColors.secondary.opacity(0.2)).frame(width: displayScale)
+            .offset(x: -PaceMenuLayout.columnGap * displayScale / 2)
     }
 
     private func comparison(_ snapshot: PaceSnapshot) -> some View {
@@ -241,26 +242,24 @@ public struct PaceMenuView: View {
                     WeeklyTimelineBar(progress: timelineProgress)
                         .transition(.opacity)
                 } else {
-                    VStack(spacing: PaceMenuLayout.pairGap) {
+                    VStack(spacing: PaceMenuLayout.pairGap * displayScale) {
                         ComparisonBar(
                             value: weeklyWindow.usageRemainingPercent,
-                            color: PaceColors.usage,
-                            contentScale: displayScale
+                            color: PaceColors.usage
                         )
                         ComparisonBar(
                             value: weeklyWindow.timeRemainingPercent(at: model.now),
-                            color: PaceColors.time,
-                            contentScale: displayScale
+                            color: PaceColors.time
                         )
                     }
                     .transition(.opacity)
                 }
             }
-            .frame(height: PaceMenuLayout.comparisonHeight)
+            .frame(height: PaceMenuLayout.comparisonHeight * displayScale)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, PaceMenuLayout.barInset)
+        .padding(.horizontal, PaceMenuLayout.barInset * displayScale)
         .help(
             isShowingWeeklyTimeline
                 ? "Show remaining usage and time bars"
@@ -290,7 +289,7 @@ public struct PaceMenuView: View {
     }
 
     private func details(_: PaceSnapshot) -> some View {
-        VStack(spacing: PaceMenuLayout.groupGap) {
+        VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
             if model.plannedIdleSeconds > 0 {
                 PaceColumns { detailLabel("Planned idle") } middle: {
                     durationValue(model.plannedIdleFields)
@@ -339,7 +338,7 @@ public struct PaceMenuView: View {
 
     private var usageCredits: some View {
         PaceColumns {
-            VStack(spacing: PaceMenuLayout.groupGap) {
+            VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
                 detailLabel(model.compactUsageCreditBalanceText.map { "\($0) credits" } ?? "Credits unavailable")
                 if model.usageCreditReadingLabel == "Last known balance" {
                     PaceInkText(value: "Last known", font: .systemFont(ofSize: 11))
@@ -377,7 +376,7 @@ public struct PaceMenuView: View {
     }
 
     private var unavailable: some View {
-        VStack(spacing: PaceMenuLayout.groupGap) {
+        VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
             if model.isRefreshing {
                 Text("Reading Codex usage…")
                     .foregroundStyle(PaceColors.secondary)
@@ -385,7 +384,7 @@ public struct PaceMenuView: View {
                 Text("Usage unavailable")
                     .fontWeight(.medium)
                 Text(model.errorMessage ?? "Refresh to try again.")
-                    .font(Font.system(size: 12))
+                    .font(Font.system(size: 12 * displayScale))
                     .foregroundStyle(PaceColors.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -399,12 +398,12 @@ public struct PaceMenuView: View {
             isShowingBuildDetails.toggle()
             if isShowingBuildDetails { Task { await model.checkForUpdates() } }
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 8 * displayScale) {
                 Text(model.appBuildInfo.version)
                 Image(systemName: appUpdateStatusSymbol)
                     .foregroundStyle(appUpdateStatusColor)
             }
-            .font(Font.system(size: 11))
+            .font(Font.system(size: 11 * displayScale))
             .foregroundStyle(PaceColors.secondary)
             .contentShape(Rectangle())
         }
@@ -679,42 +678,6 @@ private struct BoundedContentLayout: Layout {
     }
 }
 
-private struct ScaledLayout: Layout {
-    let scale: CGFloat
-
-    func sizeThatFits(
-        proposal: ProposedViewSize,
-        subviews: Subviews,
-        cache: inout ()
-    ) -> CGSize {
-        guard let subview = subviews.first else { return .zero }
-        let contentSize = subview.sizeThatFits(
-            ProposedViewSize(
-                width: proposal.width.map { $0 / scale },
-                height: nil
-            )
-        )
-        return CGSize(width: contentSize.width * scale, height: contentSize.height * scale)
-    }
-
-    func placeSubviews(
-        in bounds: CGRect,
-        proposal: ProposedViewSize,
-        subviews: Subviews,
-        cache: inout ()
-    ) {
-        guard let subview = subviews.first else { return }
-        subview.place(
-            at: bounds.origin,
-            anchor: .topLeading,
-            proposal: ProposedViewSize(
-                width: bounds.width / scale,
-                height: nil
-            )
-        )
-    }
-}
-
 struct DurationDisplay {
     let days: String?
     let hours: String?
@@ -753,6 +716,7 @@ struct DurationDisplay {
 }
 
 struct PaceColumns<Leading: View, Middle: View, Trailing: View>: View {
+    @Environment(\.paceContentScale) private var scale
     let leading: Leading
     let middle: Middle
     let trailing: Trailing
@@ -763,30 +727,31 @@ struct PaceColumns<Leading: View, Middle: View, Trailing: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: PaceMenuLayout.columnGap) {
+        HStack(alignment: .firstTextBaseline, spacing: PaceMenuLayout.columnGap * scale) {
             ZStack(alignment: Alignment(horizontal: .center, vertical: .firstTextBaseline)) {
                 Color.clear.frame(width: 0, height: 0); leading
             }
-                .frame(width: PaceMenuLayout.labelWidth)
+                .frame(width: PaceMenuLayout.labelWidth * scale)
             ZStack(alignment: Alignment(horizontal: .center, vertical: .firstTextBaseline)) {
                 Color.clear.frame(width: 0, height: 0); middle
             }
-                .frame(width: PaceMenuLayout.countdownWidth)
+                .frame(width: PaceMenuLayout.countdownWidth * scale)
             ZStack(alignment: Alignment(horizontal: .center, vertical: .firstTextBaseline)) {
                 Color.clear.frame(width: 0, height: 0); trailing
             }
-                .frame(width: PaceMenuLayout.dateWidth)
+                .frame(width: PaceMenuLayout.dateWidth * scale)
         }
-        .frame(minHeight: PaceMenuLayout.rowHeight)
+        .frame(minHeight: PaceMenuLayout.rowHeight * scale)
     }
 }
 
 /// Center the common h/m/s block; the optional day prefix never shifts its unit columns.
 struct AlignedCountdown: View {
+    @Environment(\.paceContentScale) private var scale
     let fields: DurationFields
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: PaceMenuLayout.durationGap) {
+        HStack(alignment: .firstTextBaseline, spacing: PaceMenuLayout.durationGap * scale) {
             part(String(fields.hours), unit: "h")
                 .opacity(display.hours == nil ? 0 : 1)
             part(String(fields.minutes), unit: "m")
@@ -796,10 +761,10 @@ struct AlignedCountdown: View {
         .overlay(alignment: .leading) {
             if fields.days > 0 {
                 part(String(fields.days), unit: "d")
-                    .offset(x: -PaceMenuLayout.durationPartWidth - PaceMenuLayout.durationGap)
+                    .offset(x: -(PaceMenuLayout.durationPartWidth + PaceMenuLayout.durationGap) * scale)
             }
         }
-        .offset(x: PaceMenuLayout.countdownOffset)
+        .offset(x: PaceMenuLayout.countdownOffset * scale)
         .font(PaceTypography.rowFont).monospacedDigit().lineLimit(1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(display.accessibilityLabel)
@@ -810,24 +775,27 @@ struct AlignedCountdown: View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             // Reserve both digit positions without displaying a leading zero.
             PaceInkText(value: number, monospacedDigits: true).fixedSize()
-                .frame(width: PaceMenuLayout.durationNumberWidth, alignment: .trailing)
-            PaceInkText(value: unit).frame(width: PaceMenuLayout.durationUnitWidth, alignment: .leading)
+                .frame(width: PaceMenuLayout.durationNumberWidth * scale, alignment: .trailing)
+            PaceInkText(value: unit).frame(width: PaceMenuLayout.durationUnitWidth * scale, alignment: .leading)
         }
     }
 }
 
 private struct MetricView: View {
+    @Environment(\.paceContentScale) private var scale
     let label: String
     let value: String
     let color: Color
 
     var body: some View {
-        VStack(spacing: PaceMenuLayout.pairGap) {
+        VStack(spacing: PaceMenuLayout.pairGap * scale) {
             PaceInkText(value: value, font: PaceTypography.metricNativeFont(size: 34), tracking: 0.5,
                         lineReference: PaceTypography.metricLineReference)
                 .foregroundStyle(color)
-            Text(label.lowercased()).font(.system(size: 10, weight: .medium)).foregroundStyle(color)
-                .padding(.horizontal, 7).padding(.vertical, 2)
+            Text(label.lowercased()).font(.system(size: 10 * scale, weight: .medium)).foregroundStyle(color)
+                // Keep the preset's original line box as native font leading changes with size.
+                .frame(height: 13 * scale)
+                .padding(.horizontal, 7 * scale).padding(.vertical, 2 * scale)
                 .background(Capsule().fill(color.opacity(0.17)))
         }
         .frame(maxWidth: .infinity)
@@ -846,11 +814,11 @@ enum ComparisonBarGeometry {
 }
 
 private struct ComparisonBar: View {
+    @Environment(\.paceContentScale) private var scale
     @Environment(\.displayScale) private var backingScale
 
     let value: Double
     let color: Color
-    let contentScale: CGFloat
 
     var body: some View {
         Group {
@@ -862,7 +830,7 @@ private struct ComparisonBar: View {
                         .fill(color)
                         .frame(width: proxy.size.width * min(100, max(0, value)) / 100)
                     Canvas { context, size in
-                        let pixelScale = max(1, backingScale * contentScale)
+                        let pixelScale = max(1, backingScale)
                         let fillWidth = size.width * min(100, max(0, value)) / 100
 
                         for x in ComparisonBarGeometry.ticks(width: size.width, pixelScale: pixelScale) {
@@ -882,7 +850,7 @@ private struct ComparisonBar: View {
                     .mask(Capsule())
                 }
             }
-            .frame(height: PaceMenuLayout.barHeight)
+            .frame(height: PaceMenuLayout.barHeight * scale)
         }
     }
 }
@@ -910,6 +878,7 @@ struct WeeklyTimelineProgress: Equatable {
 }
 
 struct WeeklyTimelineBar: View {
+    @Environment(\.paceContentScale) private var scale
     private static let dayCount = 7
 
     let progress: WeeklyTimelineProgress
@@ -921,7 +890,7 @@ struct WeeklyTimelineBar: View {
                 let markerX = proxy.size.width * progress.elapsedFraction
 
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 2)
+                    RoundedRectangle(cornerRadius: 2 * scale)
                         .fill(.quaternary)
                     Rectangle()
                         .fill(PaceColors.usage)
@@ -937,20 +906,20 @@ struct WeeklyTimelineBar: View {
                             context.stroke(
                                 divider,
                                 with: .color(.primary.opacity(0.45)),
-                                lineWidth: 0.5
+                                lineWidth: 0.5 * scale
                             )
                         }
 
                     }
-                    RoundedRectangle(cornerRadius: 2)
-                        .strokeBorder(.primary.opacity(0.22), lineWidth: 0.5)
+                    RoundedRectangle(cornerRadius: 2 * scale)
+                        .strokeBorder(.primary.opacity(0.22), lineWidth: 0.5 * scale)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 2))
+                .clipShape(RoundedRectangle(cornerRadius: 2 * scale))
                 .overlay {
                     TimelineDiamond()
                         .fill(.black)
-                        .overlay { TimelineDiamond().stroke(.white, lineWidth: 0.75) }
-                        .frame(width: 7, height: 7)
+                        .overlay { TimelineDiamond().stroke(.white, lineWidth: 0.75 * scale) }
+                        .frame(width: 7 * scale, height: 7 * scale)
                         .position(x: markerX, y: proxy.size.height / 2)
                 }
             }

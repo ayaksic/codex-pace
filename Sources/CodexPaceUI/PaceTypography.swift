@@ -59,6 +59,11 @@ public enum PaceTypography {
     }
 }
 
+// Menu magnification is independent of the screen’s backing pixel density.
+extension EnvironmentValues {
+    @Entry var paceContentScale: CGFloat = 1
+}
+
 /// Shared spacing sources keep peer elements equally separated at either scale.
 enum PaceMenuLayout {
     static let width: CGFloat = 466
@@ -107,6 +112,7 @@ struct PaceTextLineMetrics: Sendable {
 /// Keep complete glyphs and normal font sizes, with stable optical line metrics.
 /// Text is never clipped to the line box.
 struct PaceInkText: View {
+    @Environment(\.paceContentScale) private var scale
     let value: String
     var font: NSFont = PaceTypography.rowNativeFont
     var tracking: CGFloat = 0
@@ -115,9 +121,10 @@ struct PaceInkText: View {
 
     var body: some View {
         let metrics = PaceTextLineMetrics(font: font, reference: lineReference)
-        PaceTextInkLayout(top: metrics.top, bottom: metrics.bottom) {
-            Text(value).font(monospacedDigits ? Font(font).monospacedDigit() : Font(font))
-                .tracking(tracking).lineLimit(1)
+        let nativeFont = scale == 1 ? font : NSFontManager.shared.convert(font, toSize: font.pointSize * scale)
+        PaceTextInkLayout(top: metrics.top * scale, bottom: metrics.bottom * scale) {
+            Text(value).font(monospacedDigits ? Font(nativeFont).monospacedDigit() : Font(nativeFont))
+                .tracking(tracking * scale).lineLimit(1)
         }
     }
 }
@@ -125,7 +132,7 @@ struct PaceInkText: View {
 /// SF Symbols include a small clear inset in their native image bounds.
 /// Exclude it from stack measurement while retaining the full controls and icons.
 struct PaceToolbarLayout: Layout {
-    private let opticalInset: CGFloat = 1.25
+    let opticalInset: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let size = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))

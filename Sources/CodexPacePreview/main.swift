@@ -10,6 +10,7 @@ struct CodexPacePreview {
         let arguments = Array(CommandLine.arguments.dropFirst())
         let outputPath = arguments.first(where: { !$0.hasPrefix("--") })
             ?? "/tmp/codex-pace-preview.png"
+        let requestedScreen = arguments.first { $0.hasPrefix("--screen=") }.map { String($0.dropFirst("--screen=".count)) }
         let colorScheme: ColorScheme = arguments.contains("--dark")
             ? .dark
             : .light
@@ -131,7 +132,7 @@ struct CodexPacePreview {
             .background(Color(nsColor: .windowBackgroundColor))
             .environment(\.colorScheme, colorScheme)
             .accentColor(arguments.contains("--alternate-accent") ? .red : nil)
-        if arguments.contains("--credit-alert") || showsUsageResetAlert || showsExpiryAlert || arguments.contains("--native") {
+        if arguments.contains("--credit-alert") || showsUsageResetAlert || showsExpiryAlert || arguments.contains("--native") || requestedScreen != nil {
             // Native hosting also captures scroll views and macOS buttons that ImageRenderer omits.
             let app = NSApplication.shared
             app.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
@@ -140,12 +141,22 @@ struct CodexPacePreview {
                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = view
+            if let requestedScreen {
+                guard let screen = NSScreen.screens.first(where: { $0.localizedName == requestedScreen }) else {
+                    throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "Display “\(requestedScreen)” is unavailable."])
+                }
+                window.setFrameTopLeftPoint(NSPoint(x: screen.visibleFrame.midX - view.fittingSize.width / 2,
+                                                    y: screen.visibleFrame.maxY - 60))
+            }
             window.orderFront(nil)
             defer { window.close() }
             view.layoutSubtreeIfNeeded()
             RunLoop.main.run(until: Date().addingTimeInterval(0.1))
             window.setContentSize(view.fittingSize)
             view.layoutSubtreeIfNeeded()
+            if let screen = window.screen {
+                print("Hosted on \(screen.localizedName), backing scale \(window.backingScaleFactor)")
+            }
             guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
                 throw CocoaError(.fileWriteUnknown)
             }
