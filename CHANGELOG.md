@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.0 — 2026-11-27
+
+- Show the weekly reset’s weekday, date, and local time above its marker on the combined-plan timeline. The shaded final window ends when the banked reset expires.
+
+## 2.3.0 — 2026-11-27
+
+- Pace across a weekly refresh when a banked reset expires in the following week. Compare the full plan’s remaining budget and time, with the current and upcoming allowances shown underneath.
+
 ## 2.2.3 — 2026-11-13
 
 - Remove the inline “Edit” button from Planned idle. The moon button opens the editor.

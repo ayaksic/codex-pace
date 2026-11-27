@@ -14,6 +14,7 @@ public struct PaceMenuView: View {
     @State private var isShowingCreditEditor = false
     @State private var isShowingBuildDetails = false
     @State private var isShowingResetEditor = false
+    @State private var isShowingPlanDetails = false
     @State private var isShowingIdleEditor = false
     @State private var isShowingWeeklyTimeline: Bool
     private let showsDisplaySizeControl: Bool
@@ -83,8 +84,12 @@ public struct PaceMenuView: View {
                     .frame(height: 16 * displayScale)
             }
             if let snapshot = model.snapshot {
-                metrics(snapshot)
-                comparison(snapshot)
+                if let plan = model.allowancePlan {
+                    allowanceSummary(plan, weeklyReset: snapshot.weeklyWindow.resetsAt)
+                } else {
+                    metrics(snapshot)
+                    comparison(snapshot)
+                }
             } else {
                 unavailable
             }
@@ -205,6 +210,66 @@ public struct PaceMenuView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private func allowanceSummary(_ plan: AllowancePlan, weeklyReset: Date) -> some View {
+        let date = plan.deadline.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+        let resetDate = weeklyReset.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
+        let resetLabel = "Weekly reset · \(resetDate)"
+        let activeSeconds = model.activeTimeRemainingSeconds
+        let timeLeft = plan.timeRemainingPercent(at: model.now, activeSeconds: activeSeconds)
+        let delta = plan.budgetRemainingPercent - timeLeft
+        let state = PaceViewModel.displayedPaceState(delta: delta)
+        let gap = PaceViewModel.formattedPaceGap(delta, state: state) + "%"
+        let canPace = activeSeconds > 0 && plan.availableNow > 0
+        let action: String = if activeSeconds == 0 { "No active time" }
+            else if plan.availableNow == 0 { "Awaiting reset" }
+            else { switch state {
+                case .ahead: "Speed up"
+                case .behind: "Slow down"
+                case .onPace: "On pace"
+            } }
+        let (balanceText, timeText) = plan.percentageLabels(timeLeft: timeLeft)
+        return VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
+            PaceColumns {
+                MetricView(label: "Budget left", value: balanceText, color: PaceColors.usage)
+            } middle: {
+                MetricView(label: model.plannedIdleSeconds > 0 ? "Active time left" : "Time left", value: timeText, color: PaceColors.time)
+                    .overlay(alignment: .leading) { metricDivider }
+            } trailing: {
+                MetricView(label: action, value: canPace ? gap : "—",
+                           color: canPace ? statusColor(state) : PaceColors.secondary)
+                    .overlay(alignment: .leading) { metricDivider }
+            }
+            comparisonBars(budgetLeft: plan.budgetRemainingPercent, timeLeft: timeLeft,
+                           days: (plan.deadline.timeIntervalSince(plan.startsAt) - model.plannedIdleSeconds) / 86_400,
+                           resetMarker: (plan.resetMarkerFraction(reset: weeklyReset, now: model.now, timeLeftPercent: timeLeft), resetLabel),
+                           description: "Combined-plan timeline through \(date). \(resetLabel).",
+                           remaining: "\(balanceText) of plan budget left, \(timeText) of plan time left")
+            Button { isShowingPlanDetails.toggle() } label: {
+                VStack(spacing: PaceMenuLayout.pairGap * displayScale) {
+                    Text("\(percent(plan.availableNow, places: 0)) available now + 100% at reset = \(percent(plan.total, places: 0))")
+                    Text("After the weekly reset, you’ll have \(plan.timeToUseNextAllowance(after: weeklyReset)) to use the next 100%.")
+                    Text("Banked reset expires \(date)")
+                        .foregroundStyle(PaceColors.secondary)
+                }
+                .font(.system(size: 13 * displayScale))
+                .multilineTextAlignment(.center)
+            }
+            .buttonStyle(.plain)
+            .help("Show hourly pace and allowance details")
+            .popover(isPresented: $isShowingPlanDetails) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Budget through \(date)").font(.headline)
+                    Text("\(percent(plan.availableNow, places: 0)) available now + 100% at the weekly reset.")
+                    if let rate = plan.hourlyRate(activeSeconds: activeSeconds) {
+                        Text("Target pace: \(percent(rate, places: 2)) of one weekly allowance per \(model.plannedIdleSeconds > 0 ? "active " : "")hour.")
+                    }
+                }
+                .padding()
+                .frame(width: 310, alignment: .leading)
+            }
+        }
+    }
+
     private func metrics(_ snapshot: PaceSnapshot) -> some View {
         let weeklyWindow = model.effectiveWeeklyWindow ?? snapshot.weeklyWindow
         return PaceColumns {
@@ -228,10 +293,15 @@ public struct PaceMenuView: View {
 
     private func comparison(_ snapshot: PaceSnapshot) -> some View {
         let weeklyWindow = model.effectiveWeeklyWindow ?? snapshot.weeklyWindow
-        let timelineProgress = WeeklyTimelineProgress(
-            window: weeklyWindow,
-            at: model.now
-        )
+        return comparisonBars(budgetLeft: weeklyWindow.usageRemainingPercent,
+                              timeLeft: weeklyWindow.timeRemainingPercent(at: model.now),
+                              days: 7, description: model.timelineDescription,
+                              remaining: comparisonAccessibilityValue(for: weeklyWindow))
+    }
+
+    private func comparisonBars(budgetLeft: Double, timeLeft: Double, days: Double,
+                                resetMarker: (fraction: Double, label: String)? = nil, description: String, remaining: String) -> some View {
+        let timelineProgress = WeeklyTimelineProgress(budgetLeft: budgetLeft, timeLeft: timeLeft)
         return Button {
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                 isShowingWeeklyTimeline.toggle()
@@ -239,23 +309,23 @@ public struct PaceMenuView: View {
         } label: {
             Group {
                 if isShowingWeeklyTimeline {
-                    WeeklyTimelineBar(progress: timelineProgress)
+                    WeeklyTimelineBar(progress: timelineProgress, dayCount: days, resetMarker: resetMarker)
                         .transition(.opacity)
                 } else {
                     VStack(spacing: PaceMenuLayout.pairGap * displayScale) {
                         ComparisonBar(
-                            value: weeklyWindow.usageRemainingPercent,
+                            value: budgetLeft,
                             color: PaceColors.usage
                         )
                         ComparisonBar(
-                            value: weeklyWindow.timeRemainingPercent(at: model.now),
+                            value: timeLeft,
                             color: PaceColors.time
                         )
                     }
                     .transition(.opacity)
                 }
             }
-            .frame(height: PaceMenuLayout.comparisonHeight * displayScale)
+            .frame(height: (PaceMenuLayout.comparisonHeight + (isShowingWeeklyTimeline && resetMarker != nil ? 14 : 0)) * displayScale)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -263,22 +333,22 @@ public struct PaceMenuView: View {
         .help(
             isShowingWeeklyTimeline
                 ? "Show remaining usage and time bars"
-                : model.timelineDescription
+                : description
         )
         .accessibilityLabel(
             isShowingWeeklyTimeline
-                ? model.timelineDescription
+                ? description
                 : "Usage and time remaining"
         )
         .accessibilityValue(
             isShowingWeeklyTimeline && model.plannedIdleSeconds == 0
                 ? timelineProgress.accessibilityValue
-                : comparisonAccessibilityValue(for: weeklyWindow)
+                : remaining
         )
         .accessibilityHint(
             isShowingWeeklyTimeline
                 ? "Shows the remaining usage and time bars"
-                : model.timelineDescription
+                : description
         )
     }
 
@@ -298,12 +368,14 @@ public struct PaceMenuView: View {
                     durationValue(model.activeTimeRemainingFields)
                 } trailing: { EmptyView() }
             }
-            if runoutPrecedesStoppage(runout: model.projectedRunoutAt, stoppage: model.stoppageEndsAt) {
-                runoutRow
-                paceTimeRow
-            } else {
-                paceTimeRow
-                runoutRow
+            if model.allowancePlan == nil {
+                if runoutPrecedesStoppage(runout: model.projectedRunoutAt, stoppage: model.stoppageEndsAt) {
+                    runoutRow
+                    paceTimeRow
+                } else {
+                    paceTimeRow
+                    runoutRow
+                }
             }
             ForEach(model.visibleResetCountdownTargets, id: \.date) { target in
                 PaceColumns { detailLabel(resetLabel(for: target.kind)) } middle: {
@@ -860,10 +932,12 @@ struct WeeklyTimelineProgress: Equatable {
     let elapsedFraction: Double
 
     init(window: UsageWindow, at date: Date) {
-        usageUsedFraction = Self.clamp(window.usedPercent / 100)
-        elapsedFraction = Self.clamp(
-            1 - window.timeRemainingPercent(at: date) / 100
-        )
+        self.init(budgetLeft: window.usageRemainingPercent, timeLeft: window.timeRemainingPercent(at: date))
+    }
+
+    init(budgetLeft: Double, timeLeft: Double) {
+        usageUsedFraction = Self.clamp(1 - budgetLeft / 100)
+        elapsedFraction = Self.clamp(1 - timeLeft / 100)
     }
 
     var accessibilityValue: String {
@@ -879,12 +953,23 @@ struct WeeklyTimelineProgress: Equatable {
 
 struct WeeklyTimelineBar: View {
     @Environment(\.paceContentScale) private var scale
-    private static let dayCount = 7
 
     let progress: WeeklyTimelineProgress
+    var dayCount: Double = 7
+    var resetMarker: (fraction: Double, label: String)? = nil
 
     var body: some View {
-        Group {
+        VStack(spacing: 2 * scale) {
+            if let resetMarker {
+                GeometryReader { proxy in
+                    Text(resetMarker.label)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .font(.system(size: 10 * scale, weight: .semibold))
+                        .frame(width: proxy.size.width * resetMarker.fraction, alignment: .trailing)
+                }
+                .frame(height: 12 * scale)
+            }
             GeometryReader { proxy in
                 let usageWidth = proxy.size.width * progress.usageUsedFraction
                 let markerX = proxy.size.width * progress.elapsedFraction
@@ -896,9 +981,9 @@ struct WeeklyTimelineBar: View {
                         .fill(PaceColors.usage)
                         .frame(width: usageWidth)
                     Canvas { context, size in
-                        let dayWidth = size.width / Double(Self.dayCount)
+                        let dayWidth = size.width / max(1, dayCount)
 
-                        for day in 1..<Self.dayCount {
+                        for day in 1..<max(1, Int(ceil(dayCount))) {
                             let x = dayWidth * Double(day)
                             var divider = Path()
                             divider.move(to: CGPoint(x: x, y: 0))
@@ -910,6 +995,17 @@ struct WeeklyTimelineBar: View {
                             )
                         }
 
+                    }
+                    if let resetMarker {
+                        let resetX = proxy.size.width * resetMarker.fraction
+                        Rectangle()
+                            .fill(PaceColors.time.opacity(0.22))
+                            .frame(width: proxy.size.width - resetX)
+                            .offset(x: resetX)
+                        Rectangle()
+                            .fill(PaceColors.time)
+                            .frame(width: 2 * scale)
+                            .position(x: resetX, y: proxy.size.height / 2)
                     }
                     RoundedRectangle(cornerRadius: 2 * scale)
                         .strokeBorder(.primary.opacity(0.22), lineWidth: 0.5 * scale)

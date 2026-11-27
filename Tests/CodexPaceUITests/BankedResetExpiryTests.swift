@@ -224,3 +224,61 @@ func expiryWarningWindowIsPersistentNonblockingAndUsesEqualPeerGaps() throws {
     #expect(!source.contains(".padding(.top"))
     #expect(!source.contains(".padding(.bottom"))
 }
+
+@MainActor @Test
+func allowancePlanSpansOneRefreshAndRecalculatesAfterRollover() throws {
+    let h = ExpiryHarness()
+    defer { h.cleanUp() }
+    let reset = expiryFixtureNow.addingTimeInterval(7 * 86_400)
+    let now = reset.addingTimeInterval(-(3 * 86_400 + 17 * 3_600 + 47 * 60))
+    let expiry = reset.addingTimeInterval(12 * 3_600 + 38 * 60)
+    let credits = [credit(expires: expiry)]
+    let model = h.model(snapshot: reading(at: now, credits: credits, used: 52), now: now)
+    let plan = try #require(model.allowancePlan)
+    #expect(plan.deadline == expiry)
+    #expect(model.menuBarText == "74.0% / 56.7%")
+    #expect(plan.total == 148)
+    #expect(plan.budgetRemainingPercent == 74)
+    #expect(plan.availableNow == 48)
+    let resetWindowText = Duration.seconds(12 * 3_600 + 38 * 60)
+        .formatted(.units(allowed: [.days, .hours, .minutes], width: .abbreviated))
+    #expect(plan.timeToUseNextAllowance(after: reset) == resetWindowText)
+    let target = plan.timeRemainingPercent(at: now, activeSeconds: model.activeTimeRemainingSeconds)
+    let resetPosition = plan.resetMarkerFraction(reset: reset, now: now, timeLeftPercent: target)
+    #expect(abs(resetPosition - reset.timeIntervalSince(plan.startsAt) / expiry.timeIntervalSince(plan.startsAt)) < 0.000001)
+    #expect(abs(target - 56.7) < 0.05)
+    let timeline = WeeklyTimelineProgress(budgetLeft: plan.budgetRemainingPercent, timeLeft: target)
+    #expect(abs(timeline.usageUsedFraction - 0.26) < 0.0001)
+    #expect(abs(timeline.elapsedFraction - 0.433) < 0.001)
+    #expect(PaceViewModel.displayedPaceState(delta: plan.budgetRemainingPercent - target) == .ahead)
+    #expect(abs(try #require(plan.hourlyRate(activeSeconds: model.activeTimeRemainingSeconds)) - 1.445) < 0.001)
+    model.setPlannedIdleHours(8)
+    #expect(model.menuBarText == "74.0% / 54.7%")
+    #expect(model.activeTimeRemainingSeconds == expiry.timeIntervalSince(now) - 8 * 3_600)
+    model.setManualResetAt(now.addingTimeInterval(3_600))
+    #expect(model.allowancePlan == nil)
+    model.clearManualReset()
+    let fresh = PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: 0, durationMinutes: 10_080,
+                            resetsAt: reset.addingTimeInterval(7 * 86_400)), fetchedAt: reset,
+                            rateLimitResetCredits: RateLimitResetCredits(availableCount: 1, credits: credits))
+    model.applyFreshSnapshot(fresh, now: reset)
+    #expect(model.allowancePlan == nil)
+    #expect(model.effectiveWeeklyWindow?.usageRemainingPercent == 100)
+    #expect(model.displayedResetAt == expiry)
+    model.applyFreshSnapshot(fresh, now: expiry)
+    #expect(model.allowancePlan == nil)
+}
+
+
+@Test @MainActor func combinedAllowancePaceUsesBothAllowancesAndActiveTime() {
+    let start = expiryFixtureNow
+    let expiry = start.addingTimeInterval(200 * 3_600)
+    let now = start.addingTimeInterval(50 * 3_600)
+    for (available, expected) in [(40.0, PaceState.behind), (50.0, .onPace), (60.0, .ahead)] {
+        let plan = AllowancePlan(startsAt: start, deadline: expiry, availableNow: available)
+        let target = plan.timeRemainingPercent(at: now, activeSeconds: 150 * 3_600)
+        #expect(target == 75)
+        #expect(PaceViewModel.displayedPaceState(delta: plan.budgetRemainingPercent - target) == expected)
+        #expect(plan.timeRemainingPercent(at: now, activeSeconds: 100 * 3_600) < target)
+    }
+}

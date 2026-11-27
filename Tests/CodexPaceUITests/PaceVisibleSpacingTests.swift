@@ -19,7 +19,7 @@ func visibleSpacingMatchesTheRequestedPairsAndGroups(large: Bool) throws {
         fetchedAt: now, creditBalance: "62500.125",
         rateLimitResetCredits: RateLimitResetCredits(availableCount: 1, credits: [
             RateLimitResetCredit(id: "spacing-fixture", resetType: "codexRateLimits", status: "available",
-                grantedAt: now, expiresAt: now.addingTimeInterval(12 * 86_400))
+                grantedAt: now, expiresAt: now.addingTimeInterval(15 * 86_400))
         ]))
     let model = PaceViewModel(snapshot: snapshot, now: now, pollingEnabled: false, defaults: defaults)
     model.setCreditExpirationNote(try #require(CreditExpirationNote("2026-12-31")))

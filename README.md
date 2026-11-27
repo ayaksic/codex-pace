@@ -108,6 +108,16 @@ for an earlier deadline; the unlabeled timeline ends at that deadline; its help 
 used, expires, or becomes unavailable, pacing selects the next applicable target.
 The expiration itself does not automatically apply a banked reset.
 
+When the earliest known banked reset expires between the next two weekly
+refreshes, the main view combines today's balance with the 100% available at
+the next refresh. The blue tile and bar show the percentage of the full two-allowance
+budget left. The purple tile and bar show the percentage of plan time left,
+excluding planned idle time. The menu bar shows these same two percentages in
+budget / time order. The signed difference drives Speed up or Slow down.
+The summary underneath shows the balance available now and the time from the weekly refresh to banked reset expiration. Click the bars to switch between paired bars and a single plan timeline. A labeled line marks the weekly reset on the timeline, and the shaded section runs from that reset to expiration. Click the summary for the hourly target. After the weekly refresh, the main view resumes single-window
+pacing toward the expiration using the refreshed balance. An active manual
+reset estimate takes precedence over the combined plan.
+
 During each available banked reset's final 12 hours, Codex Pace presents an hourly
 warning at 12, 11, …, 1 hour remaining. A floating window comes forward with a sound
 and an attention request, and remains until acknowledged. Acknowledgment does not

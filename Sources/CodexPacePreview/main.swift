@@ -51,7 +51,7 @@ struct CodexPacePreview {
         } else {
             Date(timeIntervalSince1970: 1_787_679_109)
         }
-        let firstResetLifetime: TimeInterval = if reviewsSpacing { 12 * 86_400 }
+        let firstResetLifetime: TimeInterval = if reviewsSpacing { 15 * 86_400 }
             else if showsBehindExample { 0.718 * 7 * 86_400 }
             else if arguments.contains("--banked-reset-week") { 6 * 86_400 + 4_600 }
             else { 11 * 3_600 }
