@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.3 — 2026-11-27
+
+- Use the current weekly allowance and its reported reset for pacing. Show each banked expiration separately.
+- Replace the what-if target and rate grid with one forecast line that compares projected zero with the weekly refresh and banked expiration.
+- Follow the fresh seven-day window Codex reports after manual redemption.
+
 ## 3.1.2 — 2026-11-27
 
 - Show “Redeem now” when Pace relaunches at zero in a new weekly window after an offline redemption. A dismissed alert stays quiet on relaunch within the same window.

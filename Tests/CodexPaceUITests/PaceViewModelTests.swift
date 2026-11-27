@@ -625,7 +625,7 @@ private let cleanBuildInfo = AppBuildInfo(
 }
 
 @MainActor
-@Test func countsDownToEarliestBankedResetExpiryBeforeNaturalReset() {
+@Test func retainsTheNaturalResetWithEarlierBankedExpiry() {
     let now = Date(timeIntervalSince1970: 2_000_000_000)
     let naturalResetAt = now.addingTimeInterval(4 * 24 * 3_600)
     let earliestExpiry = now.addingTimeInterval(18 * 3_600)
@@ -668,7 +668,7 @@ private let cleanBuildInfo = AppBuildInfo(
 
     #expect(
         model.resetCountdownTarget
-            == ResetCountdownTarget(date: earliestExpiry, kind: .bankedResetExpiry)
+            == ResetCountdownTarget(date: naturalResetAt, kind: .natural)
     )
     #expect(model.availableBankedResetCount == 3)
     #expect(model.availableBankedResetCredits.map(\.id) == ["earlier", "later"])
@@ -681,6 +681,7 @@ private let cleanBuildInfo = AppBuildInfo(
             == ResetCountdownTarget(date: manualEstimate, kind: .manualEstimate)
     )
 
+    model.clearManualReset()
     let afterExpiryModel = PaceViewModel(
         snapshot: snapshot,
         now: earliestExpiry,
@@ -689,11 +690,9 @@ private let cleanBuildInfo = AppBuildInfo(
     )
     #expect(
         afterExpiryModel.resetCountdownTarget
-            == ResetCountdownTarget(
-                date: now.addingTimeInterval(2 * 24 * 3_600),
-                kind: .bankedResetExpiry
-            )
+            == ResetCountdownTarget(date: naturalResetAt, kind: .natural)
     )
+    #expect(afterExpiryModel.availableBankedResetCredits.map(\.id) == ["later"])
 }
 
 @MainActor

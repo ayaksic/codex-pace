@@ -14,10 +14,6 @@ public struct PaceMenuView: View {
     @State private var isShowingCreditEditor = false
     @State private var isShowingBuildDetails = false
     @State private var isShowingResetEditor = false
-    @State private var isEditingZeroTarget = false
-    @State private var draftZeroTarget = Date()
-    @State private var isShowingWeeklyDetails = false
-    @State private var isShowingWhatIf = false
     @State private var isShowingIdleEditor = false
     @State private var isShowingWeeklyTimeline: Bool
     private let showsDisplaySizeControl: Bool
@@ -80,29 +76,38 @@ public struct PaceMenuView: View {
     }
 
     private func scaledContent(presentsBuildDetails: Bool) -> some View {
-        VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
+        let forecast = model.bankedResetForecastText
+        return VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
             PaceToolbarLayout(opticalInset: 1.25 * displayScale) {
                 header(presentsBuildDetails: presentsBuildDetails)
                     // Native symbol bounds can round up at larger sizes.
                     .frame(height: 16 * displayScale)
             }
             if let snapshot = model.snapshot {
-                if let plan = model.allowancePlan {
-                    allowanceSummary(plan, weeklyWindow: snapshot.weeklyWindow)
-                } else {
-                    metrics(paceLabel: model.paceMetricLabel, paceColor: headerColor)
-                    comparison(snapshot)
-                }
+                metrics(paceLabel: forecast == nil || model.paceMetricValue == nil || model.paceMetricState == .onPace
+                            ? model.paceMetricLabel : "Pace gap",
+                        paceColor: headerColor)
+                comparison(snapshot)
             } else {
                 unavailable
             }
             VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
-                if let snapshot = model.snapshot { details(snapshot) }
+                if model.snapshot != nil { details(showsPaceTiming: forecast == nil) }
                 ForEach(model.visibleExpirationRows) { row in
                     switch row {
                     case .usageCredits: usageCredits
                     case .bankedReset(let credit): bankedReset(credit)
                     }
+                }
+                if let forecast {
+                    Text(forecast)
+                        .font(.system(size: 12 * displayScale))
+                        .foregroundStyle(PaceColors.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(height: 16 * displayScale)
+                        .help("Usual pace uses the weekly average and includes planned idle. The weekly refresh ends the chance to use this week first. The Banked expiry row shows the actual redemption deadline. Redeeming in Codex starts a fresh seven-day window.")
                 }
                 if model.bankedResetCountWithoutDetails > 0 {
                     Text(expirationDetailsUnavailableText)
@@ -213,176 +218,6 @@ public struct PaceMenuView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func allowanceSummary(_ plan: AllowancePlan, weeklyWindow: UsageWindow) -> some View {
-        let weeklyReset = weeklyWindow.resetsAt
-        let resetDate = weeklyReset.formatted(.dateTime.weekday().hour().minute())
-        let exhausted = plan.availableNow == 0
-        let zero = model.projectedWeeklyZero
-        return VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
-            VStack(spacing: PaceMenuLayout.pairGap * displayScale) {
-                if exhausted {
-                    Text("Redeem now").font(.headline)
-                    Text("Your weekly balance is at zero.")
-                } else if let zero, zero >= model.now {
-                    Text(zero < weeklyReset ? "Keep your usual pace and wait for ‘Redeem now’" : "Speed up")
-                        .font(.system(size: 17 * displayScale, weight: .semibold))
-                    Text("Projected zero · " + zero.formatted(.dateTime.weekday(.wide).hour().minute()))
-                } else {
-                    Text("\(percent(plan.availableNow, places: 0)) remaining · Waiting for a usage reading to project zero.")
-                }
-                if let redemption = exhausted ? model.now : zero, redemption >= model.now {
-                    let margin = weeklyReset.timeIntervalSince(redemption)
-                    if margin > 0 {
-                        let duration = Duration.seconds(margin).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
-                        Text("\(duration) to redeem before the weekly refresh on \(resetDate).")
-                    } else {
-                        Text("At your usual pace, you won’t reach zero before the weekly refresh on \(resetDate).")
-                    }
-                }
-                Text("Redeeming starts a fresh seven days.")
-                    .foregroundStyle(PaceColors.secondary)
-            }
-            .multilineTextAlignment(.center)
-
-            if plan.availableNow > 0 {
-                DisclosureGroup("What if I redeem at a specific time?", isExpanded: $isShowingWhatIf) {
-                    zeroTargetControl(weeklyReset: weeklyReset)
-                    if model.projectedWeeklyZero != nil { usageScenarios(weeklyReset: weeklyReset) }
-                }
-            }
-            DisclosureGroup("Weekly pace and timeline", isExpanded: $isShowingWeeklyDetails) {
-                metrics(paceLabel: "Weekly gap", paceColor: PaceColors.secondary)
-                let resetLabel = "Weekly reset · " + resetDate
-                comparisonBars(budgetLeft: plan.availableNow,
-                               timeLeft: (model.effectiveWeeklyWindow ?? weeklyWindow).timeRemainingPercent(at: model.now),
-                               days: plan.deadline.timeIntervalSince(plan.startsAt) / 86_400,
-                               resetMarker: (plan.weeklyRefreshFraction(at: weeklyReset), resetLabel),
-                               description: "Weekly usage timeline. " + resetLabel,
-                               remaining: model.usageRemainingPercentageText + " of weekly allowance left")
-                if let cutoff = model.resumeBeforeWeeklyRefresh, cutoff > model.now {
-                    Text("If you pause, resume before " + cutoff.formatted(.dateTime.weekday().hour().minute()) + " to reach zero by the refresh at your usual pace.")
-                }
-                Text("After the weekly refresh, you’ll have \(plan.timeToUseNextAllowance(after: weeklyReset)) before the banked reset expires.")
-            }
-        }
-    }
-
-    private func zeroTargetControl(weeklyReset: Date) -> some View {
-        let target = model.zeroTarget
-        let label = target.map { "Reach zero by " + $0.formatted(.dateTime.weekday().month().day().hour().minute()) }
-        return VStack(spacing: 3 * displayScale) {
-            Button {
-                let saturday = Calendar.current.nextDate(after: model.now, matching: DateComponents(hour: 12, weekday: 7), matchingPolicy: .nextTime)
-                draftZeroTarget = target ?? saturday.flatMap { $0 < weeklyReset ? $0 : nil }
-                    ?? model.now.addingTimeInterval(weeklyReset.timeIntervalSince(model.now) / 2)
-                isEditingZeroTarget = true
-            } label: {
-                Label(label ?? "Set a target to reach zero", systemImage: "calendar")
-            }
-            .popover(isPresented: $isEditingZeroTarget) {
-                VStack(alignment: .leading, spacing: 10) {
-                    DatePicker("Reach zero by", selection: $draftZeroTarget, displayedComponents: [.date, .hourAndMinute])
-                    Text("Choose a future time before the weekly refresh.")
-                        .font(.caption)
-                    HStack {
-                        if target != nil {
-                            Button("Clear target") { model.setZeroTarget(nil); isEditingZeroTarget = false }
-                        }
-                        Spacer()
-                        Button("Save target") { model.setZeroTarget(draftZeroTarget); isEditingZeroTarget = false }
-                            .disabled(draftZeroTarget <= model.now || draftZeroTarget >= weeklyReset)
-                    }
-                }.padding()
-            }
-            if let target {
-                if let rate = model.zeroTargetHourlyRate {
-                    let multiple = model.zeroTargetRateMultiple.map { " · " + $0.formatted(.number.precision(.fractionLength(2))) + "× usual" } ?? ""
-                    if let zero = model.projectedWeeklyZero, zero >= model.now {
-                        let gap = target.timeIntervalSince(zero)
-                        let difference = Duration.seconds(abs(gap)).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
-                        Text(abs(gap) < 60 ? "Usual pace projects zero within a minute of your target."
-                             : "Usual pace projects zero \(difference) \(gap >= 0 ? "before" : "after") your target.")
-                    }
-                    Text("Target pace: \(percent(rate, places: 2)) of a weekly allowance per \(model.plannedIdleSeconds > 0 ? "active " : "")hour\(multiple)")
-                } else {
-                    Text(target <= model.now ? "Target time has passed." : "Planned idle time fills the time left before your target.")
-                }
-            }
-        }
-        .font(.system(size: 13 * displayScale))
-    }
-
-    private func usageScenarios(weeklyReset: Date) -> some View {
-        let calendar = Calendar.current
-        let dayBefore = calendar.date(byAdding: .day, value: -1, to: weeklyReset)
-        let noonBefore = dayBefore.flatMap { calendar.date(bySettingHour: 12, minute: 0, second: 0, of: $0) }
-        return VStack(alignment: .leading, spacing: 5 * displayScale) {
-            Grid(alignment: .leading, horizontalSpacing: 9 * displayScale, verticalSpacing: 3 * displayScale) {
-                GridRow {
-                    Text("Usage rate")
-                    Text("Reach zero")
-                    if model.zeroTarget != nil { Text("Vs. target") }
-                    Text("Change from usual")
-                    Text("Time to redeem")
-                }
-                .fontWeight(.semibold)
-                ForEach([0.5, 1, 1.5, 2] as [Double], id: \.self) { rate in
-                    if let usualZero = model.projectedWeeklyZero, let zero = model.projectedWeeklyZero(atRateMultiple: rate) {
-                        let margin = weeklyReset.timeIntervalSince(zero)
-                        GridRow {
-                            Text(rate == 1 ? "Usual pace" : "\(rate.formatted())× usual")
-                            if margin > 0 {
-                                Text(zero.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
-                            } else {
-                                Text("Refresh arrives first")
-                            }
-                            if let target = model.zeroTarget {
-                                if margin <= 0 {
-                                    Text("Misses target")
-                                } else {
-                                    // Compare at the same minute precision as the dates shown in the table.
-                                    let minutes = Int(floor(target.timeIntervalSinceReferenceDate / 60))
-                                        - Int(floor(zero.timeIntervalSinceReferenceDate / 60))
-                                    if minutes == 0 {
-                                        Text("At target")
-                                    } else {
-                                        let duration = Duration.seconds(abs(minutes) * 60)
-                                            .formatted(.units(allowed: [.hours, .minutes], width: .narrow))
-                                        Text("\(duration) \(minutes > 0 ? "early" : "late")")
-                                    }
-                                }
-                            }
-                            if rate == 1 {
-                                Text("—")
-                                    .accessibilityLabel("Usual pace baseline")
-                            } else {
-                                let difference = usualZero.timeIntervalSince(zero)
-                                let duration = abs(difference) < 60 ? "<1m" : Duration.seconds(abs(difference))
-                                    .formatted(.units(allowed: [.hours, .minutes], width: .narrow))
-                                Text("\(duration) \(difference > 0 ? "earlier" : "later")")
-                                    .help("Difference between projected zero times at this rate and your usual rate, assuming the allowance lasts until zero.")
-                            }
-                            if margin > 0 {
-                                Text(Duration.seconds(margin).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
-                            } else {
-                                Text("None")
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-            }
-            if let noonBefore, noonBefore > model.now,
-               let needed = model.breakEvenRateMultiple(resumingAt: noonBefore) {
-                let start = noonBefore.formatted(.dateTime.weekday(.wide).hour())
-                Text("Wait until \(start)? It would take about \(needed.formatted(.number.precision(.fractionLength(1))))× your usual rate just to reach zero by the refresh.")
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .font(.system(size: 12 * displayScale))
-        .frame(maxWidth: .infinity, alignment: .center)
-    }
-
     private func metrics(paceLabel: String, paceColor: Color) -> some View {
         PaceColumns {
             MetricView(label: "Usage left", value: model.usageRemainingPercentageText,
@@ -407,12 +242,12 @@ public struct PaceMenuView: View {
         let weeklyWindow = model.effectiveWeeklyWindow ?? snapshot.weeklyWindow
         return comparisonBars(budgetLeft: weeklyWindow.usageRemainingPercent,
                               timeLeft: weeklyWindow.timeRemainingPercent(at: model.now),
-                              days: 7, description: model.timelineDescription,
+                              description: model.timelineDescription,
                               remaining: comparisonAccessibilityValue(for: weeklyWindow))
     }
 
-    private func comparisonBars(budgetLeft: Double, timeLeft: Double, days: Double,
-                                resetMarker: (fraction: Double, label: String)? = nil, description: String, remaining: String) -> some View {
+    private func comparisonBars(budgetLeft: Double, timeLeft: Double,
+                                description: String, remaining: String) -> some View {
         let timelineProgress = WeeklyTimelineProgress(budgetLeft: budgetLeft, timeLeft: timeLeft)
         return Button {
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
@@ -421,7 +256,7 @@ public struct PaceMenuView: View {
         } label: {
             Group {
                 if isShowingWeeklyTimeline {
-                    WeeklyTimelineBar(progress: timelineProgress, dayCount: days, resetMarker: resetMarker)
+                    WeeklyTimelineBar(progress: timelineProgress)
                         .transition(.opacity)
                 } else {
                     VStack(spacing: PaceMenuLayout.pairGap * displayScale) {
@@ -437,7 +272,7 @@ public struct PaceMenuView: View {
                     .transition(.opacity)
                 }
             }
-            .frame(height: (PaceMenuLayout.comparisonHeight + (isShowingWeeklyTimeline && resetMarker != nil ? 14 : 0)) * displayScale)
+            .frame(height: PaceMenuLayout.comparisonHeight * displayScale)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -470,7 +305,7 @@ public struct PaceMenuView: View {
         return "\(usageRemaining) usage remaining, \(timeRemaining) time remaining. \(model.timelineDescription)"
     }
 
-    private func details(_: PaceSnapshot) -> some View {
+    private func details(showsPaceTiming: Bool) -> some View {
         VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
             if model.plannedIdleSeconds > 0 {
                 PaceColumns { detailLabel("Planned idle") } middle: {
@@ -480,7 +315,7 @@ public struct PaceMenuView: View {
                     durationValue(model.activeTimeRemainingFields)
                 } trailing: { EmptyView() }
             }
-            if model.allowancePlan == nil {
+            if showsPaceTiming {
                 if runoutPrecedesStoppage(runout: model.projectedRunoutAt, stoppage: model.stoppageEndsAt) {
                     runoutRow
                     paceTimeRow
@@ -549,7 +384,7 @@ public struct PaceMenuView: View {
     }
 
     private func bankedReset(_ credit: RateLimitResetCredit) -> some View {
-        PaceColumns { detailLabel("Banked reset") } middle: {
+        PaceColumns { detailLabel("Banked expiry").accessibilityLabel("Banked reset expiration") } middle: {
             if let date = credit.expiresAt { durationValue(model.remainingTimeFields(until: date)) }
             else { PaceInkText(value: "—") }
         } trailing: {
@@ -557,6 +392,7 @@ public struct PaceMenuView: View {
             else { PaceInkText(value: "No expiry reported", font: .systemFont(ofSize: 12))
                 .foregroundStyle(PaceColors.secondary) }
         }
+        .help("Expiration of the banked reset")
     }
 
     private var unavailable: some View {
@@ -652,8 +488,6 @@ public struct PaceMenuView: View {
             "Reset at"
         case .manualEstimate:
             "Reset by (est.)"
-        case .bankedResetExpiry:
-            "Reset expires"
         }
     }
 
@@ -785,7 +619,7 @@ private struct ResetOverrideEditor: View {
                 .font(Font.system(size: 13))
             }
 
-            Text("Time left, bars and pace target the earliest of this estimate, a banked reset expiration, or the weekly reset. Percentages use a seven-day scale. Times use this Mac's time zone.")
+            Text("An earlier estimate sets the time left and pace on the seven-day scale. Times use this Mac's time zone.")
                 .font(Font.system(size: 12))
                 .foregroundStyle(PaceColors.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1067,70 +901,43 @@ struct WeeklyTimelineBar: View {
     @Environment(\.paceContentScale) private var scale
 
     let progress: WeeklyTimelineProgress
-    var dayCount: Double = 7
-    var resetMarker: (fraction: Double, label: String)? = nil
 
     var body: some View {
-        VStack(spacing: 2 * scale) {
-            if let resetMarker {
-                GeometryReader { proxy in
-                    Text(resetMarker.label)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .font(.system(size: 10 * scale, weight: .semibold))
-                        .frame(width: proxy.size.width * resetMarker.fraction, alignment: .trailing)
+        GeometryReader { proxy in
+            let usageWidth = proxy.size.width * progress.usageUsedFraction
+            let markerX = proxy.size.width * progress.elapsedFraction
+
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 2 * scale)
+                    .fill(.quaternary)
+                Rectangle()
+                    .fill(PaceColors.usage)
+                    .frame(width: usageWidth)
+                Canvas { context, size in
+                    let dayWidth = size.width / 7
+
+                    for day in 1..<7 {
+                        let x = dayWidth * Double(day)
+                        var divider = Path()
+                        divider.move(to: CGPoint(x: x, y: 0))
+                        divider.addLine(to: CGPoint(x: x, y: size.height))
+                        context.stroke(
+                            divider,
+                            with: .color(.primary.opacity(0.45)),
+                            lineWidth: 0.5 * scale
+                        )
+                    }
                 }
-                .frame(height: 12 * scale)
+                RoundedRectangle(cornerRadius: 2 * scale)
+                    .strokeBorder(.primary.opacity(0.22), lineWidth: 0.5 * scale)
             }
-            GeometryReader { proxy in
-                let weeklyWidth = proxy.size.width * (resetMarker?.fraction ?? 1)
-                let usageWidth = weeklyWidth * progress.usageUsedFraction
-                let markerX = weeklyWidth * progress.elapsedFraction
-
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 2 * scale)
-                        .fill(.quaternary)
-                    Rectangle()
-                        .fill(PaceColors.usage)
-                        .frame(width: usageWidth)
-                    Canvas { context, size in
-                        let dayWidth = size.width / max(1, dayCount)
-
-                        for day in 1..<max(1, Int(ceil(dayCount))) {
-                            let x = dayWidth * Double(day)
-                            var divider = Path()
-                            divider.move(to: CGPoint(x: x, y: 0))
-                            divider.addLine(to: CGPoint(x: x, y: size.height))
-                            context.stroke(
-                                divider,
-                                with: .color(.primary.opacity(0.45)),
-                                lineWidth: 0.5 * scale
-                            )
-                        }
-
-                    }
-                    if let resetMarker {
-                        let resetX = proxy.size.width * resetMarker.fraction
-                        Rectangle()
-                            .fill(PaceColors.time.opacity(0.22))
-                            .frame(width: proxy.size.width - resetX)
-                            .offset(x: resetX)
-                        Rectangle()
-                            .fill(PaceColors.time)
-                            .frame(width: 2 * scale)
-                            .position(x: resetX, y: proxy.size.height / 2)
-                    }
-                    RoundedRectangle(cornerRadius: 2 * scale)
-                        .strokeBorder(.primary.opacity(0.22), lineWidth: 0.5 * scale)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 2 * scale))
-                .overlay {
-                    TimelineDiamond()
-                        .fill(.black)
-                        .overlay { TimelineDiamond().stroke(.white, lineWidth: 0.75 * scale) }
-                        .frame(width: 7 * scale, height: 7 * scale)
-                        .position(x: markerX, y: proxy.size.height / 2)
-                }
+            .clipShape(RoundedRectangle(cornerRadius: 2 * scale))
+            .overlay {
+                TimelineDiamond()
+                    .fill(.black)
+                    .overlay { TimelineDiamond().stroke(.white, lineWidth: 0.75 * scale) }
+                    .frame(width: 7 * scale, height: 7 * scale)
+                    .position(x: markerX, y: proxy.size.height / 2)
             }
         }
     }

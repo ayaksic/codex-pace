@@ -96,23 +96,22 @@ returns to the Codex-reported timestamp after the estimate passes or Codex
 reports that the weekly usage allowance has reset to 100% remaining.
 The **Time ahead** row is hidden while **Reset by (est.)** is visible.
 
-Each available banked reset appears as a **Banked reset** row, with its expiration countdown and timestamp. When a known banked reset expires
-before the natural reset, the main reset row becomes **Reset expires** and
-counts down to that earlier deadline. Banked reset rows with that same expiration are omitted to avoid repeating it. Codex Pace preserves the server's
-authoritative available count even when the server omits or caps detailed
-expiration rows. The earliest of a banked-reset expiration, manual estimate, or
-regular weekly reset drives the time percentage, both bar views, menu-bar value,
-pace, and time-ahead values together. Stoppage time is hidden while the target is
-a banked-reset expiration, since expiration does not replenish usage. It remains
-available for weekly resets and manual estimates. Percentages retain the seven-day
-scale: six days left is 85.7%. The time metric reads **To expiration** or **Early reset**
-for an earlier deadline; the unlabeled timeline ends at that deadline; its help and accessibility description identify the target. **Reset at** is hidden while **Reset expires** is visible. When a credit is
-used, expires, or becomes unavailable, pacing selects the next applicable target.
-The expiration itself does not automatically apply a banked reset.
+Each available banked reset has a **Banked expiry** row with its own expiration
+countdown and timestamp. The current weekly window supplies the allowance and
+reset for the main view, weekly timeline, and menu bar. Planned idle and an
+earlier manual estimate still adjust the pace. Codex Pace preserves the
+available count when Codex omits some expiration details.
 
-When the earliest known banked reset expires between the next two weekly refreshes, the main view projects when the current allowance will reach zero at the average usage rate since the week began, including any planned idle time. It shows how much time that leaves to redeem before the scheduled weekly refresh, or whether you need to speed up. Redeeming starts a fresh seven-day allowance window.
+If the earliest known expiration is due by the end of the following week, the
+view compares the projected time to reach zero at your usual pace with the
+scheduled refresh and the banked reset’s expiration. The projection includes
+planned idle. If zero comes first, you have the option to finish this week’s
+allowance before redeeming. If the weekly refresh comes first, the banked
+reset remains available until its expiration.
 
-Expand **What if I redeem at a specific time?** to compare a personal target and edit or clear it. **Weekly pace and timeline** contains the weekly percentage gap and the switchable paired bars and timeline. The menu bar continues to show the weekly balance and time left. A confirmed zero balance shows **Redeem now**. After the weekly refresh, the main view resumes single-window pacing toward expiration using the refreshed balance. An active manual reset estimate takes precedence over the redemption plan.
+**Redeem now** appears once when Codex confirms zero usage remaining and a
+reset is available. Redeeming in Codex starts a fresh seven-day window.
+Codex Pace follows the new allowance and reset when Codex reports them.
 
 During each available banked reset's final 12 hours, Codex Pace presents an hourly
 warning at 12, 11, …, 1 hour remaining. A floating window comes forward with a sound

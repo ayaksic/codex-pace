@@ -196,8 +196,9 @@ func nativeHostedContentResizesWhenResetRowsArrive(menuPanel: Bool) throws {
                 status: "available", grantedAt: now, expiresAt: now.addingTimeInterval(5 * 86_400))])), now: now)
     model.setCreditExpirationNote(try #require(CreditExpirationNote("2026-12-31")))
     try await settle()
-    // Expiry pacing hides Reset at and Stop until, so this reading shrinks.
-    #expect(window.contentLayoutRect.height < initialHeight)
+    // The weekly reset stays visible when the expiration and forecast appear.
+    let heightWithForecast = window.contentLayoutRect.height
+    #expect(heightWithForecast > initialHeight)
     #expect(abs(window.contentLayoutRect.height - measuredSize.height) < 1)
     // Additional later resets must still grow the fitted window.
     model.applyFreshSnapshot(PaceSnapshot(weeklyWindow: weeklyWindow, fetchedAt: now,
@@ -207,7 +208,7 @@ func nativeHostedContentResizesWhenResetRowsArrive(menuPanel: Bool) throws {
                     status: "available", grantedAt: now, expiresAt: now.addingTimeInterval(Double(days) * 86_400))
             })), now: now)
     try await settle()
-    #expect(window.contentLayoutRect.height > initialHeight)
+    #expect(window.contentLayoutRect.height > heightWithForecast)
     #expect(abs(window.contentLayoutRect.height - measuredSize.height) < 1)
 
     for size in [CGSize(width: 480, height: 360), CGSize(width: 850, height: 650),

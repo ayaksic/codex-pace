@@ -43,87 +43,33 @@ private final class ExpiryHarness {
 }
 
 @MainActor @Test
-func bankedDeadlineDrivesPercentPaceTimingAndBothBarInputsTogether() throws {
+func bankedExpiryLeavesTheWeeklyPaceTimelineAndStoppageUnchanged() throws {
     let h = ExpiryHarness()
     defer { h.cleanUp() }
-    let expiry = expiryFixtureNow.addingTimeInterval(6 * 86_400 + 4_600)
-    let model = h.model(snapshot: reading(at: expiryFixtureNow, credits: [credit(expires: expiry)]))
+    let now = expiryFixtureNow.addingTimeInterval(3.5 * 86_400)
+    let expiry = now.addingTimeInterval(86_400)
+    let baseline = h.model(snapshot: reading(at: now, credits: [], used: 70), now: now)
+    let model = h.model(snapshot: reading(at: now, credits: [credit(expires: expiry)], used: 70), now: now)
     let window = try #require(model.effectiveWeeklyWindow)
-    #expect(model.resetCountdownTarget == ResetCountdownTarget(date: expiry, kind: .bankedResetExpiry))
-    #expect(window.resetsAt == expiry)
-    #expect(window.durationMinutes == 10_080)
-    let expectedTime = (6 * 86_400.0 + 4_600) / (7 * 86_400) * 100
-    #expect(abs(window.timeRemainingPercent(at: model.now) - expectedTime) < 0.0001)
-    #expect(model.menuBarText == "100% / 86.5%")
-    #expect(model.timeRemainingLabel == "To expiration")
-    #expect(model.timelineLabel == "Expiry")
-    #expect(model.timelineDescription.contains("banked reset expiration"))
-    #expect(abs(try #require(model.currentPaceDelta) - (100 - expectedTime)) < 0.0001)
-    #expect(model.paceText == "Speed up (+13.5%)")
-    #expect(model.paceTimeFields == DurationFields(hours: 22, minutes: 43, seconds: 20))
-    let timeline = WeeklyTimelineProgress(window: window, at: model.now)
-    #expect(abs(timeline.elapsedFraction - (1 - expectedTime / 100)) < 0.0001)
-    #expect(timeline.usageUsedFraction == 0)
-
-    let earlierEstimate = expiryFixtureNow.addingTimeInterval(3_600)
-    model.setManualResetAt(earlierEstimate)
-    #expect(model.effectiveWeeklyWindow?.resetsAt == earlierEstimate)
-    #expect(model.timeRemainingLabel == "Early reset")
-    model.setManualResetAt(expiry.addingTimeInterval(3_600))
-    #expect(model.effectiveWeeklyWindow?.resetsAt == expiry)
-    #expect(model.timeRemainingLabel == "To expiration")
-    model.clearManualReset()
-    model.applyFreshSnapshot(reading(at: expiryFixtureNow, credits: [credit(expires: expiry, status: "consumed")]),
-                             now: expiryFixtureNow)
-    #expect(model.effectiveWeeklyWindow?.resetsAt == model.snapshot?.weeklyWindow.resetsAt)
+    #expect(window == baseline.effectiveWeeklyWindow)
+    #expect(model.resetCountdownTarget == baseline.resetCountdownTarget)
+    #expect(model.menuBarText == "30% / 50.0%")
     #expect(model.timeRemainingLabel == "Week left")
-    #expect(model.menuBarText == "100% / 100.0%")
-}
+    #expect(model.timelineLabel == "Week")
+    #expect(model.timelineDescription == "Seven-day usage timeline")
+    #expect(model.currentPaceDelta == baseline.currentPaceDelta)
+    #expect(model.paceTimeFields == baseline.paceTimeFields)
+    #expect(model.stoppageEndsAt == baseline.stoppageEndsAt)
+    #expect(WeeklyTimelineProgress(window: window, at: now) == WeeklyTimelineProgress(budgetLeft: 30, timeLeft: 50))
 
-@MainActor @Test
-func expiryPacingHidesStoppageUntilANaturalOrManualResetBecomesTheTarget() {
-    let h = ExpiryHarness()
-    defer { h.cleanUp() }
-    let first = expiryFixtureNow.addingTimeInterval(86_400)
-    let second = expiryFixtureNow.addingTimeInterval(2 * 86_400)
-    let credits = [credit("first", expires: first), credit("second", expires: second)]
-    let model = h.model(snapshot: reading(at: expiryFixtureNow, credits: credits, used: 90))
-    #expect(model.paceMetricLabel == "Slow down")
-    #expect(model.paceTimeLabel == nil)
-    #expect(model.stoppageEndsAt == nil)
-    #expect(model.paceTimeFields == nil)
-    model.setManualResetAt(expiryFixtureNow.addingTimeInterval(80_000))
-    #expect(model.resetCountdownTarget?.kind == .manualEstimate)
-    #expect(model.paceTimeLabel == "Stoppage time")
-    #expect(model.stoppageEndsAt != nil)
-    #expect(model.paceTimeFields != nil)
+    let estimate = expiry.addingTimeInterval(3_600)
+    model.setManualResetAt(estimate)
+    #expect(model.effectiveWeeklyWindow?.resetsAt == estimate)
+    #expect(model.timeRemainingLabel == "Early reset")
     model.clearManualReset()
-    #expect(model.paceTimeLabel == nil)
-    model.applyFreshSnapshot(reading(at: first, credits: credits, used: 90), now: first)
-    #expect(model.effectiveWeeklyWindow?.resetsAt == second)
-    #expect(model.paceTimeLabel == nil)
-    #expect(model.stoppageEndsAt == nil)
-    #expect(model.paceTimeFields == nil)
-    model.applyFreshSnapshot(reading(at: second, credits: credits, used: 90), now: second)
-    #expect(model.effectiveWeeklyWindow?.resetsAt == model.snapshot?.weeklyWindow.resetsAt)
-    #expect(model.paceTimeLabel == "Stoppage time")
-    #expect(model.stoppageEndsAt != nil)
-    #expect(model.paceTimeFields != nil)
-}
-
-@MainActor @Test
-func exhaustedUsageOmitsStoppageWhenCountingDownToABankedExpiry() {
-    let h = ExpiryHarness()
-    defer { h.cleanUp() }
-    let expiry = expiryFixtureNow.addingTimeInterval(5 * 86_400)
-    let model = h.model(snapshot: reading(at: expiryFixtureNow,
-                                        credits: [credit(expires: expiry)], used: 100))
-    #expect(model.paceMetricLabel == "Stopped")
-    #expect(model.resetCountdownTarget?.kind == .bankedResetExpiry)
-    #expect(model.paceTimeLabel == nil)
-    #expect(model.paceTimeFields == nil)
-    #expect(model.stoppageEndsAt == nil)
-    #expect(model.displayedResetAt == expiry)
+    model.applyFreshSnapshot(reading(at: expiry, credits: [credit(expires: expiry)], used: 70), now: expiry)
+    #expect(model.effectiveWeeklyWindow == baseline.effectiveWeeklyWindow)
+    #expect(model.bankedResetForecastText == nil)
 }
 
 @MainActor @Test
@@ -226,86 +172,127 @@ func expiryWarningWindowIsPersistentNonblockingAndUsesEqualPeerGaps() throws {
     #expect(!source.contains(".padding(.bottom"))
 }
 
-@MainActor @Test
-func allowancePlanSpansOneRefreshAndRecalculatesAfterRollover() throws {
-    let h = ExpiryHarness()
-    defer { h.cleanUp() }
-    let reset = expiryFixtureNow.addingTimeInterval(7 * 86_400)
-    let now = reset.addingTimeInterval(-(3 * 86_400 + 17 * 3_600 + 47 * 60))
-    let expiry = reset.addingTimeInterval(12 * 3_600 + 38 * 60)
-    let credits = [credit(expires: expiry)]
-    let model = h.model(snapshot: reading(at: now, credits: credits, used: 52), now: now)
-    let plan = try #require(model.allowancePlan)
-    #expect(plan.deadline == expiry)
-    #expect(model.menuBarText == "48% / 53.4%")
-    #expect(plan.availableNow == 48)
-    let resetWindowText = Duration.seconds(12 * 3_600 + 38 * 60)
-        .formatted(.units(allowed: [.days, .hours, .minutes], width: .abbreviated))
-    #expect(plan.timeToUseNextAllowance(after: reset) == resetWindowText)
-    let target = try #require(model.effectiveWeeklyWindow).timeRemainingPercent(at: now)
-    let timeline = WeeklyTimelineProgress(budgetLeft: plan.availableNow, timeLeft: target)
-    #expect(abs(timeline.usageUsedFraction - 0.52) < 0.0001)
-    #expect(abs(timeline.elapsedFraction - 0.466) < 0.001)
-    #expect(plan.weeklyRefreshFraction(at: reset) == reset.timeIntervalSince(plan.startsAt) / expiry.timeIntervalSince(plan.startsAt))
-    #expect(abs(try #require(plan.hourlyRate(activeSeconds: model.activeTimeRemainingSeconds)) - 0.535) < 0.001)
-    model.setPlannedIdleHours(8)
-    #expect(model.menuBarText == "48% / 48.7%")
-    #expect(model.activeTimeRemainingSeconds == reset.timeIntervalSince(now) - 8 * 3_600)
-    model.setManualResetAt(now.addingTimeInterval(3_600))
-    #expect(model.allowancePlan == nil)
-    model.clearManualReset()
-    let fresh = PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: 0, durationMinutes: 10_080,
-                            resetsAt: reset.addingTimeInterval(7 * 86_400)), fetchedAt: reset,
-                            rateLimitResetCredits: RateLimitResetCredits(availableCount: 1, credits: credits))
-    model.applyFreshSnapshot(fresh, now: reset)
-    #expect(model.allowancePlan == nil)
-    #expect(model.effectiveWeeklyWindow?.usageRemainingPercent == 100)
-    #expect(model.displayedResetAt == expiry)
-    model.applyFreshSnapshot(fresh, now: expiry)
-    #expect(model.allowancePlan == nil)
+private let decemberDates = (
+    reading: Date(timeIntervalSince1970: 1_795_806_517),  // Nov 27, 2:08:37 PM EST
+    refresh: Date(timeIntervalSince1970: 1_796_119_200),  // Dec 1, 5:00 AM EST
+    expiry: Date(timeIntervalSince1970: 1_796_164_680)     // Dec 1, 5:38 PM EST
+)
+
+private func decemberReading(at date: Date = decemberDates.reading, used: Double = 77,
+                             reset: Date = decemberDates.refresh, expiry: Date? = decemberDates.expiry) -> PaceSnapshot {
+    let credits = expiry.map {
+        [RateLimitResetCredit(id: "december-reset", resetType: "codexRateLimits",
+            status: "available", grantedAt: decemberDates.reading, expiresAt: $0)]
+    } ?? []
+    return PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: used, durationMinutes: 10_080, resetsAt: reset),
+                        fetchedAt: date, rateLimitResetCredits: RateLimitResetCredits(
+                            availableCount: credits.count, credits: credits), accountID: "december")
 }
 
-
-@MainActor @Test func laterExpirationDoesNotChangePreRefreshPace() {
+@MainActor @Test
+func decemberForecastSeparatesUsingThisWeekFirstFromExpiration() throws {
     let h = ExpiryHarness()
     defer { h.cleanUp() }
-    let now = expiryFixtureNow.addingTimeInterval(3.5 * 86_400)
-    for days in [8, 10, 13] {
-        let expiry = expiryFixtureNow.addingTimeInterval(Double(days) * 86_400)
-        let model = h.model(snapshot: reading(at: now, credits: [credit(expires: expiry)], used: 60), now: now)
-        #expect(model.allowancePlan != nil)
-        #expect(model.menuBarText == "40% / 50.0%")
+    let snapshot = decemberReading()
+    let model = h.model(snapshot: snapshot, now: snapshot.fetchedAt)
+    let zero = try #require(model.projectedWeeklyZero)
+    let forecast = try #require(model.bankedResetForecastText)
+    let expectedZero = try #require(ISO8601DateFormatter().date(from: "2026-11-28T14:23:00-05:00"))
+    #expect(abs(zero.timeIntervalSince(expectedZero)) < 60)
+    #expect(zero < decemberDates.refresh && zero < decemberDates.expiry)
+    #expect(forecast.contains(zero.formatted(.dateTime.month(.abbreviated).day().hour().minute())))
+    #expect(forecast.contains("Before both"))
+    #expect(forecast.contains("Can use this week first"))
+    #expect(model.displayedResetAt == decemberDates.refresh)
+    #expect(model.visibleExpirationRows.first?.expiresAt == decemberDates.expiry)
+}
+
+@MainActor @Test
+func forecastIdentifiesTheFirstDeadlineWhenZeroDoesNotComeFirst() throws {
+    let h = ExpiryHarness()
+    defer { h.cleanUp() }
+    let expiry = decemberDates.reading.addingTimeInterval(18 * 3_600)
+    let model = h.model(snapshot: decemberReading(expiry: expiry), now: decemberDates.reading)
+    let zero = try #require(model.projectedWeeklyZero)
+    #expect(expiry < zero && zero < decemberDates.refresh)
+    #expect(model.bankedResetForecastText?.contains("Expiry first") == true)
+    #expect(model.bankedResetForecastText?.contains("No time to redeem at 0%") == true)
+    #expect(model.displayedResetAt == decemberDates.refresh)
+
+    model.applyFreshSnapshot(decemberReading(expiry: zero.addingTimeInterval(3_600)), now: decemberDates.reading)
+    #expect(model.bankedResetForecastText?.contains("Before both · Can use this week first") == true)
+
+    model.applyFreshSnapshot(decemberReading(used: 25), now: decemberDates.reading)
+    #expect(try #require(model.projectedWeeklyZero) > decemberDates.refresh)
+    #expect(model.bankedResetForecastText?.contains("Refresh first") == true)
+    #expect(model.bankedResetForecastText?.contains("Reset stays available") == true)
+
+    model.applyFreshSnapshot(decemberReading(used: 25, expiry: decemberDates.refresh), now: decemberDates.reading)
+    #expect(model.bankedResetForecastText?.contains("Expires at refresh") == true)
+}
+
+@MainActor @Test
+func forecastIsAbsentWithoutAnApplicableAvailableReset() {
+    let h = ExpiryHarness()
+    defer { h.cleanUp() }
+    let now = decemberDates.reading
+    for expiry in [nil, now, decemberDates.refresh.addingTimeInterval(8 * 86_400)] {
+        let snapshot = decemberReading(expiry: expiry)
+        let model = h.model(snapshot: snapshot, now: now)
+        #expect(model.bankedResetForecastText == nil)
+        #expect(model.displayedResetAt == decemberDates.refresh)
+        #expect(model.menuBarText == "23% / 51.7%")
     }
 }
 
+@MainActor @Test(arguments: [0.0, 2.0])
+func redemptionFollowsTheNewReportedWindowAndClearsTheOldForecast(newUsage: Double) throws {
+    let h = ExpiryHarness()
+    defer { h.cleanUp() }
+    let model = h.model(snapshot: decemberReading(), now: decemberDates.reading)
+    let zero = try #require(model.projectedWeeklyZero)
+    model.setManualResetAt(decemberDates.refresh.addingTimeInterval(-3_600))
+    model.setPlannedIdleHours(1)
+
+    let redemption = zero.addingTimeInterval(60)
+    model.applyFreshSnapshot(decemberReading(at: zero, used: 100), now: zero)
+    model.applyFreshSnapshot(decemberReading(at: zero.addingTimeInterval(1), used: 100), now: zero.addingTimeInterval(1))
+    #expect(h.redemptionCount == 1)
+    #expect(model.bankedResetForecastText?.contains("fresh seven-day window") == true)
+
+    let newEnd = redemption.addingTimeInterval(7 * 86_400)
+    let postRedemption = decemberReading(at: redemption, used: newUsage, reset: newEnd, expiry: nil)
+    model.applyFreshSnapshot(postRedemption, now: redemption)
+    #expect(model.displayedResetAt == newEnd)
+    #expect(model.availableBankedResetCount == 0)
+    #expect(model.bankedResetForecastText == nil)
+    #expect(model.plannedIdleSeconds == 0)
+    #expect(model.manualResetAt == nil)
+    #expect(model.menuBarText == "\(Int(100 - newUsage))% / 100.0%")
+    #expect(h.redemptionCount == 1)
+}
+
 @MainActor @Test
-func redemptionForecastUsesCurrentWeeklyUsageAndReadingTime() throws {
+func redemptionForecastUsesReadingTimeAndIncludesPlannedIdle() throws {
     let h = ExpiryHarness()
     defer { h.cleanUp() }
     let day = 86_400.0
     let observed = expiryFixtureNow.addingTimeInterval(3.5 * day)
     let reset = expiryFixtureNow.addingTimeInterval(7 * day)
-    let credits = [credit(expires: reset.addingTimeInterval(12 * 3600))]
+    let credits = [credit(expires: reset.addingTimeInterval(12 * 3_600))]
     let model = h.model(snapshot: reading(at: observed, credits: credits, used: 70),
                         now: observed.addingTimeInterval(60))
     let zero = try #require(model.projectedWeeklyZero)
     #expect(zero == expiryFixtureNow.addingTimeInterval(5 * day))
-    #expect(reset.timeIntervalSince(zero) == 2 * day)
-    #expect(model.resumeBeforeWeeklyRefresh == observed.addingTimeInterval(2 * day))
     model.setPlannedIdleHours(4)
-    #expect(model.projectedWeeklyZero == zero.addingTimeInterval(4 * 3600))
-    #expect(model.projectedWeeklyZero(atRateMultiple: 2) == observed.addingTimeInterval(0.75 * day + 4 * 3600))
-    #expect(model.projectedWeeklyZero(atRateMultiple: 0.5) == observed.addingTimeInterval(3 * day + 4 * 3600))
-    #expect(model.breakEvenRateMultiple(resumingAt: reset.addingTimeInterval(-day)) == 1.5)
-    #expect(model.breakEvenRateMultiple(resumingAt: reset) == nil)
-    #expect(model.resumeBeforeWeeklyRefresh == observed.addingTimeInterval(2 * day - 4 * 3600))
+    #expect(model.projectedWeeklyZero == zero.addingTimeInterval(4 * 3_600))
     model.clearPlannedIdleTime()
-    for used in [50.0, 25, 0, 100] {
-        model.applyFreshSnapshot(reading(at: observed, credits: credits, used: used), now: observed)
-        if used == 50 { #expect(model.projectedWeeklyZero == reset) }
-        else if used == 25 { #expect(try #require(model.projectedWeeklyZero) > reset) }
-        else { #expect(model.projectedWeeklyZero == nil) }
-    }
+    model.applyFreshSnapshot(reading(at: observed, credits: credits, used: 50), now: observed)
+    #expect(model.projectedWeeklyZero == reset)
+    #expect(model.bankedResetForecastText?.contains("Refresh first") == true)
+    model.applyFreshSnapshot(reading(at: observed, credits: credits), now: observed)
+    #expect(model.projectedWeeklyZero == nil)
+    #expect(model.bankedResetForecastText?.contains("0% forecast pending") == true)
 }
 
 @MainActor @Test
@@ -353,27 +340,6 @@ func redeemNowAcceptsCountOnlyOnFirstReadingAndRearmsAfterWeeklyRollover() {
         model.applyFreshSnapshot(fresh, now: now)
     }
     #expect(h.redemptionCount == 2)
-}
-
-@MainActor @Test
-func personalZeroTargetPersistsAndAccountsForIdleTime() throws {
-    let h = ExpiryHarness()
-    defer { h.cleanUp() }
-    let now = expiryFixtureNow.addingTimeInterval(3.5 * 86_400)
-    let snapshot = reading(at: now, credits: [], used: 70)
-    let deadline = now.addingTimeInterval(24 * 3600)
-    let model = h.model(snapshot: snapshot, now: now)
-    model.setZeroTarget(deadline)
-    #expect(model.zeroTargetHourlyRate == 1.25)
-    #expect(model.zeroTargetRateMultiple == 1.5)
-    let restored = h.model(snapshot: snapshot, now: now)
-    #expect(restored.zeroTarget == deadline)
-    restored.setPlannedIdleHours(6)
-    #expect(restored.zeroTargetRateMultiple == 2)
-    restored.setZeroTarget(snapshot.weeklyWindow.resetsAt)
-    #expect(restored.zeroTarget == deadline)
-    restored.setZeroTarget(nil)
-    #expect(h.model(snapshot: snapshot, now: now).zeroTarget == nil)
 }
 
 @MainActor @Test
