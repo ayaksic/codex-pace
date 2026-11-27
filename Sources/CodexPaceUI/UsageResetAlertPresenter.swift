@@ -5,19 +5,10 @@ import SwiftUI
 @MainActor
 final class UsageResetAlertPresenter {
     static let shared = UsageResetAlertPresenter()
-    static let redemption = UsageResetAlertPresenter(forRedemption: true)
-    private let forRedemption: Bool
     private var panel: NSPanel?
-
-    init(forRedemption: Bool = false) {
-        self.forRedemption = forRedemption
-    }
-
-    func close() { panel?.close() }
 
     func show() {
         if panel == nil { panel = makePanel() }
-        if forRedemption { NSSound.beep() }
         NSApplication.shared.activate(ignoringOtherApps: true)
         panel?.makeKeyAndOrderFront(nil)
     }
@@ -29,14 +20,10 @@ final class UsageResetAlertPresenter {
             backing: .buffered,
             defer: false
         )
-        panel.title = forRedemption ? "Redeem now" : "Codex Pace"
+        panel.title = "Codex Pace"
         panel.isReleasedWhenClosed = false
         panel.level = .floating
-        if forRedemption {
-            panel.hidesOnDeactivate = false
-            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        }
-        let content = NSHostingView(rootView: UsageResetAlertView(forRedemption: forRedemption) { [weak panel] in
+        let content = NSHostingView(rootView: UsageResetAlertView { [weak panel] in
             panel?.close()
         })
         panel.contentView = content
@@ -47,21 +34,17 @@ final class UsageResetAlertPresenter {
 }
 
 public struct UsageResetAlertView: View {
-    private let forRedemption: Bool
     private let dismiss: () -> Void
 
-    public init(forRedemption: Bool = false, dismiss: @escaping () -> Void) {
-        self.forRedemption = forRedemption
+    public init(dismiss: @escaping () -> Void) {
         self.dismiss = dismiss
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(forRedemption ? "Redeem now" : "Weekly usage reset to 100%")
+            Text("Weekly usage reset to 100%")
                 .font(.headline)
-            Text(forRedemption
-                ? "Your weekly allowance is at 0%. Open Codex and redeem your available banked reset."
-                : "Codex reports that your full weekly usage allowance is available again.")
+            Text("Codex reports that your full weekly usage allowance is available again.")
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()

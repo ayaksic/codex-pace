@@ -76,38 +76,25 @@ public struct PaceMenuView: View {
     }
 
     private func scaledContent(presentsBuildDetails: Bool) -> some View {
-        let forecast = model.bankedResetForecastText
-        return VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
+        VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
             PaceToolbarLayout(opticalInset: 1.25 * displayScale) {
                 header(presentsBuildDetails: presentsBuildDetails)
                     // Native symbol bounds can round up at larger sizes.
                     .frame(height: 16 * displayScale)
             }
             if let snapshot = model.snapshot {
-                metrics(paceLabel: forecast == nil || model.paceMetricValue == nil || model.paceMetricState == .onPace
-                            ? model.paceMetricLabel : "Pace gap",
-                        paceColor: headerColor)
+                metrics(snapshot)
                 comparison(snapshot)
             } else {
                 unavailable
             }
             VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
-                if model.snapshot != nil { details(showsPaceTiming: forecast == nil) }
+                if let snapshot = model.snapshot { details(snapshot) }
                 ForEach(model.visibleExpirationRows) { row in
                     switch row {
                     case .usageCredits: usageCredits
                     case .bankedReset(let credit): bankedReset(credit)
                     }
-                }
-                if let forecast {
-                    Text(forecast)
-                        .font(.system(size: 12 * displayScale))
-                        .foregroundStyle(PaceColors.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 16 * displayScale)
-                        .help("Usual pace uses the weekly average and includes planned idle. The weekly refresh ends the chance to use this week first. The Banked expiry row shows the actual redemption deadline. Redeeming in Codex starts a fresh seven-day window.")
                 }
                 if model.bankedResetCountWithoutDetails > 0 {
                     Text(expirationDetailsUnavailableText)
@@ -218,9 +205,10 @@ public struct PaceMenuView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func metrics(paceLabel: String, paceColor: Color) -> some View {
-        PaceColumns {
-            MetricView(label: "Usage left", value: model.usageRemainingPercentageText,
+    private func metrics(_ snapshot: PaceSnapshot) -> some View {
+        let weeklyWindow = model.effectiveWeeklyWindow ?? snapshot.weeklyWindow
+        return PaceColumns {
+            MetricView(label: "Usage left", value: percent(weeklyWindow.usageRemainingPercent, places: 0),
                        color: PaceColors.usage)
         } middle: {
             MetricView(label: model.timeRemainingLabel,
@@ -228,7 +216,7 @@ public struct PaceMenuView: View {
                        color: PaceColors.time)
                 .overlay(alignment: .leading) { metricDivider }
         } trailing: {
-            MetricView(label: paceLabel, value: model.paceMetricValue ?? "—", color: paceColor)
+            MetricView(label: model.paceMetricLabel, value: model.paceMetricValue ?? "—", color: headerColor)
                 .overlay(alignment: .leading) { metricDivider }
         }
     }
@@ -240,15 +228,10 @@ public struct PaceMenuView: View {
 
     private func comparison(_ snapshot: PaceSnapshot) -> some View {
         let weeklyWindow = model.effectiveWeeklyWindow ?? snapshot.weeklyWindow
-        return comparisonBars(budgetLeft: weeklyWindow.usageRemainingPercent,
-                              timeLeft: weeklyWindow.timeRemainingPercent(at: model.now),
-                              description: model.timelineDescription,
-                              remaining: comparisonAccessibilityValue(for: weeklyWindow))
-    }
-
-    private func comparisonBars(budgetLeft: Double, timeLeft: Double,
-                                description: String, remaining: String) -> some View {
-        let timelineProgress = WeeklyTimelineProgress(budgetLeft: budgetLeft, timeLeft: timeLeft)
+        let timelineProgress = WeeklyTimelineProgress(
+            window: weeklyWindow,
+            at: model.now
+        )
         return Button {
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                 isShowingWeeklyTimeline.toggle()
@@ -261,11 +244,11 @@ public struct PaceMenuView: View {
                 } else {
                     VStack(spacing: PaceMenuLayout.pairGap * displayScale) {
                         ComparisonBar(
-                            value: budgetLeft,
+                            value: weeklyWindow.usageRemainingPercent,
                             color: PaceColors.usage
                         )
                         ComparisonBar(
-                            value: timeLeft,
+                            value: weeklyWindow.timeRemainingPercent(at: model.now),
                             color: PaceColors.time
                         )
                     }
@@ -280,22 +263,22 @@ public struct PaceMenuView: View {
         .help(
             isShowingWeeklyTimeline
                 ? "Show remaining usage and time bars"
-                : description
+                : model.timelineDescription
         )
         .accessibilityLabel(
             isShowingWeeklyTimeline
-                ? description
+                ? model.timelineDescription
                 : "Usage and time remaining"
         )
         .accessibilityValue(
             isShowingWeeklyTimeline && model.plannedIdleSeconds == 0
                 ? timelineProgress.accessibilityValue
-                : remaining
+                : comparisonAccessibilityValue(for: weeklyWindow)
         )
         .accessibilityHint(
             isShowingWeeklyTimeline
                 ? "Shows the remaining usage and time bars"
-                : description
+                : model.timelineDescription
         )
     }
 
@@ -305,7 +288,7 @@ public struct PaceMenuView: View {
         return "\(usageRemaining) usage remaining, \(timeRemaining) time remaining. \(model.timelineDescription)"
     }
 
-    private func details(showsPaceTiming: Bool) -> some View {
+    private func details(_: PaceSnapshot) -> some View {
         VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
             if model.plannedIdleSeconds > 0 {
                 PaceColumns { detailLabel("Planned idle") } middle: {
@@ -315,14 +298,12 @@ public struct PaceMenuView: View {
                     durationValue(model.activeTimeRemainingFields)
                 } trailing: { EmptyView() }
             }
-            if showsPaceTiming {
-                if runoutPrecedesStoppage(runout: model.projectedRunoutAt, stoppage: model.stoppageEndsAt) {
-                    runoutRow
-                    paceTimeRow
-                } else {
-                    paceTimeRow
-                    runoutRow
-                }
+            if runoutPrecedesStoppage(runout: model.projectedRunoutAt, stoppage: model.stoppageEndsAt) {
+                runoutRow
+                paceTimeRow
+            } else {
+                paceTimeRow
+                runoutRow
             }
             ForEach(model.visibleResetCountdownTargets, id: \.date) { target in
                 PaceColumns { detailLabel(resetLabel(for: target.kind)) } middle: {
@@ -384,7 +365,7 @@ public struct PaceMenuView: View {
     }
 
     private func bankedReset(_ credit: RateLimitResetCredit) -> some View {
-        PaceColumns { detailLabel("Banked expiry").accessibilityLabel("Banked reset expiration") } middle: {
+        PaceColumns { detailLabel("Banked reset") } middle: {
             if let date = credit.expiresAt { durationValue(model.remainingTimeFields(until: date)) }
             else { PaceInkText(value: "—") }
         } trailing: {
@@ -392,7 +373,6 @@ public struct PaceMenuView: View {
             else { PaceInkText(value: "No expiry reported", font: .systemFont(ofSize: 12))
                 .foregroundStyle(PaceColors.secondary) }
         }
-        .help("Expiration of the banked reset")
     }
 
     private var unavailable: some View {
@@ -488,6 +468,8 @@ public struct PaceMenuView: View {
             "Reset at"
         case .manualEstimate:
             "Reset by (est.)"
+        case .bankedResetExpiry:
+            "Reset expires"
         }
     }
 
@@ -619,7 +601,7 @@ private struct ResetOverrideEditor: View {
                 .font(Font.system(size: 13))
             }
 
-            Text("An earlier estimate sets the time left and pace on the seven-day scale. Times use this Mac's time zone.")
+            Text("Time left, bars and pace target the earliest of this estimate, a banked reset expiration, or the weekly reset. Percentages use a seven-day scale. Times use this Mac's time zone.")
                 .font(Font.system(size: 12))
                 .foregroundStyle(PaceColors.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -878,12 +860,10 @@ struct WeeklyTimelineProgress: Equatable {
     let elapsedFraction: Double
 
     init(window: UsageWindow, at date: Date) {
-        self.init(budgetLeft: window.usageRemainingPercent, timeLeft: window.timeRemainingPercent(at: date))
-    }
-
-    init(budgetLeft: Double, timeLeft: Double) {
-        usageUsedFraction = Self.clamp(1 - budgetLeft / 100)
-        elapsedFraction = Self.clamp(1 - timeLeft / 100)
+        usageUsedFraction = Self.clamp(window.usedPercent / 100)
+        elapsedFraction = Self.clamp(
+            1 - window.timeRemainingPercent(at: date) / 100
+        )
     }
 
     var accessibilityValue: String {
@@ -899,45 +879,49 @@ struct WeeklyTimelineProgress: Equatable {
 
 struct WeeklyTimelineBar: View {
     @Environment(\.paceContentScale) private var scale
+    private static let dayCount = 7
 
     let progress: WeeklyTimelineProgress
 
     var body: some View {
-        GeometryReader { proxy in
-            let usageWidth = proxy.size.width * progress.usageUsedFraction
-            let markerX = proxy.size.width * progress.elapsedFraction
+        Group {
+            GeometryReader { proxy in
+                let usageWidth = proxy.size.width * progress.usageUsedFraction
+                let markerX = proxy.size.width * progress.elapsedFraction
 
-            ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 2 * scale)
-                    .fill(.quaternary)
-                Rectangle()
-                    .fill(PaceColors.usage)
-                    .frame(width: usageWidth)
-                Canvas { context, size in
-                    let dayWidth = size.width / 7
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 2 * scale)
+                        .fill(.quaternary)
+                    Rectangle()
+                        .fill(PaceColors.usage)
+                        .frame(width: usageWidth)
+                    Canvas { context, size in
+                        let dayWidth = size.width / Double(Self.dayCount)
 
-                    for day in 1..<7 {
-                        let x = dayWidth * Double(day)
-                        var divider = Path()
-                        divider.move(to: CGPoint(x: x, y: 0))
-                        divider.addLine(to: CGPoint(x: x, y: size.height))
-                        context.stroke(
-                            divider,
-                            with: .color(.primary.opacity(0.45)),
-                            lineWidth: 0.5 * scale
-                        )
+                        for day in 1..<Self.dayCount {
+                            let x = dayWidth * Double(day)
+                            var divider = Path()
+                            divider.move(to: CGPoint(x: x, y: 0))
+                            divider.addLine(to: CGPoint(x: x, y: size.height))
+                            context.stroke(
+                                divider,
+                                with: .color(.primary.opacity(0.45)),
+                                lineWidth: 0.5 * scale
+                            )
+                        }
+
                     }
+                    RoundedRectangle(cornerRadius: 2 * scale)
+                        .strokeBorder(.primary.opacity(0.22), lineWidth: 0.5 * scale)
                 }
-                RoundedRectangle(cornerRadius: 2 * scale)
-                    .strokeBorder(.primary.opacity(0.22), lineWidth: 0.5 * scale)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 2 * scale))
-            .overlay {
-                TimelineDiamond()
-                    .fill(.black)
-                    .overlay { TimelineDiamond().stroke(.white, lineWidth: 0.75 * scale) }
-                    .frame(width: 7 * scale, height: 7 * scale)
-                    .position(x: markerX, y: proxy.size.height / 2)
+                .clipShape(RoundedRectangle(cornerRadius: 2 * scale))
+                .overlay {
+                    TimelineDiamond()
+                        .fill(.black)
+                        .overlay { TimelineDiamond().stroke(.white, lineWidth: 0.75 * scale) }
+                        .frame(width: 7 * scale, height: 7 * scale)
+                        .position(x: markerX, y: proxy.size.height / 2)
+                }
             }
         }
     }

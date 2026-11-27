@@ -39,21 +39,29 @@ import CodexPaceCore
     #expect(model.visibleResetCountdownTargets.map(\.kind) == [.natural])
 }
 
-@Test @MainActor func bankedExpiryHasItsOwnRowEvenWithAnEstimate() throws {
+@Test @MainActor func anEstimateHidesTheReportedRowEvenWhenBankedExpiryIsEarlier() {
     let h = ResetRowHarness()
     defer { h.cleanUp() }
     let expiry = h.now.addingTimeInterval(86_400)
     let model = h.model(bankedExpiry: expiry)
-    #expect(model.visibleResetCountdownTargets.map(\.kind) == [.natural])
-    let estimate = h.now.addingTimeInterval(2 * 86_400)
-    model.setManualResetAt(estimate)
-    #expect(model.visibleResetCountdownTargets == [ResetCountdownTarget(date: estimate, kind: .manualEstimate)])
-    #expect(model.effectiveWeeklyWindow?.resetsAt == estimate)
-    #expect(model.visibleExpirationRows.first?.expiresAt == expiry)
+    #expect(model.visibleResetCountdownTargets.map(\.kind) == [.bankedResetExpiry])
+    model.setManualResetAt(h.now.addingTimeInterval(2 * 86_400))
+    #expect(model.resetCountdownTarget?.kind == .bankedResetExpiry)
+    #expect(model.visibleResetCountdownTargets == [ResetCountdownTarget(date: expiry, kind: .bankedResetExpiry)])
+    #expect(model.effectiveWeeklyWindow?.resetsAt == expiry)
     model.clearManualReset()
+    #expect(model.visibleResetCountdownTargets.map(\.kind) == [.bankedResetExpiry])
+}
+
+@Test @MainActor func bankedExpiryHidesReportedResetUntilNoEarlierExpiryRemains() throws {
+    let h = ResetRowHarness()
+    defer { h.cleanUp() }
+    let expiry = h.now.addingTimeInterval(86_400)
+    let model = h.model(bankedExpiry: expiry)
+    #expect(model.visibleResetCountdownTargets == [ResetCountdownTarget(date: expiry, kind: .bankedResetExpiry)])
+    #expect(model.visibleBankedResetCredits.isEmpty)
     model.applyFreshSnapshot(try #require(model.snapshot), now: expiry)
     #expect(model.visibleResetCountdownTargets.map(\.kind) == [.natural])
-    #expect(model.visibleExpirationRows == [.usageCredits(nil)])
 }
 
 @Test(arguments: [0, 1, 2]) @MainActor
@@ -73,12 +81,12 @@ func usageCreditsSortBeforeBetweenOrAfterBankedExpirations(position: Int) throws
     model.applyFreshSnapshot(PaceSnapshot(weeklyWindow: snapshot.weeklyWindow, fetchedAt: h.now,
         rateLimitResetCredits: RateLimitResetCredits(availableCount: 3, credits: [credits[1], active, credits[0]])),
         now: h.now)
-    var expected = ([active] + credits).map(ExpirationRow.bankedReset)
-    expected.insert(.usageCredits(date), at: position + 1)
+    var expected = credits.map(ExpirationRow.bankedReset)
+    expected.insert(.usageCredits(date), at: position)
     #expect(model.visibleExpirationRows == expected)
     #expect(model.availableBankedResetCount == 3)
     model.removeCreditExpirationNote()
-    #expect(model.visibleExpirationRows == ([active] + credits).map(ExpirationRow.bankedReset) + [.usageCredits(nil)])
+    #expect(model.visibleExpirationRows == credits.map(ExpirationRow.bankedReset) + [.usageCredits(nil)])
 }
 
 @Test @MainActor func equalAndUnknownExpirationsKeepStableRowsAndMissingDetailCounts() throws {
@@ -112,7 +120,7 @@ func usageCreditsSortBeforeBetweenOrAfterBankedExpirations(position: Int) throws
     #expect(model.visibleResetCountdownTargets.map(\.kind) == [.natural])
 }
 
-@Test @MainActor func bankedRowsShowAllAvailableExpirationsWithoutMovingTheWeeklyTarget() throws {
+@Test @MainActor func bankedRowsFollowTheDisplayedExpiryWithoutChangingAvailability() throws {
     let h = ResetRowHarness()
     defer { h.cleanUp() }
     let expiry = h.now.addingTimeInterval(86_400)
@@ -126,14 +134,21 @@ func usageCreditsSortBeforeBetweenOrAfterBankedExpirations(position: Int) throws
     model.applyFreshSnapshot(PaceSnapshot(weeklyWindow: original.weeklyWindow, fetchedAt: h.now,
         rateLimitResetCredits: RateLimitResetCredits(availableCount: 4, credits: [first, later, undated])),
         now: h.now)
-    #expect(model.visibleExpirationRows == [.bankedReset(first), .bankedReset(later),
-                                           .usageCredits(nil), .bankedReset(undated)])
+    #expect(model.visibleBankedResetCredits.map(\.id) == ["later", "undated"])
     #expect(model.availableBankedResetCount == 4)
+    #expect(model.availableBankedResetCredits.count == 3)
     #expect(model.bankedResetCountWithoutDetails == 1)
 
+    // An earlier estimate replaces Reset expires, so the banked row returns.
+    model.setManualResetAt(h.now.addingTimeInterval(3_600))
+    #expect(model.visibleBankedResetCredits.map(\.id) == [first.id, "later", "undated"])
+    model.clearManualReset()
+    #expect(model.visibleBankedResetCredits.map(\.id) == ["later", "undated"])
+
+    // As the first reset expires, the next one becomes the pacing target.
     model.applyFreshSnapshot(try #require(model.snapshot), now: expiry)
-    #expect(model.resetCountdownTarget?.date == original.weeklyWindow.resetsAt)
-    #expect(model.visibleExpirationRows == [.bankedReset(later), .usageCredits(nil), .bankedReset(undated)])
+    #expect(model.resetCountdownTarget?.date == later.expiresAt)
+    #expect(model.visibleBankedResetCredits.map(\.id) == ["undated"])
 }
 
 @Test @MainActor func aLaterEstimateHidesTheReportedRowWithoutChangingThePacingTarget() {
@@ -166,11 +181,11 @@ func usageCreditsSortBeforeBetweenOrAfterBankedExpirations(position: Int) throws
     model.applyFreshSnapshot(try #require(model.snapshot), now: estimate)
     #expect(model.visiblePaceTimeLabel == "Time ahead")
 
-    // The banked expiration leaves the estimate and time-ahead visibility unchanged.
+    // An active estimate can be hidden behind an earlier banked or natural reset.
     let banked = h.model(bankedExpiry: h.now.addingTimeInterval(3_600), usedPercent: 0)
     banked.setManualResetAt(h.now.addingTimeInterval(86_400))
-    #expect(banked.visibleResetCountdownTargets.map(\.kind) == [.manualEstimate])
-    #expect(banked.visiblePaceTimeLabel == nil)
+    #expect(banked.visibleResetCountdownTargets.map(\.kind) == [.bankedResetExpiry])
+    #expect(banked.visiblePaceTimeLabel == "Time ahead")
     let later = h.model(usedPercent: 0)
     later.setManualResetAt(h.now.addingTimeInterval(8 * 86_400))
     #expect(later.visibleResetCountdownTargets.isEmpty)

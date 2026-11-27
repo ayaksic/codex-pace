@@ -37,9 +37,7 @@ struct CodexPacePreview {
         } else {
             18.0
         }
-        let december = arguments.first { $0.hasPrefix("--december=") }
-            .map { decemberSnapshot(String($0.dropFirst("--december=".count))) }
-        let now = december?.fetchedAt ?? Date(timeIntervalSince1970: 1_787_181_600)
+        let now = Date(timeIntervalSince1970: 1_787_181_600)
         let requestedTimePercent = arguments.first { $0.hasPrefix("--time-left-percent=") }
             .flatMap { Double($0.dropFirst("--time-left-percent=".count)) }
         let reportedResetAt: Date = if let requestedTimePercent {
@@ -53,7 +51,7 @@ struct CodexPacePreview {
         } else {
             Date(timeIntervalSince1970: 1_787_679_109)
         }
-        let firstResetLifetime: TimeInterval = if reviewsSpacing { 15 * 86_400 }
+        let firstResetLifetime: TimeInterval = if reviewsSpacing { 12 * 86_400 }
             else if showsBehindExample { 0.718 * 7 * 86_400 }
             else if arguments.contains("--banked-reset-week") { 6 * 86_400 + 4_600 }
             else { 11 * 3_600 }
@@ -66,7 +64,7 @@ struct CodexPacePreview {
                 expiresAt: now.addingTimeInterval(showsBehindExample ? 8 * 86_400 : arguments.contains("--banked-reset-week") ? 14 * 86_400 : 35 * 3_600),
                 title: "Rate-limit reset"),
         ]
-        let snapshot = december ?? PaceSnapshot(
+        let snapshot = PaceSnapshot(
             weeklyWindow: UsageWindow(
                 usedPercent: usedPercent,
                 durationMinutes: 10_080,
@@ -187,27 +185,6 @@ struct CodexPacePreview {
 
         try png.write(to: URL(fileURLWithPath: outputPath))
         print(outputPath)
-    }
-
-    // December 1 refresh and expiration from the original redemption example.
-    private static func decemberSnapshot(_ scenario: String) -> PaceSnapshot {
-        let dates = ISO8601DateFormatter()
-        let observed = dates.date(from: "2026-11-27T14:08:37-05:00")!
-        let redeemed = scenario == "redeemed"
-        let fetchedAt = redeemed ? dates.date(from: "2026-11-28T14:23:00-05:00")! : observed
-        let refresh = redeemed ? fetchedAt.addingTimeInterval(7 * 86_400)
-            : dates.date(from: "2026-12-01T05:00:00-05:00")!
-        let expiry = dates.date(from: scenario == "expiry-first" ? "2026-11-28T09:00:00-05:00"
-            : "2026-12-01T17:38:00-05:00")!
-        let resets = redeemed || scenario == "none" ? [] : [
-            RateLimitResetCredit(id: "december-reset", resetType: "codexRateLimits",
-                status: "available", grantedAt: observed, expiresAt: expiry)
-        ]
-        return PaceSnapshot(
-            weeklyWindow: UsageWindow(usedPercent: redeemed ? 0 : 77, durationMinutes: 10_080, resetsAt: refresh),
-            fetchedAt: fetchedAt, planType: "pro", creditBalance: "0",
-            rateLimitResetCredits: RateLimitResetCredits(availableCount: resets.count, credits: resets)
-        )
     }
 }
 

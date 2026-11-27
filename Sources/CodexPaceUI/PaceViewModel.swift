@@ -18,6 +18,7 @@ public struct DurationFields: Equatable, Sendable {
 public enum ResetCountdownKind: Equatable, Sendable {
     case natural
     case manualEstimate
+    case bankedResetExpiry
 }
 
 public enum AppUpdateStatus: Equatable, Sendable {
@@ -71,12 +72,10 @@ public final class PaceViewModel: ObservableObject {
     private struct UsageResetReading: Codable {
         let usedPercent: Double
         let fetchedAt: Date
-        let resetsAt: Date?
 
         init(_ snapshot: PaceSnapshot) {
             usedPercent = snapshot.weeklyWindow.usedPercent
             fetchedAt = snapshot.fetchedAt
-            resetsAt = snapshot.weeklyWindow.resetsAt
         }
     }
 
@@ -108,8 +107,6 @@ public final class PaceViewModel: ObservableObject {
     private let latestRevisionProvider: @Sendable () async throws -> String
     private let creditConsumptionAlert: (@MainActor () -> Void)?
     private let usageResetAlert: @MainActor () -> Void
-    private let redemptionAlert: @MainActor (Bool) -> Void
-    private var anonymousRedemptionWindow: Date?
     private var lastUsageResetReading: (accountID: String?, reading: UsageResetReading)?
     private var lastCreditAlertWindowByAccount: [String: Date] = [:]
     private var bankedResetReminders: BankedResetReminderHistory
@@ -129,7 +126,6 @@ public final class PaceViewModel: ObservableObject {
         },
         creditConsumptionAlert: (@MainActor () -> Void)? = nil,
         usageResetAlert: (@MainActor () -> Void)? = nil,
-        redemptionAlert: (@MainActor (Bool) -> Void)? = nil,
         bankedResetWarning: (@MainActor ([BankedResetExpiryWarning], Bool) -> Void)? = nil
     ) {
         self.snapshotProvider = snapshotProvider
@@ -144,10 +140,6 @@ public final class PaceViewModel: ObservableObject {
         self.creditConsumptionAlert = creditConsumptionAlert
         self.usageResetAlert = usageResetAlert ?? {
             UsageResetAlertPresenter.shared.show()
-        }
-        self.redemptionAlert = redemptionAlert ?? { present in
-            if present { UsageResetAlertPresenter.redemption.show() }
-            else { UsageResetAlertPresenter.redemption.close() }
         }
         self.bankedResetReminders = BankedResetReminderHistory(defaults: defaults)
         self.bankedResetWarning = bankedResetWarning ?? { warnings, shouldPresent in
@@ -261,14 +253,13 @@ public final class PaceViewModel: ObservableObject {
     }
 
     public var menuBarText: String {
-        "\(usageRemainingPercentageText) / \(timeRemainingPercentageText)"
-    }
-
-    var usageRemainingPercentageText: String {
-        guard let weeklyWindow = effectiveWeeklyWindow else { return "—" }
-        return weeklyWindow.usageRemainingPercent.formatted(
-            .number.precision(.fractionLength(0)).locale(Locale(identifier: "en_US_POSIX"))
-        ) + "%"
+        guard let weeklyWindow = effectiveWeeklyWindow else { return "— / —" }
+        let usage = weeklyWindow.usageRemainingPercent.formatted(
+            .number
+                .precision(.fractionLength(0))
+                .locale(Locale(identifier: "en_US_POSIX"))
+        )
+        return "\(usage)% / \(timeRemainingPercentageText)"
     }
 
     public var timeRemainingPercentageText: String {
@@ -306,14 +297,10 @@ public final class PaceViewModel: ObservableObject {
         guard effectiveWeeklyWindow?.usageRemainingPercent != 0,
               let delta = currentPaceDelta,
               let state = paceMetricState else { return nil }
-        return Self.formattedPaceGap(delta, state: state) + "%"
-    }
-
-    static func formattedPaceGap(_ delta: Double, state: PaceState) -> String {
-        if state == .onPace { return "0.00" }
+        if state == .onPace { return "0.00%" }
         return delta.formatted(
             .number.sign(strategy: .always()).precision(.fractionLength(abs(delta) < 1 ? 2 : 1))
-        )
+        ) + "%"
     }
 
     public var zeroUsageCatchUpText: String? {
@@ -335,7 +322,7 @@ public final class PaceViewModel: ObservableObject {
         case .onPace:
             return nil
         case .behind:
-            return "Stoppage time"
+            return resetCountdownTarget?.kind == .bankedResetExpiry ? nil : "Stoppage time"
         }
     }
 
@@ -365,53 +352,11 @@ public final class PaceViewModel: ObservableObject {
 
     public var stoppageEndsAt: Date? {
         guard let weeklyWindow = effectiveWeeklyWindow,
-              currentPaceState == .behind else { return nil }
+              currentPaceState == .behind,
+              resetCountdownTarget?.kind != .bankedResetExpiry else { return nil }
         return now.addingTimeInterval(
             -weeklyWindow.paceTimeDeltaInterval(at: now)
         )
-    }
-
-    /// The last usage reading supplies the observed rate. Timer ticks only
-    /// change whether the forecast still lies ahead.
-    var projectedWeeklyZero: Date? {
-        guard let snapshot else { return nil }
-        return snapshot.weeklyWindow.projectedRunoutDate(at: snapshot.fetchedAt)?
-            .addingTimeInterval(plannedIdleSeconds)
-    }
-
-    /// An expiry beyond the following weekly refresh belongs to a later week.
-    var bankedResetForecastText: String? {
-        guard let window = snapshot?.weeklyWindow, window.resetsAt > now,
-              let expiry = earliestBankedResetExpiry,
-              expiry <= window.resetsAt.addingTimeInterval(Double(window.durationMinutes) * 60)
-        else { return nil }
-
-        if window.usageRemainingPercent == 0 {
-            return "Weekly allowance at 0% · Redeeming starts a fresh seven-day window"
-        }
-
-        let refresh = window.resetsAt
-        let zero = projectedWeeklyZero.flatMap { $0 > now ? $0 : nil }
-        let projection = if let zero {
-            "Usual pace · 0% \(zero.formatted(.dateTime.month(.abbreviated).day().hour().minute()))"
-        } else {
-            "0% forecast pending"
-        }
-
-        if let zero, zero < min(refresh, expiry) {
-            return projection + " · Before both · Can use this week first"
-        }
-        if expiry < refresh {
-            return projection + (zero == nil
-                ? " · Expiry before refresh"
-                : " · Expiry first · No time to redeem at 0%")
-        }
-        if expiry == refresh {
-            return projection + (zero == nil
-                ? " · Expires at refresh"
-                : " · Expires at refresh · No time to redeem at 0%")
-        }
-        return projection + " · Refresh first · Reset stays available"
     }
 
     public var projectedRunoutAt: Date? {
@@ -443,6 +388,7 @@ public final class PaceViewModel: ObservableObject {
     public var timeRemainingLabel: String {
         if plannedIdleSeconds > 0 { return "Active time left" }
         return switch resetCountdownTarget?.kind {
+        case .bankedResetExpiry: "To expiration"
         case .manualEstimate: "Early reset"
         default: "Week left"
         }
@@ -450,6 +396,7 @@ public final class PaceViewModel: ObservableObject {
 
     public var timelineLabel: String {
         switch resetCountdownTarget?.kind {
+        case .bankedResetExpiry: "Expiry"
         case .manualEstimate: "Est."
         default: "Week"
         }
@@ -460,6 +407,7 @@ public final class PaceViewModel: ObservableObject {
             return "Seven-day scale with planned idle time excluded; reset date is unchanged"
         }
         return switch resetCountdownTarget?.kind {
+        case .bankedResetExpiry: "Seven-day scale ending at banked reset expiration"
         case .manualEstimate: "Seven-day scale ending at estimated reset"
         default: "Seven-day usage timeline"
         }
@@ -474,10 +422,6 @@ public final class PaceViewModel: ObservableObject {
     /// Exact timing details continue to use `currentPaceState` so small margins remain visible.
     public var paceMetricState: PaceState? {
         guard let delta = currentPaceDelta else { return nil }
-        return Self.displayedPaceState(delta: delta)
-    }
-
-    static func displayedPaceState(delta: Double) -> PaceState {
         let scale: Double = abs(delta) < 1 ? 100 : 10
         let displayedDelta = (delta * scale).rounded(.toNearestOrEven) / scale
         if displayedDelta == 0 { return .onPace }
@@ -521,17 +465,23 @@ public final class PaceViewModel: ObservableObject {
 
     public var resetCountdownTarget: ResetCountdownTarget? {
         guard let naturalResetAt = snapshot?.weeklyWindow.resetsAt else { return nil }
-        if let manualResetAt, manualResetAt > now, manualResetAt < naturalResetAt {
-            return ResetCountdownTarget(date: manualResetAt, kind: .manualEstimate)
-        }
-        return ResetCountdownTarget(date: naturalResetAt, kind: .natural)
-    }
+        var target = ResetCountdownTarget(date: naturalResetAt, kind: .natural)
 
-    private var earliestBankedResetExpiry: Date? {
-        guard availableBankedResetCount > 0 else { return nil }
-        return availableBankedResetCredits.first {
-            $0.expiresAt != nil && $0.resetType.caseInsensitiveCompare("codexRateLimits") == .orderedSame
-        }?.expiresAt
+        if let manualResetAt, manualResetAt > now, manualResetAt < target.date {
+            target = ResetCountdownTarget(date: manualResetAt, kind: .manualEstimate)
+        }
+
+        let earliestBankedResetExpiry = availableBankedResetCredits
+            .filter {
+                $0.resetType.caseInsensitiveCompare("codexRateLimits") == .orderedSame
+            }
+            .compactMap(\.expiresAt)
+            .min()
+        if let earliestExpiry = earliestBankedResetExpiry, earliestExpiry < target.date {
+            target = ResetCountdownTarget(date: earliestExpiry, kind: .bankedResetExpiry)
+        }
+
+        return target
     }
 
     /// Only the pacing target is shown. An active manual estimate also hides
@@ -577,10 +527,16 @@ public final class PaceViewModel: ObservableObject {
         max(0, availableBankedResetCount - availableBankedResetCredits.count)
     }
 
+    var visibleBankedResetCredits: [RateLimitResetCredit] {
+        guard let expiry = visibleResetCountdownTargets.first(where: { $0.kind == .bankedResetExpiry })?.date
+        else { return availableBankedResetCredits }
+        return availableBankedResetCredits.filter { $0.expiresAt != expiry }
+    }
+
     /// Dated rows come first, earliest expiration first. Preserve the existing
     /// order for ties and undated rows, keeping the credit editor discoverable.
     var visibleExpirationRows: [ExpirationRow] {
-        let bankedCredits = availableBankedResetCount > 0 ? availableBankedResetCredits : []
+        let bankedCredits = availableBankedResetCount > 0 ? visibleBankedResetCredits : []
         let rows = [ExpirationRow.usageCredits(creditExpirationAt)]
             + bankedCredits.map(ExpirationRow.bankedReset)
         return rows.sorted { ($0.expiresAt ?? .distantFuture) < ($1.expiresAt ?? .distantFuture) }
@@ -708,20 +664,8 @@ public final class PaceViewModel: ObservableObject {
         }
 
         let shouldAlert = shouldAlertForCreditConsumption(freshSnapshot, now: now)
-        let previousReading = recordUsageResetReading(freshSnapshot)
-        let window = freshSnapshot.weeklyWindow
-        let didResetUsage = window.usedPercent == 0 && (previousReading?.usedPercent ?? 0) > 0
-        // An early reset can already have new usage by the next reading.
-        let start = window.resetsAt.addingTimeInterval(-Double(window.durationMinutes) * 60)
-        let startedEarly = if let previousReading, let previousEnd = previousReading.resetsAt {
-            window.resetsAt > previousEnd && window.usedPercent < previousReading.usedPercent
-                && start.timeIntervalSince1970 >= floor(previousReading.fetchedAt.timeIntervalSince1970)
-                && start < previousEnd && start <= freshSnapshot.fetchedAt
-        } else {
-            false
-        }
-        if startedEarly { clearManualReset() }
-        if startedEarly || didResetUsage || ((snapshot?.weeklyWindow.usedPercent ?? 0) > 0 && window.usedPercent == 0) {
+        let didResetUsage = shouldAlertForUsageReset(freshSnapshot)
+        if didResetUsage || ((snapshot?.weeklyWindow.usedPercent ?? 0) > 0 && freshSnapshot.weeklyWindow.usedPercent == 0) {
             clearPlannedIdleTime()
             usageResetCount += 1
         }
@@ -740,50 +684,6 @@ public final class PaceViewModel: ObservableObject {
         }
         if didResetUsage { usageResetAlert() }
         checkBankedResetReminders()
-        updateRedemptionAlert(freshSnapshot, now: now, previousReading: previousReading)
-    }
-
-    private func updateRedemptionAlert(_ fresh: PaceSnapshot, now: Date, previousReading: UsageResetReading?) {
-        let window = fresh.weeklyWindow
-        // The reset detector has already validated and ordered this account's reading.
-        guard let latest = lastUsageResetReading, latest.accountID == fresh.accountID,
-              latest.reading.fetchedAt == fresh.fetchedAt, latest.reading.usedPercent == window.usedPercent,
-              fresh.fetchedAt <= now, window.resetsAt > now else { return }
-        let key = fresh.accountID.flatMap { $0.isEmpty ? nil : "redeemNow.window.\($0)" }
-        let alertedUntil: Date? = if let key { defaults.object(forKey: key) as? Date }
-                                  else { anonymousRedemptionWindow }
-        // An early redemption starts a new seven-day window before the old deadline.
-        // A start after the previous exhausted reading identifies a reset even if we
-        // missed the refill. Compare at the server timestamp's one-second precision.
-        let windowStart = window.resetsAt.addingTimeInterval(-Double(window.durationMinutes) * 60)
-        let missedRefill: Bool
-        if let alertedUntil, let previousReading, previousReading.usedPercent == 100 {
-            missedRefill = window.resetsAt > alertedUntil && windowStart <= fresh.fetchedAt
-                && windowStart.timeIntervalSince1970 >= floor(previousReading.fetchedAt.timeIntervalSince1970)
-        } else {
-            missedRefill = false
-        }
-        if window.usedPercent != 100 || missedRefill {
-            if let key, alertedUntil != nil { defaults.removeObject(forKey: key) }
-            if key == nil { anonymousRedemptionWindow = nil }
-        }
-        guard window.usedPercent == 100 else {
-            redemptionAlert(false)
-            return
-        }
-
-        // The server may report available resets without returning every detail.
-        let details = fresh.rateLimitResetCredits?.credits ?? []
-        let available = availableBankedResetCount > 0 && (
-            availableBankedResetCredits.contains { $0.resetType.caseInsensitiveCompare("codexRateLimits") == .orderedSame }
-                || availableBankedResetCount > details.count
-        )
-        guard available else { redemptionAlert(false); return }
-        // A small deadline correction while exhausted is still the same episode.
-        if let alertedUntil, !missedRefill, windowStart < alertedUntil { return }
-        if let key { defaults.set(window.resetsAt, forKey: key) }
-        else { anonymousRedemptionWindow = window.resetsAt }
-        redemptionAlert(true)
     }
 
     func checkBankedResetReminders() {
@@ -804,10 +704,10 @@ public final class PaceViewModel: ObservableObject {
         bankedResetWarning(warnings, shouldPresent)
     }
 
-    private func recordUsageResetReading(_ fresh: PaceSnapshot) -> UsageResetReading? {
+    private func shouldAlertForUsageReset(_ fresh: PaceSnapshot) -> Bool {
         // Use the raw percentage: rounding or clamping must not imply a full reset.
         guard (0...100).contains(fresh.weeklyWindow.usedPercent),
-              fresh.weeklyWindow.resetsAt > fresh.fetchedAt else { return nil }
+              fresh.weeklyWindow.resetsAt > fresh.fetchedAt else { return false }
 
         let key = fresh.accountID.flatMap { $0.isEmpty ? nil : "\(Self.usageResetReadingKey).\($0)" }
         let stored = key.flatMap { defaults.data(forKey: $0) }
@@ -820,12 +720,12 @@ public final class PaceViewModel: ObservableObject {
             .max { $0.fetchedAt < $1.fetchedAt }
 
         // Do not let duplicate or out-of-order readings rearm the alert.
-        if let baseline, fresh.fetchedAt <= baseline.fetchedAt { return nil }
+        if let baseline, fresh.fetchedAt <= baseline.fetchedAt { return false }
         lastUsageResetReading = (fresh.accountID, UsageResetReading(fresh))
         if let key, let data = try? JSONEncoder().encode(UsageResetReading(fresh)) {
             defaults.set(data, forKey: key)
         }
-        return baseline
+        return fresh.weeklyWindow.usedPercent == 0 && (baseline?.usedPercent ?? 0) > 0
     }
 
     func snoozeCreditConsumptionAlert(for accountID: String, at now: Date = Date()) {

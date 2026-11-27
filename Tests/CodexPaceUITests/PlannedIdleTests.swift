@@ -166,8 +166,8 @@ import CodexPaceCore
     #expect(model.plannedIdleSeconds == 8 * 3_600)
     model.applyFreshSnapshot(h.snapshot(bankedHours: 10), now: h.now)
     model.setPlannedIdleHours(8)
-    #expect(model.activeTimeRemainingSeconds == 11 * 3_600)
-    #expect(model.resetCountdownTarget?.kind == .natural)
+    #expect(model.activeTimeRemainingSeconds == 2 * 3_600)
+    #expect(model.resetCountdownTarget?.kind == .bankedResetExpiry)
     model.applyFreshSnapshot(h.snapshot(fetchedSeconds: 60), now: h.now)
     #expect(model.plannedIdleSeconds == 8 * 3_600)
 }
