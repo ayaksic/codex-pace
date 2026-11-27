@@ -299,23 +299,37 @@ public struct PaceMenuView: View {
         let dayBefore = calendar.date(byAdding: .day, value: -1, to: weeklyReset)
         let noonBefore = dayBefore.flatMap { calendar.date(bySettingHour: 12, minute: 0, second: 0, of: $0) }
         return VStack(alignment: .leading, spacing: 5 * displayScale) {
-            Grid(alignment: .leading, horizontalSpacing: 14 * displayScale, verticalSpacing: 3 * displayScale) {
+            Grid(alignment: .leading, horizontalSpacing: 9 * displayScale, verticalSpacing: 3 * displayScale) {
                 GridRow {
                     Text("Usage rate")
                     Text("Reach zero")
+                    Text("Change from usual")
                     Text("Time to redeem")
                 }
                 .fontWeight(.semibold)
                 ForEach([0.5, 1, 1.5, 2] as [Double], id: \.self) { rate in
-                    if let zero = model.projectedWeeklyZero(atRateMultiple: rate) {
+                    if let usualZero = model.projectedWeeklyZero, let zero = model.projectedWeeklyZero(atRateMultiple: rate) {
                         let margin = weeklyReset.timeIntervalSince(zero)
                         GridRow {
                             Text(rate == 1 ? "Usual pace" : "\(rate.formatted())× usual")
                             if margin > 0 {
                                 Text(zero.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
-                                Text(Duration.seconds(margin).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
                             } else {
                                 Text("Refresh arrives first")
+                            }
+                            if rate == 1 {
+                                Text("—")
+                                    .accessibilityLabel("Usual pace baseline")
+                            } else {
+                                let difference = usualZero.timeIntervalSince(zero)
+                                let duration = abs(difference) < 60 ? "<1m" : Duration.seconds(abs(difference))
+                                    .formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+                                Text("\(duration) \(difference > 0 ? "earlier" : "later")")
+                                    .help("Difference between projected zero times at this rate and your usual rate, assuming the allowance lasts until zero.")
+                            }
+                            if margin > 0 {
+                                Text(Duration.seconds(margin).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
+                            } else {
                                 Text("None")
                             }
                         }

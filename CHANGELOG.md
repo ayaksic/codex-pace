@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.5 — 2026-11-27
+
+- Add a “Change from usual” column showing how much earlier or later each usage scenario reaches zero compared with the usual pace.
+
 ## 3.0.4 — 2026-11-27
 
 - Compare projected exhaustion and time to redeem at half, usual, 1.5×, and double the observed usage rate.
