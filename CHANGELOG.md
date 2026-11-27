@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.2 — 2026-11-27
+
+- Use the current weekly allowance and time until the weekly refresh for the tiles, paired bars, and menu bar when planning to redeem a banked reset before that refresh.
+
 ## 3.0.1 — 2026-11-27
 
 - Show when the current weekly allowance is projected to reach zero and how much time that leaves to redeem a banked reset before the weekly refresh. Base the combined-plan pace indicator on that redemption window.

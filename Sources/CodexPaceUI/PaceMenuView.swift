@@ -85,7 +85,7 @@ public struct PaceMenuView: View {
             }
             if let snapshot = model.snapshot {
                 if let plan = model.allowancePlan {
-                    allowanceSummary(plan, weeklyReset: snapshot.weeklyWindow.resetsAt)
+                    allowanceSummary(plan, weeklyWindow: snapshot.weeklyWindow)
                 } else {
                     metrics(snapshot)
                     comparison(snapshot)
@@ -210,12 +210,13 @@ public struct PaceMenuView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func allowanceSummary(_ plan: AllowancePlan, weeklyReset: Date) -> some View {
+    private func allowanceSummary(_ plan: AllowancePlan, weeklyWindow: UsageWindow) -> some View {
+        let weeklyReset = weeklyWindow.resetsAt
         let date = plan.deadline.formatted(.dateTime.month(.abbreviated).day().hour().minute())
         let resetDate = weeklyReset.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
         let resetLabel = "Weekly reset · \(resetDate)"
         let activeSeconds = model.activeTimeRemainingSeconds
-        let timeLeft = plan.timeRemainingPercent(at: model.now, activeSeconds: activeSeconds)
+        let timeLeft = (model.effectiveWeeklyWindow ?? weeklyWindow).timeRemainingPercent(at: model.now)
         let exhausted = plan.availableNow == 0
         let projected = model.projectedWeeklyZero
         let zero = exhausted ? model.now : projected.flatMap { $0 >= model.now ? $0 : nil }
@@ -234,23 +235,24 @@ public struct PaceMenuView: View {
                 else { "<1m" }
             return seconds < 0 ? "−" + amount : amount
         }
-        let (balanceText, timeText) = plan.percentageLabels(timeLeft: timeLeft)
+        let balanceText = model.usageRemainingPercentageText
+        let timeText = model.timeRemainingPercentageText
         return VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
             PaceColumns {
-                MetricView(label: "Budget left", value: balanceText, color: PaceColors.usage)
+                MetricView(label: "Usage left", value: balanceText, color: PaceColors.usage)
             } middle: {
-                MetricView(label: model.plannedIdleSeconds > 0 ? "Active time left" : "Time left", value: timeText, color: PaceColors.time)
+                MetricView(label: model.timeRemainingLabel, value: timeText, color: PaceColors.time)
                     .overlay(alignment: .leading) { metricDivider }
             } trailing: {
                 MetricView(label: action, value: marginText ?? "—",
                            color: margin == nil ? PaceColors.secondary : onTrack ? PaceColors.success : PaceColors.warning)
                     .overlay(alignment: .leading) { metricDivider }
             }
-            comparisonBars(budgetLeft: plan.budgetRemainingPercent, timeLeft: timeLeft,
-                           days: (plan.deadline.timeIntervalSince(plan.startsAt) - model.plannedIdleSeconds) / 86_400,
-                           resetMarker: (plan.resetMarkerFraction(reset: weeklyReset, now: model.now, timeLeftPercent: timeLeft), resetLabel),
-                           description: "Combined-plan timeline through \(date). \(resetLabel).",
-                           remaining: "\(balanceText) of plan budget left, \(timeText) of plan time left")
+            comparisonBars(budgetLeft: plan.availableNow, timeLeft: timeLeft,
+                           days: plan.deadline.timeIntervalSince(plan.startsAt) / 86_400,
+                           resetMarker: (plan.weeklyRefreshFraction(at: weeklyReset), resetLabel),
+                           description: "Weekly usage timeline. \(resetLabel). Banked reset expires \(date).",
+                           remaining: "\(balanceText) of weekly allowance left, \(timeText) of the week left")
             Button { isShowingPlanDetails.toggle() } label: {
                 VStack(spacing: PaceMenuLayout.pairGap * displayScale) {
                     if exhausted {
@@ -283,9 +285,8 @@ public struct PaceMenuView: View {
                         Text("The projection includes your remaining planned idle time.")
                     }
                     Text("Banked reset expires \(date). If you wait for the weekly refresh, you’ll have \(plan.timeToUseNextAllowance(after: weeklyReset)) before expiration.")
-                    Text("\(percent(plan.availableNow, places: 0)) available now + 100% at the weekly reset.")
                     if let rate = plan.hourlyRate(activeSeconds: activeSeconds) {
-                        Text("Combined budget pace: \(percent(rate, places: 2)) of one weekly allowance per \(model.plannedIdleSeconds > 0 ? "active " : "")hour.")
+                        Text("To reach zero by the weekly refresh: \(percent(rate, places: 2)) of one weekly allowance per \(model.plannedIdleSeconds > 0 ? "active " : "")hour.")
                     }
                 }
                 .padding()
@@ -995,8 +996,9 @@ struct WeeklyTimelineBar: View {
                 .frame(height: 12 * scale)
             }
             GeometryReader { proxy in
-                let usageWidth = proxy.size.width * progress.usageUsedFraction
-                let markerX = proxy.size.width * progress.elapsedFraction
+                let weeklyWidth = proxy.size.width * (resetMarker?.fraction ?? 1)
+                let usageWidth = weeklyWidth * progress.usageUsedFraction
+                let markerX = weeklyWidth * progress.elapsedFraction
 
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 2 * scale)

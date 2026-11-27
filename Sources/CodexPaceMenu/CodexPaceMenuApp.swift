@@ -24,7 +24,7 @@ struct CodexPaceMenuApp: App {
             Text(model.menuBarText)
                 .font(PaceTypography.font(size: 13, weight: .medium))
                 .monospacedDigit()
-                .accessibilityLabel("Budget left, then time remaining: \(model.menuBarText)")
+                .accessibilityLabel("Usage left, then time remaining: \(model.menuBarText)")
         }
         .menuBarExtraStyle(.window)
     }

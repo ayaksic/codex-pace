@@ -45,32 +45,8 @@ struct AllowancePlan {
     let deadline: Date
     let availableNow: Double
 
-    var total: Double { availableNow + 100 }
-
-    var budgetRemainingPercent: Double { total / 2 }
-
-    // At the start of this window both weekly allowances are still unspent.
-    // The hourly catch-up target uses today's balance, but this reference line
-    // must stay anchored as usage changes.
-    func timeRemainingPercent(at now: Date, activeSeconds: TimeInterval) -> Double {
-        let elapsed = max(0, now.timeIntervalSince(startsAt))
-        let duration = elapsed + activeSeconds
-        guard duration > 0 else { return 0 }
-        return 100 * activeSeconds / duration
-    }
-
-    func resetMarkerFraction(reset: Date, now: Date, timeLeftPercent: Double) -> Double {
-        // Planned idle has no scheduled dates. Distribute the remaining timeline
-        // width proportionally between the periods before and after the refresh.
-        let remaining = deadline.timeIntervalSince(now)
-        guard remaining > 0 else { return 1 }
-        let finalWindowShare = deadline.timeIntervalSince(reset) / remaining
-        return min(1, max(0, 1 - timeLeftPercent / 100 * finalWindowShare))
-    }
-
-    func percentageLabels(timeLeft: Double) -> (budget: String, time: String) {
-        let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(1))
-        return (budgetRemainingPercent.formatted(format) + "%", timeLeft.formatted(format) + "%")
+    func weeklyRefreshFraction(at refresh: Date) -> Double {
+        refresh.timeIntervalSince(startsAt) / deadline.timeIntervalSince(startsAt)
     }
 
     func timeToUseNextAllowance(after weeklyReset: Date) -> String {
@@ -84,7 +60,7 @@ struct AllowancePlan {
 
     func hourlyRate(activeSeconds: TimeInterval) -> Double? {
         guard activeSeconds > 0 else { return nil }
-        return total / (activeSeconds / 3_600)
+        return availableNow / (activeSeconds / 3_600)
     }
 }
 
@@ -301,18 +277,14 @@ public final class PaceViewModel: ObservableObject {
     }
 
     public var menuBarText: String {
-        if let plan = allowancePlan {
-            let timeLeft = plan.timeRemainingPercent(at: now, activeSeconds: activeTimeRemainingSeconds)
-            let labels = plan.percentageLabels(timeLeft: timeLeft)
-            return "\(labels.budget) / \(labels.time)"
-        }
-        guard let weeklyWindow = effectiveWeeklyWindow else { return "— / —" }
-        let usage = weeklyWindow.usageRemainingPercent.formatted(
-            .number
-                .precision(.fractionLength(0))
-                .locale(Locale(identifier: "en_US_POSIX"))
-        )
-        return "\(usage)% / \(timeRemainingPercentageText)"
+        "\(usageRemainingPercentageText) / \(timeRemainingPercentageText)"
+    }
+
+    var usageRemainingPercentageText: String {
+        guard let weeklyWindow = effectiveWeeklyWindow else { return "—" }
+        return weeklyWindow.usageRemainingPercent.formatted(
+            .number.precision(.fractionLength(0)).locale(Locale(identifier: "en_US_POSIX"))
+        ) + "%"
     }
 
     public var timeRemainingPercentageText: String {
@@ -665,8 +637,7 @@ public final class PaceViewModel: ObservableObject {
     }
 
     public var remainingTargetSeconds: TimeInterval {
-        let deadline = allowancePlan?.deadline ?? resetCountdownTarget?.date
-        return max(0, deadline?.timeIntervalSince(now) ?? 0)
+        max(0, resetCountdownTarget?.date.timeIntervalSince(now) ?? 0)
     }
 
     public var activeTimeRemainingSeconds: TimeInterval {
