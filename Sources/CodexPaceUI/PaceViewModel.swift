@@ -64,6 +64,57 @@ struct AllowancePlan {
     }
 }
 
+/// Both balances are measured in percentage points of one weekly allowance.
+struct RedemptionSchedule {
+    struct Option {
+        let redeemAt: Date
+        let beforePerHour: Double
+        let afterPerHour: Double
+        let freshHours: Double
+    }
+
+    let activeStart: Date
+    let refresh: Date
+    let remaining: Double
+    let usualPerHour: Double?
+
+    init?(window: UsageWindow, reading: Date, now: Date, idleSeconds: TimeInterval) {
+        activeStart = now.addingTimeInterval(idleSeconds)
+        refresh = window.resetsAt
+        remaining = window.usageRemainingPercent
+        guard activeStart < refresh, remaining > 0 else { return nil }
+        let elapsedHours = (Double(window.durationMinutes) * 60 - refresh.timeIntervalSince(reading)) / 3600
+        usualPerHour = elapsedHours > 0 && window.usedPercent > 0 ? window.usedPercent / elapsedHours : nil
+    }
+
+    var steadyPerHour: Double {
+        (remaining + 100) * 3600 / refresh.timeIntervalSince(activeStart)
+    }
+
+    func option(at date: Date) -> Option? {
+        let before = date.timeIntervalSince(activeStart) / 3600
+        let after = refresh.timeIntervalSince(date) / 3600
+        guard before > 0, after > 0 else { return nil }
+        return Option(redeemAt: date, beforePerHour: remaining / before,
+                      afterPerHour: 100 / after, freshHours: after)
+    }
+
+    func option(beforeRate rate: Double) -> Option? {
+        option(at: activeStart.addingTimeInterval(remaining / rate * 3600))
+    }
+
+    var earlier: Option? {
+        let rate = (usualPerHour ?? 0) * 2
+        return option(beforeRate: rate > steadyPerHour * 1.1 ? rate : steadyPerHour * 1.5)
+    }
+
+    var later: Option? {
+        if let usualPerHour, usualPerHour < steadyPerHour * 0.9,
+           let usual = option(beforeRate: usualPerHour) { return usual }
+        return option(beforeRate: steadyPerHour * 0.75)
+    }
+}
+
 enum ExpirationRow: Identifiable, Equatable {
     case usageCredits(Date?)
     case bankedReset(RateLimitResetCredit)

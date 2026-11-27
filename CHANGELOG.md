@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.8 — 2026-11-27
+
+- Lead with the steady pace needed to spend both allowances before the weekly refresh. Compare earlier and later redemption times, and explore a saved target as an optional what-if.
+
 ## 3.0.7 — 2026-11-27
 
 - Show how early or late each usage scenario reaches zero relative to your saved target in the “Vs. target” column.

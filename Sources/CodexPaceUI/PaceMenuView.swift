@@ -16,7 +16,8 @@ public struct PaceMenuView: View {
     @State private var isShowingResetEditor = false
     @State private var isEditingZeroTarget = false
     @State private var draftZeroTarget = Date()
-    @State private var isShowingPlanDetails = false
+    @State private var isShowingWeeklyDetails = false
+    @State private var isShowingWhatIf = false
     @State private var isShowingIdleEditor = false
     @State private var isShowingWeeklyTimeline: Bool
     private let showsDisplaySizeControl: Bool
@@ -214,93 +215,81 @@ public struct PaceMenuView: View {
 
     private func allowanceSummary(_ plan: AllowancePlan, weeklyWindow: UsageWindow) -> some View {
         let weeklyReset = weeklyWindow.resetsAt
-        let date = plan.deadline.formatted(.dateTime.month(.abbreviated).day().hour().minute())
-        let resetDate = weeklyReset.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
-        let resetLabel = "Weekly reset · \(resetDate)"
-        let activeSeconds = model.activeTimeRemainingSeconds
-        let timeLeft = (model.effectiveWeeklyWindow ?? weeklyWindow).timeRemainingPercent(at: model.now)
-        let exhausted = plan.availableNow == 0
-        let projected = model.projectedWeeklyZero
-        let zero = exhausted ? model.now : projected.flatMap { $0 >= model.now ? $0 : nil }
-        let margin = zero.map { weeklyReset.timeIntervalSince($0) }
-        let status: (label: String, color: Color)
-        if exhausted {
-            status = ("Redeem now", PaceColors.success)
-        } else if let target = model.zeroTarget {
-            if target <= model.now { status = ("Target passed", PaceColors.warning) }
-            else if let zero { status = zero <= target ? ("On track for target", PaceColors.success) : ("Speed up for target", PaceColors.warning) }
-            else { status = ("No estimate", PaceColors.secondary) }
-        } else if let margin {
-            status = margin > 0 ? ("On track to redeem", PaceColors.success) : ("Speed up", PaceColors.warning)
-        } else {
-            status = ("No estimate", PaceColors.secondary)
-        }
-        let balanceText = model.usageRemainingPercentageText
-        let timeText = model.timeRemainingPercentageText
+        let resetDate = weeklyReset.formatted(.dateTime.weekday().hour().minute())
+        let schedule = RedemptionSchedule(window: weeklyWindow, reading: model.snapshot?.fetchedAt ?? model.now,
+                                          now: model.now, idleSeconds: model.plannedIdleSeconds)
         return VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
-            metrics(paceLabel: status.label, paceColor: status.color)
-            comparisonBars(budgetLeft: plan.availableNow, timeLeft: timeLeft,
-                           days: plan.deadline.timeIntervalSince(plan.startsAt) / 86_400,
-                           resetMarker: (plan.weeklyRefreshFraction(at: weeklyReset), resetLabel),
-                           description: "Weekly usage timeline. \(resetLabel). Banked reset expires \(date).",
-                           remaining: "\(balanceText) of weekly allowance left, \(timeText) of the week left")
-            if !exhausted {
-                zeroTargetControl(weeklyReset: weeklyReset)
-            }
-            Button { isShowingPlanDetails.toggle() } label: {
-                VStack(spacing: PaceMenuLayout.pairGap * displayScale) {
-                    if model.zeroTarget == nil, zero != nil, let cutoff = model.resumeBeforeWeeklyRefresh {
-                        if cutoff > model.now {
-                            let resume = cutoff.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
-                            Text("If you pause now, resume before \(resume) at your usual pace.")
-                                .fontWeight(.semibold)
-                        } else {
-                            Text("No room to pause at your usual pace. Increase usage to finish before the refresh.")
-                                .fontWeight(.semibold)
-                        }
-                    }
-                    if exhausted {
-                        Text("0% remaining · Redeem your banked reset in Codex now.")
-                    } else if let zero {
-                        let zeroDate = zero.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
-                        Text("\(percent(plan.availableNow, places: 0)) available now · Projected zero \(zeroDate)")
-                    } else {
-                        Text("\(percent(plan.availableNow, places: 0)) available now · Waiting for a usage reading to project zero.")
-                    }
-                    if let margin, margin > 0 {
-                        let buffer = Duration.seconds(margin).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
-                        Text(exhausted ? "\(buffer) to redeem before the weekly refresh."
-                             : "On track to redeem · \(buffer) between projected zero and the weekly refresh.")
-                    } else if margin != nil {
-                        Text("At this pace, there’s no time to redeem at zero before the weekly refresh.")
-                    }
-                    Text("Weekly refresh · \(resetDate)")
-                        .foregroundStyle(PaceColors.secondary)
+            if plan.availableNow == 0 {
+                Text("Redeem now").font(.headline)
+                Text("Your weekly balance is at zero. Redeem the banked reset in Codex.")
+            } else if let schedule, let steady = schedule.option(beforeRate: schedule.steadyPerHour) {
+                Text("Steady pace · " + redemptionRate(schedule.steadyPerHour, schedule: schedule))
+                    .font(.system(size: 21 * displayScale, weight: .semibold))
+                Text("Use the remaining \(percent(plan.availableNow, places: 0)), redeem at zero, then keep the same pace to spend the fresh 100% by \(resetDate).")
+                    .multilineTextAlignment(.center)
+                if model.plannedIdleSeconds > 0 {
+                    Text("Planned idle time is counted before redemption.").foregroundStyle(PaceColors.secondary)
                 }
-                .font(.system(size: 13 * displayScale))
-                .multilineTextAlignment(.center)
-            }
-            .buttonStyle(.plain)
-            .help("Show hourly pace and allowance details")
-            .popover(isPresented: $isShowingPlanDetails) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Redeem before the weekly refresh").font(.headline)
-                    Text("Projected zero assumes you continue at your average rate since the week began. The resume cutoff assumes you pause first, then return to that same rate. At the cutoff, you would reach zero exactly at the weekly refresh. Restarting earlier leaves time to redeem.")
-                    if model.plannedIdleSeconds > 0 {
-                        Text("The projection includes your remaining planned idle time.")
-                    }
-                    Text("Banked reset expires \(date). If you wait for the weekly refresh, you’ll have \(plan.timeToUseNextAllowance(after: weeklyReset)) before expiration.")
-                    if let rate = plan.hourlyRate(activeSeconds: activeSeconds) {
-                        Text("To reach zero by the weekly refresh: \(percent(rate, places: 2)) of one weekly allowance per \(model.plannedIdleSeconds > 0 ? "active " : "")hour.")
-                    }
+                Grid(alignment: .leading, horizontalSpacing: 8 * displayScale, verticalSpacing: 4 * displayScale) {
+                    GridRow {
+                        Text("Redeem at zero")
+                        Text("Pace now")
+                        Text("Fresh 100%")
+                        Text("Time to use it")
+                    }.fontWeight(.semibold)
+                    redemptionRow("Steady", steady, schedule)
+                    if let earlier = schedule.earlier { redemptionRow("Earlier", earlier, schedule) }
+                    if let later = schedule.later { redemptionRow("Later", later, schedule) }
                 }
-                .padding()
-                .frame(width: 310, alignment: .leading)
+                .font(.system(size: 12 * displayScale))
+            } else {
+                Text("No active time left before the weekly refresh. Adjust planned idle time to compare redemption times.")
             }
-            if !exhausted, zero != nil {
-                usageScenarios(weeklyReset: weeklyReset)
+
+            if plan.availableNow > 0 {
+                DisclosureGroup("What if I redeem at a specific time?", isExpanded: $isShowingWhatIf) {
+                    zeroTargetControl(weeklyReset: weeklyReset)
+                    if let schedule, let target = model.zeroTarget, let option = schedule.option(at: target) {
+                        Text("After redeeming: " + redemptionRate(option.afterPerHour, schedule: schedule) + " to spend the fresh 100%.")
+                    }
+                    if model.projectedWeeklyZero != nil { usageScenarios(weeklyReset: weeklyReset) }
+                }
+            }
+            DisclosureGroup("Weekly pace and timeline", isExpanded: $isShowingWeeklyDetails) {
+                metrics(paceLabel: "Weekly gap", paceColor: PaceColors.secondary)
+                let resetLabel = "Weekly reset · " + resetDate
+                comparisonBars(budgetLeft: plan.availableNow,
+                               timeLeft: (model.effectiveWeeklyWindow ?? weeklyWindow).timeRemainingPercent(at: model.now),
+                               days: plan.deadline.timeIntervalSince(plan.startsAt) / 86_400,
+                               resetMarker: (plan.weeklyRefreshFraction(at: weeklyReset), resetLabel),
+                               description: "Weekly usage timeline. " + resetLabel,
+                               remaining: model.usageRemainingPercentageText + " of weekly allowance left")
+                if let cutoff = model.resumeBeforeWeeklyRefresh, cutoff > model.now {
+                    Text("If you pause, resume before " + cutoff.formatted(.dateTime.weekday().hour().minute()) + " to reach zero by the refresh at your usual pace.")
+                }
+                Text("After the weekly refresh, you’ll have \(plan.timeToUseNextAllowance(after: weeklyReset)) before the banked reset expires.")
             }
         }
+    }
+
+    private func redemptionRate(_ rate: Double, schedule: RedemptionSchedule) -> String {
+        if let usual = schedule.usualPerHour {
+            return (rate / usual).formatted(.number.precision(.fractionLength(2))) + "× usual"
+        }
+        return percent(rate, places: 2) + "/hr"
+    }
+
+    private func redemptionRow(_ label: String, _ option: RedemptionSchedule.Option, _ schedule: RedemptionSchedule) -> some View {
+        GridRow {
+            VStack(alignment: .leading) {
+                Text(label).fontWeight(.medium)
+                Text(option.redeemAt.formatted(.dateTime.weekday().hour().minute()))
+            }
+            Text(redemptionRate(option.beforePerHour, schedule: schedule))
+            Text(redemptionRate(option.afterPerHour, schedule: schedule))
+            Text(Duration.seconds(option.freshHours * 3600).formatted(.units(allowed: [.hours, .minutes], width: .narrow)))
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func zeroTargetControl(weeklyReset: Date) -> some View {
