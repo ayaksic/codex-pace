@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.7 — 2026-11-27
+
+- Show how early or late each usage scenario reaches zero relative to your saved target in the “Vs. target” column.
+
 ## 3.0.6 — 2026-11-27
 
 - Set a personal target for reaching zero before the weekly refresh. Pace shows the hourly usage required, how that compares with your usual rate, and whether you’re on track to meet the target.

@@ -357,6 +357,7 @@ public struct PaceMenuView: View {
                 GridRow {
                     Text("Usage rate")
                     Text("Reach zero")
+                    if model.zeroTarget != nil { Text("Vs. target") }
                     Text("Change from usual")
                     Text("Time to redeem")
                 }
@@ -370,6 +371,22 @@ public struct PaceMenuView: View {
                                 Text(zero.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
                             } else {
                                 Text("Refresh arrives first")
+                            }
+                            if let target = model.zeroTarget {
+                                if margin <= 0 {
+                                    Text("Misses target")
+                                } else {
+                                    // Compare at the same minute precision as the dates shown in the table.
+                                    let minutes = Int(floor(target.timeIntervalSinceReferenceDate / 60))
+                                        - Int(floor(zero.timeIntervalSinceReferenceDate / 60))
+                                    if minutes == 0 {
+                                        Text("At target")
+                                    } else {
+                                        let duration = Duration.seconds(abs(minutes) * 60)
+                                            .formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+                                        Text("\(duration) \(minutes > 0 ? "early" : "late")")
+                                    }
+                                }
                             }
                             if rate == 1 {
                                 Text("—")
