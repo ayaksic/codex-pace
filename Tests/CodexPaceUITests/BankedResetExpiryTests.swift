@@ -282,3 +282,27 @@ func allowancePlanSpansOneRefreshAndRecalculatesAfterRollover() throws {
         #expect(plan.timeRemainingPercent(at: now, activeSeconds: 100 * 3_600) < target)
     }
 }
+
+@MainActor @Test
+func redemptionForecastUsesCurrentWeeklyUsageAndReadingTime() throws {
+    let h = ExpiryHarness()
+    defer { h.cleanUp() }
+    let day = 86_400.0
+    let observed = expiryFixtureNow.addingTimeInterval(3.5 * day)
+    let reset = expiryFixtureNow.addingTimeInterval(7 * day)
+    let credits = [credit(expires: reset.addingTimeInterval(12 * 3600))]
+    let model = h.model(snapshot: reading(at: observed, credits: credits, used: 70),
+                        now: observed.addingTimeInterval(60))
+    let zero = try #require(model.projectedWeeklyZero)
+    #expect(zero == expiryFixtureNow.addingTimeInterval(5 * day))
+    #expect(reset.timeIntervalSince(zero) == 2 * day)
+    model.setPlannedIdleHours(4)
+    #expect(model.projectedWeeklyZero == zero.addingTimeInterval(4 * 3600))
+    model.clearPlannedIdleTime()
+    for used in [50.0, 25, 0, 100] {
+        model.applyFreshSnapshot(reading(at: observed, credits: credits, used: used), now: observed)
+        if used == 50 { #expect(model.projectedWeeklyZero == reset) }
+        else if used == 25 { #expect(try #require(model.projectedWeeklyZero) > reset) }
+        else { #expect(model.projectedWeeklyZero == nil) }
+    }
+}

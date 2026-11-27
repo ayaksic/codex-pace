@@ -216,17 +216,24 @@ public struct PaceMenuView: View {
         let resetLabel = "Weekly reset · \(resetDate)"
         let activeSeconds = model.activeTimeRemainingSeconds
         let timeLeft = plan.timeRemainingPercent(at: model.now, activeSeconds: activeSeconds)
-        let delta = plan.budgetRemainingPercent - timeLeft
-        let state = PaceViewModel.displayedPaceState(delta: delta)
-        let gap = PaceViewModel.formattedPaceGap(delta, state: state) + "%"
-        let canPace = activeSeconds > 0 && plan.availableNow > 0
-        let action: String = if activeSeconds == 0 { "No active time" }
-            else if plan.availableNow == 0 { "Awaiting reset" }
-            else { switch state {
-                case .ahead: "Speed up"
-                case .behind: "Slow down"
-                case .onPace: "On pace"
-            } }
+        let exhausted = plan.availableNow == 0
+        let projected = model.projectedWeeklyZero
+        let zero = exhausted ? model.now : projected.flatMap { $0 >= model.now ? $0 : nil }
+        let margin = zero.map { weeklyReset.timeIntervalSince($0) }
+        let onTrack = margin.map { $0 > 0 } ?? false
+        let action: String = if exhausted { "Redeem now" }
+            else if margin == nil { "No estimate" }
+            else if onTrack { "On track" }
+            else { "Speed up" }
+        let marginText = margin.map { seconds in
+            let hours = Int(abs(seconds) / 3600)
+            let minutes = Int(abs(seconds) / 60)
+            let amount: String = if hours > 0 { "\(hours)h" }
+                else if minutes > 0 { "\(minutes)m" }
+                else if seconds == 0 { "0m" }
+                else { "<1m" }
+            return seconds < 0 ? "−" + amount : amount
+        }
         let (balanceText, timeText) = plan.percentageLabels(timeLeft: timeLeft)
         return VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
             PaceColumns {
@@ -235,8 +242,8 @@ public struct PaceMenuView: View {
                 MetricView(label: model.plannedIdleSeconds > 0 ? "Active time left" : "Time left", value: timeText, color: PaceColors.time)
                     .overlay(alignment: .leading) { metricDivider }
             } trailing: {
-                MetricView(label: action, value: canPace ? gap : "—",
-                           color: canPace ? statusColor(state) : PaceColors.secondary)
+                MetricView(label: action, value: marginText ?? "—",
+                           color: margin == nil ? PaceColors.secondary : onTrack ? PaceColors.success : PaceColors.warning)
                     .overlay(alignment: .leading) { metricDivider }
             }
             comparisonBars(budgetLeft: plan.budgetRemainingPercent, timeLeft: timeLeft,
@@ -246,9 +253,21 @@ public struct PaceMenuView: View {
                            remaining: "\(balanceText) of plan budget left, \(timeText) of plan time left")
             Button { isShowingPlanDetails.toggle() } label: {
                 VStack(spacing: PaceMenuLayout.pairGap * displayScale) {
-                    Text("\(percent(plan.availableNow, places: 0)) available now + 100% at reset = \(percent(plan.total, places: 0))")
-                    Text("After the weekly reset, you’ll have \(plan.timeToUseNextAllowance(after: weeklyReset)) to use the next 100%.")
-                    Text("Banked reset expires \(date)")
+                    if exhausted {
+                        Text("0% remaining · Redeem your banked reset in Codex now.")
+                    } else if let zero {
+                        let zeroDate = zero.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
+                        Text("\(percent(plan.availableNow, places: 0)) available now · Projected zero \(zeroDate)")
+                    } else {
+                        Text("\(percent(plan.availableNow, places: 0)) available now · Waiting for a usage reading to project zero.")
+                    }
+                    if let margin, margin > 0 {
+                        let buffer = Duration.seconds(margin).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
+                        Text("\(buffer) to redeem before the weekly refresh.")
+                    } else if margin != nil {
+                        Text("At this pace, there’s no time to redeem at zero before the weekly refresh.")
+                    }
+                    Text("Weekly refresh · \(resetDate)")
                         .foregroundStyle(PaceColors.secondary)
                 }
                 .font(.system(size: 13 * displayScale))
@@ -258,10 +277,15 @@ public struct PaceMenuView: View {
             .help("Show hourly pace and allowance details")
             .popover(isPresented: $isShowingPlanDetails) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Budget through \(date)").font(.headline)
+                    Text("Redeem before the weekly refresh").font(.headline)
+                    Text("Projected zero uses your average usage since the weekly window began.")
+                    if model.plannedIdleSeconds > 0 {
+                        Text("The projection includes your remaining planned idle time.")
+                    }
+                    Text("Banked reset expires \(date). If you wait for the weekly refresh, you’ll have \(plan.timeToUseNextAllowance(after: weeklyReset)) before expiration.")
                     Text("\(percent(plan.availableNow, places: 0)) available now + 100% at the weekly reset.")
                     if let rate = plan.hourlyRate(activeSeconds: activeSeconds) {
-                        Text("Target pace: \(percent(rate, places: 2)) of one weekly allowance per \(model.plannedIdleSeconds > 0 ? "active " : "")hour.")
+                        Text("Combined budget pace: \(percent(rate, places: 2)) of one weekly allowance per \(model.plannedIdleSeconds > 0 ? "active " : "")hour.")
                     }
                 }
                 .padding()

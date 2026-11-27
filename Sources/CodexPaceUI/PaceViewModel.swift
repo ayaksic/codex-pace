@@ -416,6 +416,14 @@ public final class PaceViewModel: ObservableObject {
         )
     }
 
+    /// Project this allowance from the timestamp of its usage reading.
+    /// A timer tick is not a new observation of the consumption rate.
+    var projectedWeeklyZero: Date? {
+        guard let snapshot else { return nil }
+        return snapshot.weeklyWindow.projectedRunoutDate(at: snapshot.fetchedAt)?
+            .addingTimeInterval(plannedIdleSeconds)
+    }
+
     public var projectedRunoutAt: Date? {
         // The observed consumption rate belongs to the actual server window;
         // target-relative pace guidance uses effectiveWeeklyWindow separately.

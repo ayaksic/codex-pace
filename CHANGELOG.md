@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.1 — 2026-11-27
+
+- Show when the current weekly allowance is projected to reach zero and how much time that leaves to redeem a banked reset before the weekly refresh. Base the combined-plan pace indicator on that redemption window.
+
 ## 3.0.0 — 2026-11-27
 
 - Show the weekly reset’s weekday, date, and local time above its marker on the combined-plan timeline. The shaded final window ends when the banked reset expires.
