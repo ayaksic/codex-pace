@@ -375,22 +375,3 @@ func personalZeroTargetPersistsAndAccountsForIdleTime() throws {
     restored.setZeroTarget(nil)
     #expect(h.model(snapshot: snapshot, now: now).zeroTarget == nil)
 }
-
-@Test func steadyRedemptionSpendsBothBalancesByRefresh() throws {
-    let now = expiryFixtureNow
-    let hour = 3600.0
-    let reset = now.addingTimeInterval(90 * hour)
-    let window = UsageWindow(usedPercent: 75, durationMinutes: 10_080, resetsAt: reset)
-    let schedule = try #require(RedemptionSchedule(window: window, reading: now, now: now, idleSeconds: 10 * hour))
-    #expect(schedule.steadyPerHour == 125 / 80.0)
-    let steady = try #require(schedule.option(beforeRate: schedule.steadyPerHour))
-    #expect(steady.redeemAt == now.addingTimeInterval(26 * hour))
-    #expect(steady.afterPerHour == steady.beforePerHour)
-    let earlier = try #require(schedule.earlier)
-    let later = try #require(schedule.later)
-    #expect(earlier.redeemAt < steady.redeemAt && earlier.afterPerHour < steady.afterPerHour)
-    #expect(later.redeemAt > steady.redeemAt && later.afterPerHour > steady.afterPerHour)
-    #expect(schedule.option(at: reset) == nil)
-    #expect(schedule.option(at: now) == nil)
-    #expect(RedemptionSchedule(window: window, reading: now, now: now, idleSeconds: 90 * hour) == nil)
-}

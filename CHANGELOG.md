@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.0 — 2026-11-27
+
+- Show when the current allowance will reach zero at the usual pace and how long that leaves to redeem before the scheduled weekly refresh. Redeeming starts a fresh seven-day window.
+
 ## 3.0.8 — 2026-11-27
 
 - Lead with the steady pace needed to spend both allowances before the weekly refresh. Compare earlier and later redemption times, and explore a saved target as an optional what-if.

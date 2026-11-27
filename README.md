@@ -110,7 +110,7 @@ for an earlier deadline; the unlabeled timeline ends at that deadline; its help 
 used, expires, or becomes unavailable, pacing selects the next applicable target.
 The expiration itself does not automatically apply a banked reset.
 
-When the earliest known banked reset expires between the next two weekly refreshes, the main view shows the steady pace needed to use the remaining weekly allowance, redeem immediately at zero, and use a fresh 100% before the upcoming scheduled refresh. Earlier and later redemption options show how the pace before redemption changes the time and pace needed afterward. The model assigns planned idle time before redemption. Rates are relative to average usage since the week began, or shown as a percentage of one weekly allowance per hour when there is no baseline.
+When the earliest known banked reset expires between the next two weekly refreshes, the main view projects when the current allowance will reach zero at the average usage rate since the week began, including any planned idle time. It shows how much time that leaves to redeem before the scheduled weekly refresh, or whether you need to speed up. Redeeming starts a fresh seven-day allowance window.
 
 Expand **What if I redeem at a specific time?** to compare a personal target and edit or clear it. **Weekly pace and timeline** contains the weekly percentage gap and the switchable paired bars and timeline. The menu bar continues to show the weekly balance and time left. A confirmed zero balance shows **Redeem now**. After the weekly refresh, the main view resumes single-window pacing toward expiration using the refreshed balance. An active manual reset estimate takes precedence over the redemption plan.
 
