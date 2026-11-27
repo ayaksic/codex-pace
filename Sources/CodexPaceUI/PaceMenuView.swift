@@ -224,9 +224,9 @@ public struct PaceMenuView: View {
                     Text("Redeem now").font(.headline)
                     Text("Your weekly balance is at zero.")
                 } else if let zero, zero >= model.now {
-                    Text(zero >= weeklyReset ? "Projected zero falls at or after the weekly refresh" : "At your usual pace, you’ll reach zero")
-                    Text(zero.formatted(.dateTime.weekday(.wide).hour().minute()))
-                        .font(.system(size: 21 * displayScale, weight: .semibold))
+                    Text(zero < weeklyReset ? "Keep your usual pace and wait for ‘Redeem now’" : "Speed up")
+                        .font(.system(size: 17 * displayScale, weight: .semibold))
+                    Text("Projected zero · " + zero.formatted(.dateTime.weekday(.wide).hour().minute()))
                 } else {
                     Text("\(percent(plan.availableNow, places: 0)) remaining · Waiting for a usage reading to project zero.")
                 }
@@ -236,7 +236,7 @@ public struct PaceMenuView: View {
                         let duration = Duration.seconds(margin).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
                         Text("\(duration) to redeem before the weekly refresh on \(resetDate).")
                     } else {
-                        Text("At this pace the weekly refresh arrives first. Increase usage to redeem at zero before \(resetDate).")
+                        Text("At your usual pace, you won’t reach zero before the weekly refresh on \(resetDate).")
                     }
                 }
                 Text("Redeeming starts a fresh seven days.")

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.1 — 2026-11-27
+
+- Tell users to keep their usual pace and wait for “Redeem now” when projected zero precedes the weekly refresh. Show “Speed up” when projected zero falls at or after the refresh.
+
 ## 3.1.0 — 2026-11-27
 
 - Show when the current allowance will reach zero at the usual pace and how long that leaves to redeem before the scheduled weekly refresh. Redeeming starts a fresh seven-day window.
