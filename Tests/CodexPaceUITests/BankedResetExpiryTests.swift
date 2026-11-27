@@ -375,3 +375,26 @@ func personalZeroTargetPersistsAndAccountsForIdleTime() throws {
     restored.setZeroTarget(nil)
     #expect(h.model(snapshot: snapshot, now: now).zeroTarget == nil)
 }
+
+@MainActor @Test
+func missedRefillRearmsRedemptionAlertOnlyForTheNewWindow() {
+    let h = ExpiryHarness()
+    defer { h.cleanUp() }
+    let now = expiryFixtureNow
+    let oldEnd = now.addingTimeInterval(3 * 86_400)
+    let newEnd = now.addingTimeInterval(7 * 86_400 + 60)
+    func relaunch(at offset: TimeInterval, end: Date, count: Int) {
+        let time = now.addingTimeInterval(offset)
+        let fresh = PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: 100, durationMinutes: 10_080, resetsAt: end),
+                                 fetchedAt: time, rateLimitResetCredits: RateLimitResetCredits(availableCount: count, credits: nil),
+                                 accountID: "same-account")
+        h.model().applyFreshSnapshot(fresh, now: time)
+    }
+    relaunch(at: 0, end: oldEnd, count: 2)
+    relaunch(at: 10, end: oldEnd.addingTimeInterval(2), count: 2)
+    #expect(h.redemptionCount == 1)
+    relaunch(at: 90, end: newEnd, count: 1)
+    #expect(h.redemptionCount == 2)
+    relaunch(at: 120, end: newEnd, count: 1)
+    #expect(h.redemptionCount == 2)
+}

@@ -796,7 +796,8 @@ public final class PaceViewModel: ObservableObject {
         }
 
         let shouldAlert = shouldAlertForCreditConsumption(freshSnapshot, now: now)
-        let didResetUsage = shouldAlertForUsageReset(freshSnapshot)
+        let previousReading = recordUsageResetReading(freshSnapshot)
+        let didResetUsage = freshSnapshot.weeklyWindow.usedPercent == 0 && (previousReading?.usedPercent ?? 0) > 0
         if didResetUsage || ((snapshot?.weeklyWindow.usedPercent ?? 0) > 0 && freshSnapshot.weeklyWindow.usedPercent == 0) {
             if savedZeroTarget?.accountID == freshSnapshot.accountID { setZeroTarget(nil) }
             clearPlannedIdleTime()
@@ -817,10 +818,10 @@ public final class PaceViewModel: ObservableObject {
         }
         if didResetUsage { usageResetAlert() }
         checkBankedResetReminders()
-        updateRedemptionAlert(freshSnapshot, now: now)
+        updateRedemptionAlert(freshSnapshot, now: now, previousReading: previousReading)
     }
 
-    private func updateRedemptionAlert(_ fresh: PaceSnapshot, now: Date) {
+    private func updateRedemptionAlert(_ fresh: PaceSnapshot, now: Date, previousReading: UsageResetReading?) {
         let window = fresh.weeklyWindow
         // The reset detector has already validated and ordered this account's reading.
         guard let latest = lastUsageResetReading, latest.accountID == fresh.accountID,
@@ -829,9 +830,22 @@ public final class PaceViewModel: ObservableObject {
         let key = fresh.accountID.flatMap { $0.isEmpty ? nil : "redeemNow.window.\($0)" }
         let alertedUntil: Date? = if let key { defaults.object(forKey: key) as? Date }
                                   else { anonymousRedemptionWindow }
-        guard window.usedPercent == 100 else {
+        // An early redemption starts a new seven-day window before the old deadline.
+        // A start after the previous exhausted reading identifies a reset even if we
+        // missed the refill. Compare at the server timestamp's one-second precision.
+        let windowStart = window.resetsAt.addingTimeInterval(-Double(window.durationMinutes) * 60)
+        let missedRefill: Bool
+        if let alertedUntil, let previousReading, previousReading.usedPercent == 100 {
+            missedRefill = window.resetsAt > alertedUntil && windowStart <= fresh.fetchedAt
+                && windowStart.timeIntervalSince1970 >= floor(previousReading.fetchedAt.timeIntervalSince1970)
+        } else {
+            missedRefill = false
+        }
+        if window.usedPercent != 100 || missedRefill {
             if let key, alertedUntil != nil { defaults.removeObject(forKey: key) }
             if key == nil { anonymousRedemptionWindow = nil }
+        }
+        guard window.usedPercent == 100 else {
             redemptionAlert(false)
             return
         }
@@ -844,8 +858,7 @@ public final class PaceViewModel: ObservableObject {
         )
         guard available else { redemptionAlert(false); return }
         // A small deadline correction while exhausted is still the same episode.
-        let windowStart = window.resetsAt.addingTimeInterval(-Double(window.durationMinutes) * 60)
-        if let alertedUntil, windowStart < alertedUntil { return }
+        if let alertedUntil, !missedRefill, windowStart < alertedUntil { return }
         if let key { defaults.set(window.resetsAt, forKey: key) }
         else { anonymousRedemptionWindow = window.resetsAt }
         redemptionAlert(true)
@@ -869,10 +882,10 @@ public final class PaceViewModel: ObservableObject {
         bankedResetWarning(warnings, shouldPresent)
     }
 
-    private func shouldAlertForUsageReset(_ fresh: PaceSnapshot) -> Bool {
+    private func recordUsageResetReading(_ fresh: PaceSnapshot) -> UsageResetReading? {
         // Use the raw percentage: rounding or clamping must not imply a full reset.
         guard (0...100).contains(fresh.weeklyWindow.usedPercent),
-              fresh.weeklyWindow.resetsAt > fresh.fetchedAt else { return false }
+              fresh.weeklyWindow.resetsAt > fresh.fetchedAt else { return nil }
 
         let key = fresh.accountID.flatMap { $0.isEmpty ? nil : "\(Self.usageResetReadingKey).\($0)" }
         let stored = key.flatMap { defaults.data(forKey: $0) }
@@ -885,12 +898,12 @@ public final class PaceViewModel: ObservableObject {
             .max { $0.fetchedAt < $1.fetchedAt }
 
         // Do not let duplicate or out-of-order readings rearm the alert.
-        if let baseline, fresh.fetchedAt <= baseline.fetchedAt { return false }
+        if let baseline, fresh.fetchedAt <= baseline.fetchedAt { return nil }
         lastUsageResetReading = (fresh.accountID, UsageResetReading(fresh))
         if let key, let data = try? JSONEncoder().encode(UsageResetReading(fresh)) {
             defaults.set(data, forKey: key)
         }
-        return fresh.weeklyWindow.usedPercent == 0 && (baseline?.usedPercent ?? 0) > 0
+        return baseline
     }
 
     func snoozeCreditConsumptionAlert(for accountID: String, at now: Date = Date()) {

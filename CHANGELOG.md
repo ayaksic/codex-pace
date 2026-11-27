@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.2 — 2026-11-27
+
+- Show “Redeem now” when Pace relaunches at zero in a new weekly window after an offline redemption. A dismissed alert stays quiet on relaunch within the same window.
+
 ## 3.1.1 — 2026-11-27
 
 - Tell users to keep their usual pace and wait for “Redeem now” when projected zero precedes the weekly refresh. Show “Speed up” when projected zero falls at or after the refresh.
