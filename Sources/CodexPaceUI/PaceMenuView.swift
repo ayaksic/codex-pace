@@ -14,6 +14,8 @@ public struct PaceMenuView: View {
     @State private var isShowingCreditEditor = false
     @State private var isShowingBuildDetails = false
     @State private var isShowingResetEditor = false
+    @State private var isEditingZeroTarget = false
+    @State private var draftZeroTarget = Date()
     @State private var isShowingPlanDetails = false
     @State private var isShowingIdleEditor = false
     @State private var isShowingWeeklyTimeline: Bool
@@ -224,6 +226,10 @@ public struct PaceMenuView: View {
         let status: (label: String, color: Color)
         if exhausted {
             status = ("Redeem now", PaceColors.success)
+        } else if let target = model.zeroTarget {
+            if target <= model.now { status = ("Target passed", PaceColors.warning) }
+            else if let zero { status = zero <= target ? ("On track for target", PaceColors.success) : ("Speed up for target", PaceColors.warning) }
+            else { status = ("No estimate", PaceColors.secondary) }
         } else if let margin {
             status = margin > 0 ? ("On track to redeem", PaceColors.success) : ("Speed up", PaceColors.warning)
         } else {
@@ -238,9 +244,12 @@ public struct PaceMenuView: View {
                            resetMarker: (plan.weeklyRefreshFraction(at: weeklyReset), resetLabel),
                            description: "Weekly usage timeline. \(resetLabel). Banked reset expires \(date).",
                            remaining: "\(balanceText) of weekly allowance left, \(timeText) of the week left")
+            if !exhausted {
+                zeroTargetControl(weeklyReset: weeklyReset)
+            }
             Button { isShowingPlanDetails.toggle() } label: {
                 VStack(spacing: PaceMenuLayout.pairGap * displayScale) {
-                    if zero != nil, let cutoff = model.resumeBeforeWeeklyRefresh {
+                    if model.zeroTarget == nil, zero != nil, let cutoff = model.resumeBeforeWeeklyRefresh {
                         if cutoff > model.now {
                             let resume = cutoff.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
                             Text("If you pause now, resume before \(resume) at your usual pace.")
@@ -292,6 +301,51 @@ public struct PaceMenuView: View {
                 usageScenarios(weeklyReset: weeklyReset)
             }
         }
+    }
+
+    private func zeroTargetControl(weeklyReset: Date) -> some View {
+        let target = model.zeroTarget
+        let label = target.map { "Reach zero by " + $0.formatted(.dateTime.weekday().month().day().hour().minute()) }
+        return VStack(spacing: 3 * displayScale) {
+            Button {
+                let saturday = Calendar.current.nextDate(after: model.now, matching: DateComponents(hour: 12, weekday: 7), matchingPolicy: .nextTime)
+                draftZeroTarget = target ?? saturday.flatMap { $0 < weeklyReset ? $0 : nil }
+                    ?? model.now.addingTimeInterval(weeklyReset.timeIntervalSince(model.now) / 2)
+                isEditingZeroTarget = true
+            } label: {
+                Label(label ?? "Set a target to reach zero", systemImage: "calendar")
+            }
+            .popover(isPresented: $isEditingZeroTarget) {
+                VStack(alignment: .leading, spacing: 10) {
+                    DatePicker("Reach zero by", selection: $draftZeroTarget, displayedComponents: [.date, .hourAndMinute])
+                    Text("Choose a future time before the weekly refresh.")
+                        .font(.caption)
+                    HStack {
+                        if target != nil {
+                            Button("Clear target") { model.setZeroTarget(nil); isEditingZeroTarget = false }
+                        }
+                        Spacer()
+                        Button("Save target") { model.setZeroTarget(draftZeroTarget); isEditingZeroTarget = false }
+                            .disabled(draftZeroTarget <= model.now || draftZeroTarget >= weeklyReset)
+                    }
+                }.padding()
+            }
+            if let target {
+                if let rate = model.zeroTargetHourlyRate {
+                    let multiple = model.zeroTargetRateMultiple.map { " · " + $0.formatted(.number.precision(.fractionLength(2))) + "× usual" } ?? ""
+                    if let zero = model.projectedWeeklyZero, zero >= model.now {
+                        let gap = target.timeIntervalSince(zero)
+                        let difference = Duration.seconds(abs(gap)).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
+                        Text(abs(gap) < 60 ? "Usual pace projects zero within a minute of your target."
+                             : "Usual pace projects zero \(difference) \(gap >= 0 ? "before" : "after") your target.")
+                    }
+                    Text("Target pace: \(percent(rate, places: 2)) of a weekly allowance per \(model.plannedIdleSeconds > 0 ? "active " : "")hour\(multiple)")
+                } else {
+                    Text(target <= model.now ? "Target time has passed." : "Planned idle time fills the time left before your target.")
+                }
+            }
+        }
+        .font(.system(size: 13 * displayScale))
     }
 
     private func usageScenarios(weeklyReset: Date) -> some View {

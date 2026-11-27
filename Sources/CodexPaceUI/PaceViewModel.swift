@@ -85,6 +85,51 @@ enum ExpirationRow: Identifiable, Equatable {
 
 @MainActor
 public final class PaceViewModel: ObservableObject {
+    private struct ZeroTarget: Codable {
+        let date: Date
+        let weeklyReset: Date
+        let accountID: String?
+    }
+    private static let zeroTargetKey = "weeklyZeroTarget"
+    @Published private var savedZeroTarget: ZeroTarget?
+
+    var zeroTarget: Date? {
+        guard let target = savedZeroTarget, let snapshot,
+              target.accountID == snapshot.accountID,
+              now < target.weeklyReset,
+              target.date < snapshot.weeklyWindow.resetsAt,
+              snapshot.weeklyWindow.resetsAt.addingTimeInterval(-Double(snapshot.weeklyWindow.durationMinutes) * 60) < target.date
+        else { return nil }
+        return target.date
+    }
+
+    func setZeroTarget(_ date: Date?) {
+        if let date {
+            guard let snapshot, date > now, date < snapshot.weeklyWindow.resetsAt else { return }
+            let target = ZeroTarget(date: date, weeklyReset: snapshot.weeklyWindow.resetsAt, accountID: snapshot.accountID)
+            guard let data = try? JSONEncoder().encode(target) else { return }
+            defaults.set(data, forKey: Self.zeroTargetKey)
+            savedZeroTarget = target
+        } else {
+            defaults.removeObject(forKey: Self.zeroTargetKey)
+            savedZeroTarget = nil
+        }
+    }
+
+    var zeroTargetHourlyRate: Double? {
+        guard let target = zeroTarget, target > now, let snapshot else { return nil }
+        let seconds = target.timeIntervalSince(snapshot.fetchedAt) - plannedIdleSeconds
+        guard seconds > 0 else { return nil }
+        return snapshot.weeklyWindow.usageRemainingPercent * 3600 / seconds
+    }
+
+    var zeroTargetRateMultiple: Double? {
+        guard let target = zeroTarget, zeroTargetHourlyRate != nil, let snapshot,
+              let usualZero = snapshot.weeklyWindow.projectedRunoutDate(at: snapshot.fetchedAt)
+        else { return nil }
+        return usualZero.timeIntervalSince(snapshot.fetchedAt) / (target.timeIntervalSince(snapshot.fetchedAt) - plannedIdleSeconds)
+    }
+
     private struct IdlePlan: Codable {
         let seconds: TimeInterval
         let resetAt: Date
@@ -160,6 +205,8 @@ public final class PaceViewModel: ObservableObject {
         self.snapshot = snapshot
         self.now = now
         self.defaults = defaults
+        self.savedZeroTarget = defaults.data(forKey: Self.zeroTargetKey)
+            .flatMap { try? JSONDecoder().decode(ZeroTarget.self, from: $0) }
         self.idlePlan = defaults.data(forKey: Self.idlePlanKey)
             .flatMap { try? JSONDecoder().decode(IdlePlan.self, from: $0) }
         self.appBuildInfo = appBuildInfo
@@ -751,6 +798,7 @@ public final class PaceViewModel: ObservableObject {
         let shouldAlert = shouldAlertForCreditConsumption(freshSnapshot, now: now)
         let didResetUsage = shouldAlertForUsageReset(freshSnapshot)
         if didResetUsage || ((snapshot?.weeklyWindow.usedPercent ?? 0) > 0 && freshSnapshot.weeklyWindow.usedPercent == 0) {
+            if savedZeroTarget?.accountID == freshSnapshot.accountID { setZeroTarget(nil) }
             clearPlannedIdleTime()
             usageResetCount += 1
         }

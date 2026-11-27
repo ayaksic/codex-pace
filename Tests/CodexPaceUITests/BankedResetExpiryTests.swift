@@ -354,3 +354,24 @@ func redeemNowAcceptsCountOnlyOnFirstReadingAndRearmsAfterWeeklyRollover() {
     }
     #expect(h.redemptionCount == 2)
 }
+
+@MainActor @Test
+func personalZeroTargetPersistsAndAccountsForIdleTime() throws {
+    let h = ExpiryHarness()
+    defer { h.cleanUp() }
+    let now = expiryFixtureNow.addingTimeInterval(3.5 * 86_400)
+    let snapshot = reading(at: now, credits: [], used: 70)
+    let deadline = now.addingTimeInterval(24 * 3600)
+    let model = h.model(snapshot: snapshot, now: now)
+    model.setZeroTarget(deadline)
+    #expect(model.zeroTargetHourlyRate == 1.25)
+    #expect(model.zeroTargetRateMultiple == 1.5)
+    let restored = h.model(snapshot: snapshot, now: now)
+    #expect(restored.zeroTarget == deadline)
+    restored.setPlannedIdleHours(6)
+    #expect(restored.zeroTargetRateMultiple == 2)
+    restored.setZeroTarget(snapshot.weeklyWindow.resetsAt)
+    #expect(restored.zeroTarget == deadline)
+    restored.setZeroTarget(nil)
+    #expect(h.model(snapshot: snapshot, now: now).zeroTarget == nil)
+}
