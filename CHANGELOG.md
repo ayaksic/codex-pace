@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.3 — 2026-11-27
+
+- Sound a one-time “Redeem now” alert when a fresh reading confirms the weekly allowance is exhausted and a banked reset is available.
+- Show the signed weekly pace gap alongside a label that indicates whether you are on track to redeem before the weekly refresh.
+- Show when to resume after a pause to use the remaining allowance before the refresh at your observed usage rate.
+
 ## 3.0.2 — 2026-11-27
 
 - Use the current weekly allowance and time until the weekly refresh for the tiles, paired bars, and menu bar when planning to redeem a banked reset before that refresh.

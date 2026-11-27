@@ -87,7 +87,7 @@ public struct PaceMenuView: View {
                 if let plan = model.allowancePlan {
                     allowanceSummary(plan, weeklyWindow: snapshot.weeklyWindow)
                 } else {
-                    metrics(snapshot)
+                    metrics(paceLabel: model.paceMetricLabel, paceColor: headerColor)
                     comparison(snapshot)
                 }
             } else {
@@ -221,33 +221,18 @@ public struct PaceMenuView: View {
         let projected = model.projectedWeeklyZero
         let zero = exhausted ? model.now : projected.flatMap { $0 >= model.now ? $0 : nil }
         let margin = zero.map { weeklyReset.timeIntervalSince($0) }
-        let onTrack = margin.map { $0 > 0 } ?? false
-        let action: String = if exhausted { "Redeem now" }
-            else if margin == nil { "No estimate" }
-            else if onTrack { "On track" }
-            else { "Speed up" }
-        let marginText = margin.map { seconds in
-            let hours = Int(abs(seconds) / 3600)
-            let minutes = Int(abs(seconds) / 60)
-            let amount: String = if hours > 0 { "\(hours)h" }
-                else if minutes > 0 { "\(minutes)m" }
-                else if seconds == 0 { "0m" }
-                else { "<1m" }
-            return seconds < 0 ? "−" + amount : amount
+        let status: (label: String, color: Color)
+        if exhausted {
+            status = ("Redeem now", PaceColors.success)
+        } else if let margin {
+            status = margin > 0 ? ("On track to redeem", PaceColors.success) : ("Speed up", PaceColors.warning)
+        } else {
+            status = ("No estimate", PaceColors.secondary)
         }
         let balanceText = model.usageRemainingPercentageText
         let timeText = model.timeRemainingPercentageText
         return VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
-            PaceColumns {
-                MetricView(label: "Usage left", value: balanceText, color: PaceColors.usage)
-            } middle: {
-                MetricView(label: model.timeRemainingLabel, value: timeText, color: PaceColors.time)
-                    .overlay(alignment: .leading) { metricDivider }
-            } trailing: {
-                MetricView(label: action, value: marginText ?? "—",
-                           color: margin == nil ? PaceColors.secondary : onTrack ? PaceColors.success : PaceColors.warning)
-                    .overlay(alignment: .leading) { metricDivider }
-            }
+            metrics(paceLabel: status.label, paceColor: status.color)
             comparisonBars(budgetLeft: plan.availableNow, timeLeft: timeLeft,
                            days: plan.deadline.timeIntervalSince(plan.startsAt) / 86_400,
                            resetMarker: (plan.weeklyRefreshFraction(at: weeklyReset), resetLabel),
@@ -255,6 +240,16 @@ public struct PaceMenuView: View {
                            remaining: "\(balanceText) of weekly allowance left, \(timeText) of the week left")
             Button { isShowingPlanDetails.toggle() } label: {
                 VStack(spacing: PaceMenuLayout.pairGap * displayScale) {
+                    if zero != nil, let cutoff = model.resumeBeforeWeeklyRefresh {
+                        if cutoff > model.now {
+                            let resume = cutoff.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
+                            Text("If you pause now, resume before \(resume) at your usual pace.")
+                                .fontWeight(.semibold)
+                        } else {
+                            Text("No room to pause at your usual pace. Increase usage to finish before the refresh.")
+                                .fontWeight(.semibold)
+                        }
+                    }
                     if exhausted {
                         Text("0% remaining · Redeem your banked reset in Codex now.")
                     } else if let zero {
@@ -265,7 +260,8 @@ public struct PaceMenuView: View {
                     }
                     if let margin, margin > 0 {
                         let buffer = Duration.seconds(margin).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
-                        Text("\(buffer) to redeem before the weekly refresh.")
+                        Text(exhausted ? "\(buffer) to redeem before the weekly refresh."
+                             : "On track to redeem · \(buffer) between projected zero and the weekly refresh.")
                     } else if margin != nil {
                         Text("At this pace, there’s no time to redeem at zero before the weekly refresh.")
                     }
@@ -280,7 +276,7 @@ public struct PaceMenuView: View {
             .popover(isPresented: $isShowingPlanDetails) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Redeem before the weekly refresh").font(.headline)
-                    Text("Projected zero uses your average usage since the weekly window began.")
+                    Text("Projected zero assumes you continue at your average rate since the week began. The resume cutoff assumes you pause first, then return to that same rate. At the cutoff, you would reach zero exactly at the weekly refresh. Restarting earlier leaves time to redeem.")
                     if model.plannedIdleSeconds > 0 {
                         Text("The projection includes your remaining planned idle time.")
                     }
@@ -295,10 +291,9 @@ public struct PaceMenuView: View {
         }
     }
 
-    private func metrics(_ snapshot: PaceSnapshot) -> some View {
-        let weeklyWindow = model.effectiveWeeklyWindow ?? snapshot.weeklyWindow
-        return PaceColumns {
-            MetricView(label: "Usage left", value: percent(weeklyWindow.usageRemainingPercent, places: 0),
+    private func metrics(paceLabel: String, paceColor: Color) -> some View {
+        PaceColumns {
+            MetricView(label: "Usage left", value: model.usageRemainingPercentageText,
                        color: PaceColors.usage)
         } middle: {
             MetricView(label: model.timeRemainingLabel,
@@ -306,7 +301,7 @@ public struct PaceMenuView: View {
                        color: PaceColors.time)
                 .overlay(alignment: .leading) { metricDivider }
         } trailing: {
-            MetricView(label: model.paceMetricLabel, value: model.paceMetricValue ?? "—", color: headerColor)
+            MetricView(label: paceLabel, value: model.paceMetricValue ?? "—", color: paceColor)
                 .overlay(alignment: .leading) { metricDivider }
         }
     }

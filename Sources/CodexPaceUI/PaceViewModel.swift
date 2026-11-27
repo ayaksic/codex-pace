@@ -131,6 +131,8 @@ public final class PaceViewModel: ObservableObject {
     private let latestRevisionProvider: @Sendable () async throws -> String
     private let creditConsumptionAlert: (@MainActor () -> Void)?
     private let usageResetAlert: @MainActor () -> Void
+    private let redemptionAlert: @MainActor (Bool) -> Void
+    private var anonymousRedemptionWindow: Date?
     private var lastUsageResetReading: (accountID: String?, reading: UsageResetReading)?
     private var lastCreditAlertWindowByAccount: [String: Date] = [:]
     private var bankedResetReminders: BankedResetReminderHistory
@@ -150,6 +152,7 @@ public final class PaceViewModel: ObservableObject {
         },
         creditConsumptionAlert: (@MainActor () -> Void)? = nil,
         usageResetAlert: (@MainActor () -> Void)? = nil,
+        redemptionAlert: (@MainActor (Bool) -> Void)? = nil,
         bankedResetWarning: (@MainActor ([BankedResetExpiryWarning], Bool) -> Void)? = nil
     ) {
         self.snapshotProvider = snapshotProvider
@@ -164,6 +167,10 @@ public final class PaceViewModel: ObservableObject {
         self.creditConsumptionAlert = creditConsumptionAlert
         self.usageResetAlert = usageResetAlert ?? {
             UsageResetAlertPresenter.shared.show()
+        }
+        self.redemptionAlert = redemptionAlert ?? { present in
+            if present { UsageResetAlertPresenter.redemption.show() }
+            else { UsageResetAlertPresenter.redemption.close() }
         }
         self.bankedResetReminders = BankedResetReminderHistory(defaults: defaults)
         self.bankedResetWarning = bankedResetWarning ?? { warnings, shouldPresent in
@@ -394,6 +401,14 @@ public final class PaceViewModel: ObservableObject {
         guard let snapshot else { return nil }
         return snapshot.weeklyWindow.projectedRunoutDate(at: snapshot.fetchedAt)?
             .addingTimeInterval(plannedIdleSeconds)
+    }
+
+    /// Working backward from refresh keeps the cutoff fixed between readings.
+    /// At the cutoff the allowance would reach zero exactly as it refreshes.
+    var resumeBeforeWeeklyRefresh: Date? {
+        guard let snapshot, let zero = projectedWeeklyZero else { return nil }
+        let timeNeeded = zero.timeIntervalSince(snapshot.fetchedAt)
+        return snapshot.weeklyWindow.resetsAt.addingTimeInterval(-timeNeeded)
     }
 
     public var projectedRunoutAt: Date? {
@@ -738,6 +753,38 @@ public final class PaceViewModel: ObservableObject {
         }
         if didResetUsage { usageResetAlert() }
         checkBankedResetReminders()
+        updateRedemptionAlert(freshSnapshot, now: now)
+    }
+
+    private func updateRedemptionAlert(_ fresh: PaceSnapshot, now: Date) {
+        let window = fresh.weeklyWindow
+        // The reset detector has already validated and ordered this account's reading.
+        guard let latest = lastUsageResetReading, latest.accountID == fresh.accountID,
+              latest.reading.fetchedAt == fresh.fetchedAt, latest.reading.usedPercent == window.usedPercent,
+              fresh.fetchedAt <= now, window.resetsAt > now else { return }
+        let key = fresh.accountID.flatMap { $0.isEmpty ? nil : "redeemNow.window.\($0)" }
+        let alertedUntil: Date? = if let key { defaults.object(forKey: key) as? Date }
+                                  else { anonymousRedemptionWindow }
+        guard window.usedPercent == 100 else {
+            if let key, alertedUntil != nil { defaults.removeObject(forKey: key) }
+            if key == nil { anonymousRedemptionWindow = nil }
+            redemptionAlert(false)
+            return
+        }
+
+        // The server may report available resets without returning every detail.
+        let details = fresh.rateLimitResetCredits?.credits ?? []
+        let available = availableBankedResetCount > 0 && (
+            availableBankedResetCredits.contains { $0.resetType.caseInsensitiveCompare("codexRateLimits") == .orderedSame }
+                || availableBankedResetCount > details.count
+        )
+        guard available else { redemptionAlert(false); return }
+        // A small deadline correction while exhausted is still the same episode.
+        let windowStart = window.resetsAt.addingTimeInterval(-Double(window.durationMinutes) * 60)
+        if let alertedUntil, windowStart < alertedUntil { return }
+        if let key { defaults.set(window.resetsAt, forKey: key) }
+        else { anonymousRedemptionWindow = window.resetsAt }
+        redemptionAlert(true)
     }
 
     func checkBankedResetReminders() {

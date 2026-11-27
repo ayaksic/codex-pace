@@ -30,6 +30,8 @@ countdown ticks, then recalculates after the next usage reading. Refreshes happe
 every 60 seconds at a displayed 2% or higher weekly usage remaining, and every
 15 seconds at 1% or 0%. The next-update countdown uses the same interval.
 
+While Codex Pace is running, a fresh reading of exactly 0% weekly allowance with an available banked reset sounds a one-time **Redeem now** alert and brings its window forward. This can fire on the first refresh after launch. Known accounts retain the alert history across relaunches. Redeem the reset manually in Codex.
+
 Codex Pace shows a separate alert window when Codex explicitly reports that
 included usage is unavailable, weekly usage remaining is 0%, and the usage-credit
 balance decreases between fresh readings for the same account and weekly window.
@@ -112,8 +114,8 @@ When the earliest known banked reset expires between the next two weekly
 refreshes, the blue tile and menu bar show the current weekly balance. The purple tile
 and menu bar show how much of the current week remains until its scheduled
 refresh, excluding planned idle time. The paired bars use the same weekly scale.
-The pace indicator compares projected exhaustion of the current allowance with the upcoming weekly refresh. It shows the redemption buffer when on track, the shortfall when usage is too slow, and Redeem now when the reported balance reaches zero.
-The summary shows the current balance, estimated zero date, and time to redeem before the weekly refresh. The estimate uses the average consumption rate since the current week began and adds remaining planned idle time. Click the bars to switch between paired bars and a single plan timeline. A labeled line marks the weekly reset on the timeline, and the shaded section runs from that reset to expiration. Click the summary for the hourly target. After the weekly refresh, the main view resumes single-window
+The third tile shows usage left minus time left. During redemption planning, the label and color follow the same forecast shown below the bars. On track to redeem means projected zero precedes the weekly refresh. Speed up means projected zero falls at or after the refresh. A confirmed zero balance shows Redeem now.
+The resume cutoff shows when to restart if you pause and then return to your average rate. Restarting before this cutoff leaves time to redeem at zero. The summary also shows the current balance, estimated zero date, and time to redeem before the weekly refresh. The estimate uses the average consumption rate since the current week began and adds remaining planned idle time. Click the bars to switch between paired bars and a single plan timeline. A labeled line marks the weekly reset on the timeline, and the shaded section runs from that reset to expiration. Click the summary for the hourly target. After the weekly refresh, the main view resumes single-window
 pacing toward the expiration using the refreshed balance. An active manual
 reset estimate takes precedence over the combined plan.
 

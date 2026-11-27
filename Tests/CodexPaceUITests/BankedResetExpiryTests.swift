@@ -27,6 +27,7 @@ private final class ExpiryHarness {
     let suite = "BankedResetExpiryTests.\(UUID())"
     let defaults: UserDefaults
     var alerts: [[BankedResetExpiryWarning]] = []
+    var redemptionCount = 0
     var visibleWarnings: [BankedResetExpiryWarning] = []
 
     init() { defaults = UserDefaults(suiteName: suite)! }
@@ -34,7 +35,7 @@ private final class ExpiryHarness {
 
     func model(snapshot: PaceSnapshot? = nil, now: Date = expiryFixtureNow) -> PaceViewModel {
         PaceViewModel(snapshot: snapshot, now: now, pollingEnabled: false, defaults: defaults,
-                      creditConsumptionAlert: {}, usageResetAlert: {}, bankedResetWarning: { warnings, present in
+                      creditConsumptionAlert: {}, usageResetAlert: {}, redemptionAlert: { if $0 { self.redemptionCount += 1 } }, bankedResetWarning: { warnings, present in
             self.visibleWarnings = warnings
             if present { self.alerts.append(warnings) }
         })
@@ -290,8 +291,10 @@ func redemptionForecastUsesCurrentWeeklyUsageAndReadingTime() throws {
     let zero = try #require(model.projectedWeeklyZero)
     #expect(zero == expiryFixtureNow.addingTimeInterval(5 * day))
     #expect(reset.timeIntervalSince(zero) == 2 * day)
+    #expect(model.resumeBeforeWeeklyRefresh == observed.addingTimeInterval(2 * day))
     model.setPlannedIdleHours(4)
     #expect(model.projectedWeeklyZero == zero.addingTimeInterval(4 * 3600))
+    #expect(model.resumeBeforeWeeklyRefresh == observed.addingTimeInterval(2 * day - 4 * 3600))
     model.clearPlannedIdleTime()
     for used in [50.0, 25, 0, 100] {
         model.applyFreshSnapshot(reading(at: observed, credits: credits, used: used), now: observed)
@@ -299,4 +302,51 @@ func redemptionForecastUsesCurrentWeeklyUsageAndReadingTime() throws {
         else if used == 25 { #expect(try #require(model.projectedWeeklyZero) > reset) }
         else { #expect(model.projectedWeeklyZero == nil) }
     }
+}
+
+@MainActor @Test
+func redeemNowAlertsOncePerConfirmedExhaustionAcrossRefreshesAndRelaunches() {
+    let h = ExpiryHarness()
+    defer { h.cleanUp() }
+    let now = expiryFixtureNow
+    let available = credit(expires: now.addingTimeInterval(3 * 86_400))
+    var model = h.model()
+    func read(_ used: Double, _ credits: [RateLimitResetCredit], _ offset: TimeInterval, account: String = "a") {
+        let time = now.addingTimeInterval(offset)
+        model.applyFreshSnapshot(reading(at: time, credits: credits, used: used, account: account), now: time)
+    }
+    read(99.9, [available], 0)
+    read(100, [], 1)
+    read(100, [credit(expires: now)], 2)
+    read(100, [credit(expires: nil, type: "other")], 3)
+    #expect(h.redemptionCount == 0)
+    read(100, [available], 4)
+    read(100, [available], 5)
+    model = h.model()
+    read(20, [available], 2) // Out-of-order recovery after relaunch must not rearm.
+    read(100, [available], 6)
+    #expect(h.redemptionCount == 1)
+    read(100, [available], 7, account: "b")
+    read(100, [available], 8)
+    #expect(h.redemptionCount == 2)
+    read(10, [available], 9)
+    read(100, [available], 10)
+    #expect(h.redemptionCount == 3)
+}
+
+@MainActor @Test
+func redeemNowAcceptsCountOnlyOnFirstReadingAndRearmsAfterWeeklyRollover() {
+    let h = ExpiryHarness()
+    defer { h.cleanUp() }
+    let model = h.model()
+    for week in [0, 0, 1] {
+        let now = expiryFixtureNow.addingTimeInterval(Double(week) * 7 * 86_400)
+        let window = UsageWindow(usedPercent: 100, durationMinutes: 10_080,
+                                 resetsAt: now.addingTimeInterval(7 * 86_400))
+        let fresh = PaceSnapshot(weeklyWindow: window, fetchedAt: now,
+                                 rateLimitResetCredits: RateLimitResetCredits(availableCount: 1, credits: nil),
+                                 accountID: "count-only")
+        model.applyFreshSnapshot(fresh, now: now)
+    }
+    #expect(h.redemptionCount == 2)
 }
