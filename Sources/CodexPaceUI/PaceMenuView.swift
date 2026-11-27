@@ -105,7 +105,7 @@ public struct PaceMenuView: View {
                         .foregroundStyle(PaceColors.secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity)
                         .frame(height: 16 * displayScale)
                         .help("Usual pace uses the weekly average and includes planned idle. The weekly refresh ends the chance to use this week first. The Banked expiry row shows the actual redemption deadline. Redeeming in Codex starts a fresh seven-day window.")
                 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.2.0 — 2026-11-27
+
+- Center the one-line banked reset forecast beneath the weekly details.
+
 ## 3.1.3 — 2026-11-27
 
 - Use the current weekly allowance and its reported reset for pacing. Show each banked expiration separately.
