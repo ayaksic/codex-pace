@@ -398,9 +398,25 @@ public final class PaceViewModel: ObservableObject {
     /// Project this allowance from the timestamp of its usage reading.
     /// A timer tick is not a new observation of the consumption rate.
     var projectedWeeklyZero: Date? {
-        guard let snapshot else { return nil }
-        return snapshot.weeklyWindow.projectedRunoutDate(at: snapshot.fetchedAt)?
-            .addingTimeInterval(plannedIdleSeconds)
+        projectedWeeklyZero(atRateMultiple: 1)
+    }
+
+    func projectedWeeklyZero(atRateMultiple multiple: Double) -> Date? {
+        guard multiple > 0, multiple.isFinite, let snapshot,
+              let usualZero = snapshot.weeklyWindow.projectedRunoutDate(at: snapshot.fetchedAt)
+        else { return nil }
+        let usageSeconds = usualZero.timeIntervalSince(snapshot.fetchedAt)
+        return snapshot.fetchedAt.addingTimeInterval(usageSeconds / multiple + plannedIdleSeconds)
+    }
+
+    /// A hypothetical pause consumes any overlapping planned idle time.
+    func breakEvenRateMultiple(resumingAt start: Date) -> Double? {
+        guard let snapshot, let usualZero = snapshot.weeklyWindow.projectedRunoutDate(at: snapshot.fetchedAt)
+        else { return nil }
+        let availableFrom = max(start, snapshot.fetchedAt.addingTimeInterval(plannedIdleSeconds))
+        let seconds = snapshot.weeklyWindow.resetsAt.timeIntervalSince(availableFrom)
+        guard seconds > 0 else { return nil }
+        return usualZero.timeIntervalSince(snapshot.fetchedAt) / seconds
     }
 
     /// Working backward from refresh keeps the cutoff fixed between readings.

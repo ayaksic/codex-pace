@@ -294,6 +294,10 @@ func redemptionForecastUsesCurrentWeeklyUsageAndReadingTime() throws {
     #expect(model.resumeBeforeWeeklyRefresh == observed.addingTimeInterval(2 * day))
     model.setPlannedIdleHours(4)
     #expect(model.projectedWeeklyZero == zero.addingTimeInterval(4 * 3600))
+    #expect(model.projectedWeeklyZero(atRateMultiple: 2) == observed.addingTimeInterval(0.75 * day + 4 * 3600))
+    #expect(model.projectedWeeklyZero(atRateMultiple: 0.5) == observed.addingTimeInterval(3 * day + 4 * 3600))
+    #expect(model.breakEvenRateMultiple(resumingAt: reset.addingTimeInterval(-day)) == 1.5)
+    #expect(model.breakEvenRateMultiple(resumingAt: reset) == nil)
     #expect(model.resumeBeforeWeeklyRefresh == observed.addingTimeInterval(2 * day - 4 * 3600))
     model.clearPlannedIdleTime()
     for used in [50.0, 25, 0, 100] {

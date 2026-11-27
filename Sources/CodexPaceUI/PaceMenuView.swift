@@ -288,7 +288,50 @@ public struct PaceMenuView: View {
                 .padding()
                 .frame(width: 310, alignment: .leading)
             }
+            if !exhausted, zero != nil {
+                usageScenarios(weeklyReset: weeklyReset)
+            }
         }
+    }
+
+    private func usageScenarios(weeklyReset: Date) -> some View {
+        let calendar = Calendar.current
+        let dayBefore = calendar.date(byAdding: .day, value: -1, to: weeklyReset)
+        let noonBefore = dayBefore.flatMap { calendar.date(bySettingHour: 12, minute: 0, second: 0, of: $0) }
+        return VStack(alignment: .leading, spacing: 5 * displayScale) {
+            Grid(alignment: .leading, horizontalSpacing: 14 * displayScale, verticalSpacing: 3 * displayScale) {
+                GridRow {
+                    Text("Usage rate")
+                    Text("Reach zero")
+                    Text("Time to redeem")
+                }
+                .fontWeight(.semibold)
+                ForEach([0.5, 1, 1.5, 2] as [Double], id: \.self) { rate in
+                    if let zero = model.projectedWeeklyZero(atRateMultiple: rate) {
+                        let margin = weeklyReset.timeIntervalSince(zero)
+                        GridRow {
+                            Text(rate == 1 ? "Usual pace" : "\(rate.formatted())× usual")
+                            if margin > 0 {
+                                Text(zero.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
+                                Text(Duration.seconds(margin).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
+                            } else {
+                                Text("Refresh arrives first")
+                                Text("None")
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            if let noonBefore, noonBefore > model.now,
+               let needed = model.breakEvenRateMultiple(resumingAt: noonBefore) {
+                let start = noonBefore.formatted(.dateTime.weekday(.wide).hour())
+                Text("Wait until \(start)? It would take about \(needed.formatted(.number.precision(.fractionLength(1))))× your usual rate just to reach zero by the refresh.")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(.system(size: 12 * displayScale))
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 
     private func metrics(paceLabel: String, paceColor: Color) -> some View {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.4 — 2026-11-27
+
+- Compare projected exhaustion and time to redeem at half, usual, 1.5×, and double the observed usage rate.
+- Show the catch-up rate needed if usage resumes at noon the day before the weekly refresh.
+
 ## 3.0.3 — 2026-11-27
 
 - Sound a one-time “Redeem now” alert when a fresh reading confirms the weekly allowance is exhausted and a banked reset is available.
