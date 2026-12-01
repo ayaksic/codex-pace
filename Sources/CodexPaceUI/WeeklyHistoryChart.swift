@@ -75,6 +75,17 @@ struct WeeklyHistoryChart: View {
                     line(CGPoint(x: chart.minX, y: y(value)), CGPoint(x: chart.maxX, y: y(value)), .secondary.opacity(0.25))
                     label("\(Int(value))%", CGPoint(x: chart.minX - 3 * scale, y: y(value)), anchor: .trailing)
                 }
+                let calendar = Calendar.current
+                var day = calendar.startOfDay(for: start)
+                while day <= end {
+                    if day >= start {
+                        let tick = x(day)
+                        line(CGPoint(x: tick, y: chart.maxY), CGPoint(x: tick, y: chart.maxY + 3 * scale),
+                             .secondary.opacity(0.6))
+                    }
+                    guard let nextDay = calendar.dateInterval(of: .day, for: day)?.end else { break }
+                    day = nextDay
+                }
                 for fraction in [0.0, 0.5, 1] {
                     let date = start.addingTimeInterval(fraction * duration)
                     label(date.formatted(.dateTime.month(.abbreviated).day()), CGPoint(x: x(date), y: chart.maxY + 4 * scale),
@@ -92,8 +103,6 @@ struct WeeklyHistoryChart: View {
                     if marker > chart.minX + 3 * scale {
                         line(CGPoint(x: marker, y: chart.minY), CGPoint(x: marker, y: chart.maxY),
                              .secondary.opacity(0.6), dashed: true)
-                        label("Current window began", CGPoint(x: min(chart.maxX - 53 * scale,
-                            max(chart.minX + 53 * scale, marker)), y: chart.minY - scale), anchor: .bottom)
                     }
                 }
                 var current = Path()
