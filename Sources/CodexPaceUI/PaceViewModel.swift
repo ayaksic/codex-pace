@@ -282,12 +282,7 @@ public final class PaceViewModel: ObservableObject {
     }
 
     public var timeRemainingPercentageText: String {
-        guard let weeklyWindow = effectiveWeeklyWindow else { return "—" }
-        let value = weeklyWindow.timeRemainingPercent(at: now)
-        return value.formatted(
-            .number.precision(.fractionLength(value < 1 ? 2 : 1))
-                .locale(Locale(identifier: "en_US_POSIX"))
-        ) + "%"
+        effectiveWeeklyWindow?.timeRemainingPercentageText(at: now) ?? "—"
     }
 
     public var paceText: String {

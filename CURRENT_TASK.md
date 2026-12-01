@@ -1,5 +1,18 @@
 # Current task — 2026-12-01
 
+Prepared 2.5.2 locally. History and the header share the effective weekly
+window, live clock, and percentage formatter. The dashed line begins at
+the current window opening and uses the full-week denominator throughout.
+Usage observations retain their original times.
+
+All 121 Swift tests passed. A regression covers an early reset with an older
+usage sample and checks that the History readout matches the live header.
+A native preview verified identical percentages and visible gray history.
+The history-week-scale preview and test logs in the existing .build directory
+are retained as local evidence (about 120 KB).
+
+## Previous task — 2026-12-01
+
 Prepared 2.5.1 locally. Upcoming Dates now shows the projected windows directly
 under the metrics whenever a reset anchor is available. The heading and checkbox
 were removed. History now places 100% at the reported current window start

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.2 — 2026-12-01
+
+- Use the same seven-day scale, pacing deadline, and live time in History and the header. Keep earlier windows visible and start the dashed line when the current window opened.
+
 ## 2.5.1 — 2026-12-01
 
 - Anchor History’s even-pace line at 100% when the current allowance window opened and 0% at the estimated or reported reset. Earlier readings stay visible.

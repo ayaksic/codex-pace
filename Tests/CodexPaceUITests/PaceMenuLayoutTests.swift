@@ -366,19 +366,24 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     #expect(PaceComparisonMode.upcomingDates.next == .bars)
 }
 
-@Test func historyEvenPaceUsesTheCurrentWindowStartAndResetEstimate() throws {
+@Test @MainActor func historyAndHeaderUseTheSameSevenDayScaleAndClock() throws {
     let hour: TimeInterval = 3_600
     let start = Date(timeIntervalSince1970: 2_000_000_000)
-    let naturalReset = start.addingTimeInterval(168 * hour)
-    let window = UsageWindow(usedPercent: 45, durationMinutes: 10_080, resetsAt: naturalReset)
+    let window = UsageWindow(usedPercent: 47, durationMinutes: 10_080, resetsAt: start.addingTimeInterval(168 * hour))
     let estimate = start.addingTimeInterval(100 * hour)
-    let reference = try #require(HistoryPaceLine(window: window, resetAt: estimate))
-    #expect(reference.percent(at: start.addingTimeInterval(-1)) == nil)
-    #expect(reference.percent(at: start) == 100)
-    #expect(reference.percent(at: estimate.addingTimeInterval(-6 * hour)) == 6)
-    #expect(reference.percent(at: estimate) == 0)
-    #expect(reference.percent(at: estimate.addingTimeInterval(1)) == nil)
-    let natural = try #require(HistoryPaceLine(window: window, resetAt: naturalReset))
-    #expect(natural.percent(at: start.addingTimeInterval(84 * hour)) == 50)
-    #expect(HistoryPaceLine(window: window, resetAt: start) == nil)
+    let now = estimate.addingTimeInterval(-5.44 * hour)
+    let snapshot = PaceSnapshot(weeklyWindow: window, fetchedAt: now.addingTimeInterval(-5 * 60))
+    let suite = "HistoryWeekScale.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let model = PaceViewModel(snapshot: snapshot, now: now, pollingEnabled: false, defaults: defaults)
+    model.setManualResetAt(estimate)
+    let reference = try #require(model.effectiveWeeklyWindow)
+    #expect(reference.timeRemainingPercentageText(at: window.startedAt) == "59.5%")
+    #expect(reference.timeRemainingPercent(at: estimate) == 0)
+    #expect(window.timeRemainingPercent(at: window.startedAt) == 100)
+    #expect(model.timeRemainingPercentageText == "3.2%")
+    #expect(reference.timeRemainingPercentageText(at: snapshot.fetchedAt) == "3.3%")
+    let chart = WeeklyHistoryChart(history: nil, snapshot: snapshot, reference: reference, now: model.now, scale: 1)
+    #expect(chart.accessibilitySummary.contains("Even pace: \(model.timeRemainingPercentageText)."))
 }

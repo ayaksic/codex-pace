@@ -25,6 +25,14 @@ public struct UsageWindow: Codable, Equatable, Sendable {
         return Self.clamp(resetsAt.timeIntervalSince(date) / durationSeconds * 100)
     }
 
+    public func timeRemainingPercentageText(at date: Date) -> String {
+        let value = timeRemainingPercent(at: date)
+        return value.formatted(
+            .number.precision(.fractionLength(value < 1 ? 2 : 1))
+                .locale(Locale(identifier: "en_US_POSIX"))
+        ) + "%"
+    }
+
     public func timeRemainingHours(at date: Date = Date()) -> Double {
         max(0, resetsAt.timeIntervalSince(date) / 3_600)
     }

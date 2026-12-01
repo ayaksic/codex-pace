@@ -273,7 +273,7 @@ public struct PaceMenuView: View {
             at: model.now
         )
         let chart = WeeklyHistoryChart(history: history, snapshot: snapshot,
-                                     resetAt: model.weeklyResetTarget?.date ?? snapshot.weeklyWindow.resetsAt,
+                                     reference: weeklyWindow, now: model.now,
                                      scale: displayScale)
         let nextHelp = switch comparisonMode.next {
         case .bars: "Show remaining usage and time bars"
