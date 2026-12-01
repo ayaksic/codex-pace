@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.0 — 2026-12-01
+
+- Add Upcoming Dates as the fourth chart view. Overlay projected seven-day windows on the next reset and the known banked-reset and credit expiration dates.
+
 ## 2.4.0 — 2026-12-01
 
 - Click the comparison chart to cycle through Bars, Timeline, and weekly usage History. History shows timestamped readings from local Codex session logs alongside the even-pace reference.

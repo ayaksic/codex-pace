@@ -15,9 +15,10 @@ struct CodexPacePreview {
             ? .dark
             : .light
         let isLargeDisplay = arguments.contains("--double")
-        let hasResetOverride = arguments.contains("--reset-override")
+        let showsDates = arguments.contains("--upcoming-dates")
+        let hasResetOverride = arguments.contains("--reset-override") || showsDates
         let reviewsSpacing = arguments.contains("--spacing-review")
-        let hasBankedResets = arguments.contains("--banked-resets") || reviewsSpacing
+        let hasBankedResets = arguments.contains("--banked-resets") || reviewsSpacing || showsDates
         let showsExpiryAlert = arguments.contains("--expiry-alert")
         let showsUsageResetAlert = arguments.contains("--usage-reset-alert")
         let showsWeeklyTimeline = arguments.contains("--timeline")
@@ -37,11 +38,13 @@ struct CodexPacePreview {
         } else {
             18.0
         }
-        let now = Date(timeIntervalSince1970: 1_787_181_600)
+        let now = Date(timeIntervalSince1970: showsDates ? 1_796_144_400 : 1_787_181_600)
         let requestedTimePercent = arguments.first { $0.hasPrefix("--time-left-percent=") }
             .flatMap { Double($0.dropFirst("--time-left-percent=".count)) }
         let reportedResetAt: Date = if let requestedTimePercent {
             now.addingTimeInterval(requestedTimePercent / 100 * 7 * 86_400)
+        } else if showsDates {
+            now.addingTimeInterval(3 * 86_400)
         } else if reviewsSpacing {
             now.addingTimeInterval(0.968 * 7 * 86_400)
         } else if showsBehindExample {
@@ -51,7 +54,8 @@ struct CodexPacePreview {
         } else {
             Date(timeIntervalSince1970: 1_787_679_109)
         }
-        let firstResetLifetime: TimeInterval = if reviewsSpacing { 12 * 86_400 }
+        let firstResetLifetime: TimeInterval = if showsDates { 11 * 86_400 + 5 * 3_600 }
+            else if reviewsSpacing { 12 * 86_400 }
             else if showsBehindExample { 0.718 * 7 * 86_400 }
             else if arguments.contains("--banked-reset-week") { 6 * 86_400 + 4_600 }
             else { 11 * 3_600 }
@@ -61,7 +65,7 @@ struct CodexPacePreview {
                 expiresAt: now.addingTimeInterval(firstResetLifetime), title: "Rate-limit reset"),
             RateLimitResetCredit(id: "preview-reset-2", resetType: "codexRateLimits", status: "available",
                 grantedAt: now.addingTimeInterval(-24 * 3_600),
-                expiresAt: now.addingTimeInterval(showsBehindExample ? 8 * 86_400 : arguments.contains("--banked-reset-week") ? 14 * 86_400 : 35 * 3_600),
+                expiresAt: now.addingTimeInterval(showsDates ? 24 * 86_400 + 12 * 3_600 : showsBehindExample ? 8 * 86_400 : arguments.contains("--banked-reset-week") ? 14 * 86_400 : 35 * 3_600),
                 title: "Rate-limit reset"),
         ]
         let snapshot = PaceSnapshot(
@@ -72,10 +76,10 @@ struct CodexPacePreview {
             ),
             fetchedAt: now,
             planType: "pro",
-            creditBalance: arguments.contains("--credits") ? "62500.125" : "0",
+            creditBalance: (arguments.contains("--credits") || showsDates) ? "62500.125" : "0",
             rateLimitResetCredits: hasBankedResets
                 ? RateLimitResetCredits(
-                    availableCount: reviewsSpacing ? 1 : 3,
+                    availableCount: showsDates ? 2 : reviewsSpacing ? 1 : 3,
                     credits: Array(previewResetCredits.prefix(reviewsSpacing ? 1 : 2))
                 )
                 : nil
@@ -108,11 +112,11 @@ struct CodexPacePreview {
             usageResetAlert: {},
             bankedResetWarning: { _, _ in }
         )
-        if arguments.contains("--credits") {
+        if arguments.contains("--credits") || showsDates {
             model.setCreditExpirationNote(CreditExpirationNote("2026-12-31")!)
         }
         if hasResetOverride {
-            model.setManualResetAt(now.addingTimeInterval(11 * 3_600))
+            model.setManualResetAt(now.addingTimeInterval(showsDates ? 7 * 3_600 : 11 * 3_600))
         }
         if let hours = arguments.first(where: { $0.hasPrefix("--idle-hours=") })
             .flatMap({ Double($0.dropFirst("--idle-hours=".count)) }) {
@@ -136,7 +140,7 @@ struct CodexPacePreview {
             isLargeDisplay: .constant(isLargeDisplay),
             showsWeeklyTimelineInitially: showsWeeklyTimeline,
             maximumHeight: arguments.contains("--short-screen") ? 500 : .infinity,
-            initialComparison: arguments.contains("--history") ? .history : nil,
+            initialComparison: showsDates ? .upcomingDates : arguments.contains("--history") ? .history : nil,
             fixedHistory: sampleHistory,
             popOutAction: {}
         )))

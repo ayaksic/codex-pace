@@ -1,5 +1,22 @@
 # Current task — 2026-12-01
 
+Prepared 2.5.0 locally. Upcoming Dates follows History in the existing chart
+cycle. It shows the next reset and dated expirations with an independent,
+initially enabled seven-day projection overlay. Projected windows start at
+the reported reset or an earlier active estimate. An expiring banked reset
+does not move the projection anchor.
+
+All 120 Swift tests passed. Native accessibility presses verified the full
+cycle and the overlay checkbox, including its selection on returning to the
+view. Native previews covered standard light and double-size dark windows.
+Version synchronization and whitespace checks passed.
+
+Storage: reused .build for builds and tests. The upcoming-dates preview PNGs
+and verification logs in .build are local evidence (about 392 KB). The native
+interaction check used an isolated temporary session directory.
+
+## Previous task — 2026-12-01
+
 Prepared 2.4.0 locally. The existing comparison button cycles through Bars,
 Timeline, History, and back to Bars. History reads active and archived Codex
 session logs on demand and keeps an incremental in-memory index. The chart uses
@@ -12,8 +29,7 @@ confirmed the chart interval’s reading count and final value. Version synchron
 
 Storage: reused the project’s .build directory. The two history-2.4.0 preview
 PNGs and history build/test logs there are local verification evidence (about
-400 KB). The preview uses synthetic readings. The first installed-app update from 2.3.0 to 2.4.0
-awaits manual verification.
+400 KB). The preview uses synthetic readings. Andrew confirmed the installed-app update from 2.3.0 to 2.4.0 worked.
 
 ## Previous task — 2026-11-30
 

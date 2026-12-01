@@ -2,13 +2,14 @@ import CodexPaceCore
 import SwiftUI
 
 public enum PaceComparisonMode {
-    case bars, timeline, history
+    case bars, timeline, history, upcomingDates
 
     var next: Self {
         switch self {
         case .bars: .timeline
         case .timeline: .history
-        case .history: .bars
+        case .history: .upcomingDates
+        case .upcomingDates: .bars
         }
     }
 }

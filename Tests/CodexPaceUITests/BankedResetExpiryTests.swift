@@ -224,3 +224,42 @@ func expiryWarningWindowIsPersistentNonblockingAndUsesEqualPeerGaps() throws {
     #expect(!source.contains(".padding(.top"))
     #expect(!source.contains(".padding(.bottom"))
 }
+
+@Test @MainActor func upcomingDatesProjectFromTheResetEvenWhenPacingToAnEarlierExpiry() {
+    let h = ExpiryHarness()
+    defer { h.cleanUp() }
+    let now = expiryFixtureNow
+    let anchor = now.addingTimeInterval(2 * 86_400)
+    let earlier = now.addingTimeInterval(86_400)
+    let boundary = anchor.addingTimeInterval(UpcomingDateSchedule.week)
+    let credits = [credit("a", expires: earlier), credit("b", expires: earlier),
+                   credit("c", expires: boundary), credit("used", expires: earlier, status: "used"),
+                   credit("unknown", expires: nil), credit("expired", expires: now)]
+    let model = h.model(snapshot: reading(at: now, credits: credits))
+    #expect(UpcomingDateSchedule(model: model).anchor == model.snapshot?.weeklyWindow.resetsAt)
+    model.setManualResetAt(anchor)
+    model.setPlannedIdleHours(1)
+    #expect(model.resetCountdownTarget?.date == earlier)
+    let schedule = UpcomingDateSchedule(model: model)
+    #expect(schedule.events.map(\.date) == [earlier, anchor, boundary])
+    #expect(schedule.events.first?.label == "2 banked resets expire")
+    #expect(schedule.start == earlier)
+    #expect(schedule.anchor == anchor)
+    #expect(schedule.weekCount == 2)
+    #expect(schedule.end == boundary.addingTimeInterval(UpcomingDateSchedule.week))
+    #expect(schedule.summary(projected: true).contains("projected week 2"))
+    #expect(!schedule.summary(projected: false).contains("projected week"))
+}
+
+@Test @MainActor func upcomingDatesLeaveMissingAndExpiredResetsUnprojected() throws {
+    let h = ExpiryHarness()
+    defer { h.cleanUp() }
+    let model = h.model(snapshot: reading(at: expiryFixtureNow, credits: []),
+                        now: expiryFixtureNow.addingTimeInterval(8 * 86_400))
+    #expect(UpcomingDateSchedule(model: model).events.isEmpty)
+    model.setCreditExpirationNote(try #require(CreditExpirationNote("2040-01-01")))
+    let schedule = UpcomingDateSchedule(model: model)
+    #expect(schedule.anchor == nil)
+    #expect(schedule.weekCount == 0)
+    #expect(schedule.events.map(\.date) == [try #require(model.creditExpirationAt)])
+}

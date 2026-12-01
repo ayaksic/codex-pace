@@ -482,14 +482,17 @@ public final class PaceViewModel: ObservableObject {
         return durationFields(totalSeconds: totalSeconds)
     }
 
-    public var resetCountdownTarget: ResetCountdownTarget? {
-        guard let naturalResetAt = snapshot?.weeklyWindow.resetsAt else { return nil }
-        var target = ResetCountdownTarget(date: naturalResetAt, kind: .natural)
-
-        if let manualResetAt, manualResetAt > now, manualResetAt < target.date {
-            target = ResetCountdownTarget(date: manualResetAt, kind: .manualEstimate)
+    /// A banked reset's expiration can be a pacing deadline, but it does not reset the allowance.
+    var weeklyResetTarget: ResetCountdownTarget? {
+        guard let natural = snapshot?.weeklyWindow.resetsAt else { return nil }
+        if let manualResetAt, manualResetAt > now, manualResetAt < natural {
+            return ResetCountdownTarget(date: manualResetAt, kind: .manualEstimate)
         }
+        return ResetCountdownTarget(date: natural, kind: .natural)
+    }
 
+    public var resetCountdownTarget: ResetCountdownTarget? {
+        guard var target = weeklyResetTarget else { return nil }
         let earliestBankedResetExpiry = availableBankedResetCredits
             .filter {
                 $0.resetType.caseInsensitiveCompare("codexRateLimits") == .orderedSame

@@ -359,8 +359,9 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     }
 }
 
-@Test func comparisonCyclesFromBarsThroughTimelineAndHistory() {
+@Test func comparisonCyclesThroughAllFourViews() {
     #expect(PaceComparisonMode.bars.next == .timeline)
     #expect(PaceComparisonMode.timeline.next == .history)
-    #expect(PaceComparisonMode.history.next == .bars)
+    #expect(PaceComparisonMode.history.next == .upcomingDates)
+    #expect(PaceComparisonMode.upcomingDates.next == .bars)
 }
