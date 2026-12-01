@@ -52,11 +52,11 @@ struct UpcomingDateSchedule {
         }
     }
 
-    func summary(projected: Bool) -> String {
+    var summary: String {
         guard !events.isEmpty else { return "No upcoming dates available." }
         return events.map { event in
             var value = "\(event.label), \(event.timestamp)"
-            if projected, let anchor, event.date >= anchor {
+            if let anchor, event.date >= anchor {
                 let week = Int(event.date.timeIntervalSince(anchor) / Self.week) + 1
                 value += ", projected week \(week)"
             }
@@ -67,7 +67,6 @@ struct UpcomingDateSchedule {
 
 struct UpcomingDatesChart: View {
     let schedule: UpcomingDateSchedule
-    let projected: Bool
     let scale: CGFloat
 
     // Both menu and window use the same fixed content width before magnification.
@@ -118,7 +117,7 @@ struct UpcomingDatesChart: View {
             let markers = placeMarkers()
             let lanes = (markers.map(\.lane).max() ?? 0) + 1
             let top = CGFloat((lanes + 1) / 2) * laneHeight + 4
-            let band = projected && schedule.anchor != nil ? bandHeight : 0
+            let band = schedule.anchor == nil ? 0 : bandHeight
             Canvas { context, _ in
                 context.scaleBy(x: scale, y: scale)
                 var rail = Path()

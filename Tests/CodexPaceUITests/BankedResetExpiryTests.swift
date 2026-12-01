@@ -247,8 +247,7 @@ func expiryWarningWindowIsPersistentNonblockingAndUsesEqualPeerGaps() throws {
     #expect(schedule.anchor == anchor)
     #expect(schedule.weekCount == 2)
     #expect(schedule.end == boundary.addingTimeInterval(UpcomingDateSchedule.week))
-    #expect(schedule.summary(projected: true).contains("projected week 2"))
-    #expect(!schedule.summary(projected: false).contains("projected week"))
+    #expect(schedule.summary.contains("projected week 2"))
 }
 
 @Test @MainActor func upcomingDatesLeaveMissingAndExpiredResetsUnprojected() throws {
@@ -261,5 +260,6 @@ func expiryWarningWindowIsPersistentNonblockingAndUsesEqualPeerGaps() throws {
     let schedule = UpcomingDateSchedule(model: model)
     #expect(schedule.anchor == nil)
     #expect(schedule.weekCount == 0)
+    #expect(!schedule.summary.contains("projected week"))
     #expect(schedule.events.map(\.date) == [try #require(model.creditExpirationAt)])
 }

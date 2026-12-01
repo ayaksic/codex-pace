@@ -11,6 +11,10 @@ public struct UsageWindow: Codable, Equatable, Sendable {
         self.resetsAt = resetsAt
     }
 
+    public var startedAt: Date {
+        resetsAt.addingTimeInterval(-Double(durationMinutes) * 60)
+    }
+
     public var usageRemainingPercent: Double {
         Self.clamp(100 - usedPercent)
     }
@@ -33,8 +37,7 @@ public struct UsageWindow: Codable, Equatable, Sendable {
             return nil
         }
 
-        let windowStartedAt = resetsAt.addingTimeInterval(-durationSeconds)
-        let elapsedSeconds = date.timeIntervalSince(windowStartedAt)
+        let elapsedSeconds = date.timeIntervalSince(startedAt)
         guard elapsedSeconds > 0 else { return nil }
 
         let remainingSeconds = elapsedSeconds * usageRemainingPercent / usedPercent

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.1 — 2026-12-01
+
+- Anchor History’s even-pace line at 100% when the current allowance window opened and 0% at the estimated or reported reset. Earlier readings stay visible.
+- Remove the Upcoming Dates heading and checkbox. Projected seven-day bands are always visible when the next reset is known.
+
 ## 2.5.0 — 2026-12-01
 
 - Add Upcoming Dates as the fourth chart view. Overlay projected seven-day windows on the next reset and the known banked-reset and credit expiration dates.

@@ -16,7 +16,6 @@ public struct PaceMenuView: View {
     @State private var isShowingResetEditor = false
     @State private var isShowingIdleEditor = false
     @State private var comparisonMode: PaceComparisonMode
-    @State private var showsProjectedWeeks = true
     @State private var history: WeeklyUsageHistory?
     private let usesSessionLogs: Bool
     private let showsDisplaySizeControl: Bool
@@ -245,27 +244,16 @@ public struct PaceMenuView: View {
     @ViewBuilder private func comparison(_ snapshot: PaceSnapshot) -> some View {
         if comparisonMode == .upcomingDates {
             let schedule = UpcomingDateSchedule(model: model)
-            VStack(spacing: PaceMenuLayout.pairGap * displayScale) {
-                HStack {
-                    Text("Upcoming Dates").fontWeight(.semibold)
-                    Spacer()
-                    Toggle("Projected 7-day windows", isOn: $showsProjectedWeeks)
-                        .toggleStyle(.checkbox)
-                        .disabled(schedule.anchor == nil)
-                        .help("Project consecutive seven-day windows from the next estimated or reported reset.")
-                }
-                .font(.system(size: 11 * displayScale))
-                Button(action: advanceComparison) {
-                    UpcomingDatesChart(schedule: schedule, projected: showsProjectedWeeks, scale: displayScale)
-                        .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Upcoming Dates")
-                .accessibilityValue(schedule.summary(projected: showsProjectedWeeks))
-                .accessibilityHint("Show remaining usage and time bars")
-                .help("Show remaining usage and time bars")
+            Button(action: advanceComparison) {
+                UpcomingDatesChart(schedule: schedule, scale: displayScale)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Upcoming Dates")
+            .accessibilityValue(schedule.summary)
+            .accessibilityHint("Show remaining usage and time bars")
+            .help("Show remaining usage and time bars")
             .padding(.horizontal, PaceMenuLayout.barInset * displayScale)
         } else {
             usageComparison(snapshot)
@@ -284,7 +272,9 @@ public struct PaceMenuView: View {
             window: weeklyWindow,
             at: model.now
         )
-        let chart = WeeklyHistoryChart(history: history, snapshot: snapshot, reference: weeklyWindow, scale: displayScale)
+        let chart = WeeklyHistoryChart(history: history, snapshot: snapshot,
+                                     resetAt: model.weeklyResetTarget?.date ?? snapshot.weeklyWindow.resetsAt,
+                                     scale: displayScale)
         let nextHelp = switch comparisonMode.next {
         case .bars: "Show remaining usage and time bars"
         case .timeline: model.timelineDescription

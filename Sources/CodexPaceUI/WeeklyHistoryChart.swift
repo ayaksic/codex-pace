@@ -14,14 +14,34 @@ public enum PaceComparisonMode {
     }
 }
 
+struct HistoryPaceLine {
+    let start: Date
+    let end: Date
+
+    init?(window: UsageWindow, resetAt: Date) {
+        guard window.durationMinutes > 0, resetAt > window.startedAt else { return nil }
+        start = window.startedAt
+        end = resetAt
+    }
+
+    func percent(at date: Date) -> Double? {
+        guard (start...end).contains(date) else { return nil }
+        return 100 * end.timeIntervalSince(date) / end.timeIntervalSince(start)
+    }
+}
+
 struct WeeklyHistoryChart: View {
     let history: WeeklyUsageHistory?
     let snapshot: PaceSnapshot
-    let reference: UsageWindow
+    let resetAt: Date
     let scale: CGFloat
 
-    private var end: Date { max(reference.resetsAt, snapshot.fetchedAt) }
-    private var start: Date { end.addingTimeInterval(-Double(reference.durationMinutes) * 60) }
+    private var paceLine: HistoryPaceLine? { HistoryPaceLine(window: snapshot.weeklyWindow, resetAt: resetAt) }
+    private var end: Date { max(resetAt, snapshot.fetchedAt) }
+    private var start: Date {
+        let fullWeekStart = end.addingTimeInterval(-Double(snapshot.weeklyWindow.durationMinutes) * 60)
+        return min(fullWeekStart, history?.readings.first?.date ?? end, paceLine?.start ?? end)
+    }
     private var readings: [WeeklyUsageReading] {
         let interval = start...end
         return history?.readings.filter { interval.contains($0.date) } ?? []
@@ -30,6 +50,7 @@ struct WeeklyHistoryChart: View {
     var body: some View {
         let points = readings
         let start = self.start
+        let paceLine = self.paceLine
         VStack(alignment: .leading, spacing: PaceMenuLayout.pairGap * scale) {
             HStack(spacing: 9 * scale) {
                 Text("History").fontWeight(.semibold)
@@ -65,46 +86,41 @@ struct WeeklyHistoryChart: View {
                     label(date.formatted(.dateTime.month(.abbreviated).day()), CGPoint(x: x(date), y: chart.maxY + 4 * scale),
                           anchor: fraction == 0 ? .topLeading : fraction == 1 ? .topTrailing : .top)
                 }
-                let baselineEnd = min(end, max(start, reference.resetsAt))
-                line(CGPoint(x: chart.minX, y: y(reference.timeRemainingPercent(at: start))),
-                     CGPoint(x: x(baselineEnd), y: y(0)), PaceColors.time, dashed: true)
-                if baselineEnd < end {
-                    line(CGPoint(x: x(baselineEnd), y: y(0)), CGPoint(x: chart.maxX, y: y(0)), PaceColors.time, dashed: true)
+                if let paceLine {
+                    let marker = x(paceLine.start)
+                    line(CGPoint(x: marker, y: y(100)), CGPoint(x: x(paceLine.end), y: y(0)),
+                         PaceColors.time, dashed: true)
+                    if marker > chart.minX + 3 * scale {
+                        line(CGPoint(x: marker, y: chart.minY), CGPoint(x: marker, y: chart.maxY),
+                             .secondary.opacity(0.6), dashed: true)
+                        label("Current window began", CGPoint(x: min(chart.maxX - 53 * scale,
+                            max(chart.minX + 53 * scale, marker)), y: chart.minY - scale), anchor: .bottom)
+                    }
                 }
                 var current = Path()
                 var other = Path()
-                var firstCurrent: Date?
-                var lastOther: Date?
                 for point in points {
                     let rect = CGRect(x: x(point.date) - scale, y: y(point.remainingPercent) - scale,
                                       width: 2 * scale, height: 2 * scale)
                     if point.matches(window: snapshot.weeklyWindow) {
                         current.addEllipse(in: rect)
-                        firstCurrent = firstCurrent ?? point.date
                     } else {
-                        lastOther = point.date
                         other.addRect(rect)
                     }
-                }
-                // Interleaved local windows do not establish a reset boundary.
-                if let firstCurrent, let lastOther, lastOther < firstCurrent {
-                    let marker = x(firstCurrent)
-                    line(CGPoint(x: marker, y: chart.minY), CGPoint(x: marker, y: chart.maxY), .secondary.opacity(0.6), dashed: true)
-                    label("Window change", CGPoint(x: min(chart.maxX - 38 * scale, max(chart.minX + 38 * scale, marker)),
-                                                    y: chart.minY - scale), anchor: .bottom)
                 }
                 context.fill(other, with: .color(PaceColors.secondary))
                 context.fill(current, with: .color(PaceColors.usage))
                 if snapshot.fetchedAt >= start {
                     let percent = snapshot.weeklyWindow.usageRemainingPercent
-                    let evenPace = reference.timeRemainingPercent(at: snapshot.fetchedAt)
-                    let referencePoint = CGRect(x: x(snapshot.fetchedAt) - 2 * scale, y: y(evenPace) - 2 * scale,
-                                                width: 4 * scale, height: 4 * scale)
-                    context.fill(Path(ellipseIn: referencePoint), with: .color(PaceColors.time))
-                    if abs(y(evenPace) - y(percent)) >= 12 * scale {
-                        label(evenPace.formatted(.number.precision(.fractionLength(0...1))) + "%",
-                              CGPoint(x: chart.maxX + 3 * scale, y: y(evenPace)),
-                              anchor: .leading, color: PaceColors.time)
+                    if let evenPace = paceLine?.percent(at: snapshot.fetchedAt) {
+                        let referencePoint = CGRect(x: x(snapshot.fetchedAt) - 2 * scale, y: y(evenPace) - 2 * scale,
+                                                    width: 4 * scale, height: 4 * scale)
+                        context.fill(Path(ellipseIn: referencePoint), with: .color(PaceColors.time))
+                        if abs(y(evenPace) - y(percent)) >= 12 * scale {
+                            label(evenPace.formatted(.number.precision(.fractionLength(0...1))) + "%",
+                                  CGPoint(x: chart.maxX + 3 * scale, y: y(evenPace)),
+                                  anchor: .leading, color: PaceColors.time)
+                        }
                     }
                     let endpoint = CGRect(x: x(snapshot.fetchedAt) - 2.5 * scale, y: y(percent) - 2.5 * scale,
                                           width: 5 * scale, height: 5 * scale)
@@ -130,6 +146,10 @@ struct WeeklyHistoryChart: View {
     var accessibilitySummary: String {
         let points = readings
         let summary = status(hasReadings: !points.isEmpty) ?? "\(points.count) local readings."
-        return "\(summary) \(Int(snapshot.weeklyWindow.usageRemainingPercent.rounded()))% remaining at the latest refresh."
+        var description = "\(summary) \(Int(snapshot.weeklyWindow.usageRemainingPercent.rounded()))% remaining at the latest refresh."
+        if let pace = paceLine?.percent(at: snapshot.fetchedAt) {
+            description += " Even pace: \(pace.formatted(.number.precision(.fractionLength(0...1))))%."
+        }
+        return description
     }
 }

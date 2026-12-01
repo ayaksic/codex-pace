@@ -1,5 +1,22 @@
 # Current task — 2026-12-01
 
+Prepared 2.5.1 locally. Upcoming Dates now shows the projected windows directly
+under the metrics whenever a reset anchor is available. The heading and checkbox
+were removed. History now places 100% at the reported current window start
+and 0% at the active estimated or reported reset. The line and its percentage
+use the same interval, with earlier readings visible on the date axis.
+
+A native preview and accessibility presses verified the layout,
+the projected week numbers, and the return to Bars. A second native preview verified the History line, label, and gray readings.
+All 121 Swift tests passed.
+
+The preview PNG and two test logs named always-on-dates in the existing .build
+directory are retained as local evidence, together with the history-anchor preview
+and verification logs (about 120 KB for the latter set). The native interaction check used a
+scoped temporary directory.
+
+## Previous task — 2026-12-01
+
 Prepared 2.5.0 locally. Upcoming Dates follows History in the existing chart
 cycle. It shows the next reset and dated expirations with an independent,
 initially enabled seven-day projection overlay. Projected windows start at

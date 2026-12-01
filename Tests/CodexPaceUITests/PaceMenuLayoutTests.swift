@@ -365,3 +365,20 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     #expect(PaceComparisonMode.history.next == .upcomingDates)
     #expect(PaceComparisonMode.upcomingDates.next == .bars)
 }
+
+@Test func historyEvenPaceUsesTheCurrentWindowStartAndResetEstimate() throws {
+    let hour: TimeInterval = 3_600
+    let start = Date(timeIntervalSince1970: 2_000_000_000)
+    let naturalReset = start.addingTimeInterval(168 * hour)
+    let window = UsageWindow(usedPercent: 45, durationMinutes: 10_080, resetsAt: naturalReset)
+    let estimate = start.addingTimeInterval(100 * hour)
+    let reference = try #require(HistoryPaceLine(window: window, resetAt: estimate))
+    #expect(reference.percent(at: start.addingTimeInterval(-1)) == nil)
+    #expect(reference.percent(at: start) == 100)
+    #expect(reference.percent(at: estimate.addingTimeInterval(-6 * hour)) == 6)
+    #expect(reference.percent(at: estimate) == 0)
+    #expect(reference.percent(at: estimate.addingTimeInterval(1)) == nil)
+    let natural = try #require(HistoryPaceLine(window: window, resetAt: naturalReset))
+    #expect(natural.percent(at: start.addingTimeInterval(84 * hour)) == 50)
+    #expect(HistoryPaceLine(window: window, resetAt: start) == nil)
+}
