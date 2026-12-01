@@ -41,6 +41,19 @@ struct WeeklyHistoryChart: View {
         return history?.readings.filter { interval.contains($0.date) } ?? []
     }
 
+    static func dayTicks(from start: Date, through end: Date, calendar: Calendar) -> [(date: Date, isLabeled: Bool)] {
+        var days: [Date] = []
+        var day = calendar.startOfDay(for: start)
+        while day <= end {
+            if day >= start { days.append(day) }
+            guard let nextDay = calendar.dateInterval(of: .day, for: day)?.end else { break }
+            day = nextDay
+        }
+        return days.enumerated().map { index, date in
+            (date, index == 0 || index == days.count / 2 || index == days.count - 1)
+        }
+    }
+
     var body: some View {
         let points = readings
         let start = self.start
@@ -75,21 +88,14 @@ struct WeeklyHistoryChart: View {
                     line(CGPoint(x: chart.minX, y: y(value)), CGPoint(x: chart.maxX, y: y(value)), .secondary.opacity(0.25))
                     label("\(Int(value))%", CGPoint(x: chart.minX - 3 * scale, y: y(value)), anchor: .trailing)
                 }
-                let calendar = Calendar.current
-                var day = calendar.startOfDay(for: start)
-                while day <= end {
-                    if day >= start {
-                        let tick = x(day)
-                        line(CGPoint(x: tick, y: chart.maxY), CGPoint(x: tick, y: chart.maxY + 3 * scale),
-                             .secondary.opacity(0.6))
+                for day in Self.dayTicks(from: start, through: end, calendar: .current) {
+                    let tick = x(day.date)
+                    line(CGPoint(x: tick, y: chart.maxY), CGPoint(x: tick, y: chart.maxY + 3 * scale),
+                         .secondary.opacity(0.6))
+                    if day.isLabeled {
+                        label(day.date.formatted(.dateTime.month(.abbreviated).day()),
+                              CGPoint(x: tick, y: chart.maxY + 4 * scale), anchor: .top)
                     }
-                    guard let nextDay = calendar.dateInterval(of: .day, for: day)?.end else { break }
-                    day = nextDay
-                }
-                for fraction in [0.0, 0.5, 1] {
-                    let date = start.addingTimeInterval(fraction * duration)
-                    label(date.formatted(.dateTime.month(.abbreviated).day()), CGPoint(x: x(date), y: chart.maxY + 4 * scale),
-                          anchor: fraction == 0 ? .topLeading : fraction == 1 ? .topTrailing : .top)
                 }
                 if windowStart <= end {
                     let marker = x(windowStart)

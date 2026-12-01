@@ -366,6 +366,21 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     #expect(PaceComparisonMode.upcomingDates.next == .bars)
 }
 
+@Test @MainActor func historyLabelsTheFirstMiddleAndLastMidnightTicks() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+    func date(_ month: Int, _ day: Int, hour: Int = 0) throws -> Date {
+        try #require(calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour)))
+    }
+
+    let ticks = WeeklyHistoryChart.dayTicks(from: try date(11, 24, hour: 19),
+                                           through: try date(12, 1, hour: 19), calendar: calendar)
+    let expectedTicks = try (25...30).map { try date(11, $0) } + [date(12, 1)]
+    let expectedLabels = try [date(11, 25), date(11, 28), date(12, 1)]
+    #expect(ticks.map(\.date) == expectedTicks)
+    #expect(ticks.filter(\.isLabeled).map(\.date) == expectedLabels)
+}
+
 @Test @MainActor func historyPacesTheAllowanceToThePlannedStopWhileHeaderUsesSevenDays() throws {
     let hour: TimeInterval = 3_600
     let start = Date(timeIntervalSince1970: 2_000_000_000)
