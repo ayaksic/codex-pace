@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.3 — 2026-12-01
+
+- Use a checkout’s configured signing identity for builds and in-app updates so macOS can recognize Codex Pace across releases and retain Documents access. Once installed with a certificate, Codex Pace checks that each update satisfies the installed app’s signing requirement.
+
 ## 2.5.2 — 2026-12-01
 
 - Use the same seven-day scale, pacing deadline, and live time in History and the header. Keep earlier windows visible and start the dashed line when the current window opened.

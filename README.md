@@ -160,6 +160,24 @@ and the exact source revision. The toolbar status control compares that revision
 repository's `main` branch on launch, every six hours, and whenever the control is clicked. Modified local builds are labeled as development builds instead of being
 reported as current.
 
+### Keep Documents access across updates
+
+Choose a signing certificate once in the checkout used by the updater. Run
+`security find-identity -v -p codesigning` and copy the 40-character fingerprint
+of your Apple Development identity. Save it with:
+
+```sh
+git config --local codexpace.signingIdentity YOUR_CERTIFICATE_FINGERPRINT
+```
+
+Terminal builds and **Update and Relaunch** both read this setting. A configured
+certificate requires its private key in your keychain. Builds stop if signing
+with that identity fails. An unconfigured checkout produces ad hoc builds.
+
+macOS may ask for Documents access once more when the first certificate-signed
+version uses the checkout. Later in-app updates must satisfy that version’s
+signing requirement. If you renew the certificate, update the fingerprint here.
+
 ## Install
 
 ```sh

@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import plistlib
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -17,6 +18,9 @@ class SourceUpdateTests(unittest.TestCase):
         self.upstream = self.root / "upstream"
         self.checkout = self.root / "working checkout"
         self.staged = self.root / "staged.app"
+        self.installed = self.root / "installed-fixture"
+        shutil.copy("/usr/bin/true", self.installed)
+        subprocess.run(["codesign", "--force", "--sign", "-", self.installed], check=True, capture_output=True)
         self.env = dict(os.environ, HOME=str(self.root), GIT_CONFIG_NOSYSTEM="1",
                         GIT_CONFIG_GLOBAL="/dev/null", GIT_ALLOW_PROTOCOL="file",
                         GIT_AUTHOR_NAME="Fixture", GIT_COMMITTER_NAME="Fixture",
@@ -52,13 +56,13 @@ codesign --force --sign - "$app"
         return subprocess.run(["git", "-C", cwd, *args], env=self.env, check=True,
                               capture_output=True, text=True).stdout.strip()
 
-    def prepare(self, error=None, target=None):
+    def prepare(self, error=None, target=None, staged_on_error=False):
         result = subprocess.run(["/bin/zsh", "-f", HELPER, self.checkout, self.old,
-                                 target or self.new, self.staged], env=self.env, capture_output=True, text=True)
+                                 target or self.new, self.staged, self.installed], env=self.env, capture_output=True, text=True)
         if error:
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(error, result.stdout)
-            self.assertFalse(self.staged.exists())
+            self.assertEqual(self.staged.exists(), staged_on_error)
         else:
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             info = plistlib.loads((self.staged / "Contents/Info.plist").read_bytes())
@@ -89,6 +93,11 @@ codesign --force --sign - "$app"
         self.git(self.checkout, "remote", "set-url", "origin", self.upstream)
         self.prepare("origin does not point")
         self.assertEqual(self.git(self.checkout, "rev-parse", "HEAD"), self.old)
+
+    def test_signed_install_rejects_an_ad_hoc_update(self):
+        # The system executable has a certificate-backed designated requirement.
+        self.installed = Path("/usr/bin/true")
+        self.prepare("different signing identity", staged_on_error=True)
 
     def test_build_failure_allows_retry_after_fast_forward(self):
         build = self.upstream / "Scripts/build-app.sh"

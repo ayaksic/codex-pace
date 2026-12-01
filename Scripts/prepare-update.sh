@@ -11,6 +11,7 @@ checkout="$1"
 installed="$2"
 target="$3"
 staged="$4"
+installed_app="$5"
 [[ "$installed" =~ '^[0-9a-f]{40}$' && "$target" =~ '^[0-9a-f]{40}$' && "$target" != "$installed" ]] ||
     fail "Check for updates again to get the latest revision."
 cd -P -- "$checkout" || fail "Open your Codex Pace checkout and run Scripts/install.sh."
@@ -46,6 +47,16 @@ check_target
 check_target
 /usr/bin/ditto "dist/Codex Pace.app" "$staged" || fail "Could not stage the new app. Check available disk space."
 /usr/bin/codesign --verify --deep --strict "$staged" || fail "The new app failed signature verification."
+# An ad hoc build's requirement changes with each build. Allow the first
+# transition to a certificate, then require continuity on subsequent updates.
+signature="$(/usr/bin/codesign -dv "$installed_app" 2>&1)" || fail "Could not read the installed app’s signature."
+if ! /usr/bin/grep -qx 'Signature=adhoc' <<< "$signature"; then
+    requirement="$(/usr/bin/codesign -d -r- "$installed_app" 2>&1 | sed -n 's/^designated => //p')" ||
+        fail "Could not read the installed app’s signing requirement."
+    [[ -n "$requirement" ]] || fail "The installed app’s signing requirement is missing."
+    /usr/bin/codesign --verify --strict -R="$requirement" "$staged" ||
+        fail "The update has a different signing identity. Check codexpace.signingIdentity in your checkout."
+fi
 plist="$staged/Contents/Info.plist"
 [[ "$(/usr/bin/plutil -extract CFBundleIdentifier raw "$plist")" == com.andrew.codex-pace &&
    "$(/usr/bin/plutil -extract CodexPaceSourceState raw "$plist")" == clean &&

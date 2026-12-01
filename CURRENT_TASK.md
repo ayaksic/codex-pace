@@ -1,5 +1,21 @@
 # Current task — 2026-12-01
 
+Prepared 2.5.3 locally. This checkout now selects an Apple Development
+certificate for both terminal builds and in-app updates. Existing ad hoc
+installations can transition. Subsequent in-app updates check the installed
+app’s designated requirement before replacing it.
+
+Debug and release builds had different code hashes and satisfied each other's
+designated requirement. The updater staged a matching signed fixture and
+rejected an ad hoc replacement for a certificate-signed installation.
+All 121 Swift tests and five updater integration tests passed. The installed
+copy is 2.5.1. Documents consent across live updates still needs user verification.
+
+Storage: reused .build and dist. The three signing build/test logs in .build
+are local verification evidence (36 KB). Scoped test directories were removed.
+
+## Previous task — 2026-12-01
+
 Prepared 2.5.2 locally. History and the header share the effective weekly
 window, live clock, and percentage formatter. The dashed line begins at
 the current window opening and uses the full-week denominator throughout.

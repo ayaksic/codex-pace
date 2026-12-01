@@ -50,7 +50,7 @@ enum SourceAppUpdater {
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        process.arguments = ["-f", helper.path, checkout.path, installedRevision, target, staged.path]
+        process.arguments = ["-f", helper.path, checkout.path, installedRevision, target, staged.path, app.path]
         process.standardInput = FileHandle.nullDevice
         let output = Pipe()
         process.standardOutput = output

@@ -23,6 +23,21 @@ elif [[ -n "$(git -C "$project_dir" status --porcelain --untracked-files=normal)
     source_state="modified"
 fi
 
+# Finder-launched updates and terminal builds share this checkout's preference.
+if [[ "$source_state" == unknown ]]; then
+    signing_identity="-"
+elif signing_identity="$(git -C "$project_dir" config --local --get codexpace.signingIdentity)"; then
+    if ! [[ "$signing_identity" =~ '^[[:xdigit:]]{40}$' ]]; then
+        echo "Set codexpace.signingIdentity to the certificate fingerprint from security find-identity -v -p codesigning." >&2
+        exit 1
+    fi
+elif [[ $? == 1 ]]; then
+    signing_identity="-"
+else
+    echo "Could not read the checkout's signing preference." >&2
+    exit 1
+fi
+
 swift build --package-path "$project_dir" --configuration "$build_configuration" --product CodexPaceMenu
 swift build --package-path "$project_dir" --configuration "$build_configuration" --product codex-pace
 
@@ -49,7 +64,7 @@ swift "$project_dir/Scripts/generate-icon.swift" \
     "$project_dir/Resources/AppIconSource.png" \
     "$resources_dir/AppIcon.icns"
 
-codesign --force --sign - "$app_bundle"
+/usr/bin/codesign --force --sign "$signing_identity" "$app_bundle"
 codesign --verify --deep --strict "$app_bundle"
 
 echo "$app_bundle"
