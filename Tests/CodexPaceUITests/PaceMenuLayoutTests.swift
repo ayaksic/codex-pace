@@ -358,3 +358,9 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
         #expect(abs(window.contentLayoutRect.height - expandedHeight) < 1)
     }
 }
+
+@Test func comparisonCyclesFromBarsThroughTimelineAndHistory() {
+    #expect(PaceComparisonMode.bars.next == .timeline)
+    #expect(PaceComparisonMode.timeline.next == .history)
+    #expect(PaceComparisonMode.history.next == .bars)
+}

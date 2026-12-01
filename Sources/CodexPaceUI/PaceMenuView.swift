@@ -15,7 +15,9 @@ public struct PaceMenuView: View {
     @State private var isShowingBuildDetails = false
     @State private var isShowingResetEditor = false
     @State private var isShowingIdleEditor = false
-    @State private var isShowingWeeklyTimeline: Bool
+    @State private var comparisonMode: PaceComparisonMode
+    @State private var history: WeeklyUsageHistory?
+    private let usesSessionLogs: Bool
     private let showsDisplaySizeControl: Bool
     private let popOutAction: (() -> Void)?
     private let maximumHeight: CGFloat
@@ -27,13 +29,15 @@ public struct PaceMenuView: View {
         showsWeeklyTimelineInitially: Bool = false,
         maximumHeight: CGFloat = .infinity,
         displayScale: CGFloat? = nil,
+        initialComparison: PaceComparisonMode? = nil,
+        fixedHistory: WeeklyUsageHistory? = nil,
         popOutAction: (() -> Void)? = nil
     ) {
         self.model = model
         self._isLargeDisplay = isLargeDisplay ?? .constant(false)
-        self._isShowingWeeklyTimeline = State(
-            initialValue: showsWeeklyTimelineInitially
-        )
+        self._comparisonMode = State(initialValue: initialComparison ?? (showsWeeklyTimelineInitially ? .timeline : .bars))
+        self._history = State(initialValue: fixedHistory)
+        self.usesSessionLogs = fixedHistory == nil
         self.showsDisplaySizeControl = isLargeDisplay != nil
         self.popOutAction = popOutAction
         self.maximumHeight = maximumHeight
@@ -46,6 +50,17 @@ public struct PaceMenuView: View {
             .background {
                 GeometryReader { geometry in
                     Color.clear.preference(key: PaceContentSizeKey.self, value: geometry.size)
+                }
+            }
+            .task(id: comparisonMode) {
+                guard usesSessionLogs, comparisonMode == .history else { return }
+                while !Task.isCancelled {
+                    do {
+                        let updated = try await SessionHistoryReader.shared.load(asOf: model.now)
+                        try Task.checkCancellation()
+                        history = updated
+                        try await Task.sleep(for: .seconds(60))
+                    } catch { return }
                 }
             }
             .sheet(isPresented: $isShowingCreditEditor) {
@@ -232,16 +247,24 @@ public struct PaceMenuView: View {
             window: weeklyWindow,
             at: model.now
         )
+        let chart = WeeklyHistoryChart(history: history, snapshot: snapshot, reference: weeklyWindow, scale: displayScale)
+        let nextHelp = switch comparisonMode.next {
+        case .bars: "Show remaining usage and time bars"
+        case .timeline: model.timelineDescription
+        case .history: "Show weekly usage history"
+        }
         return Button {
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
-                isShowingWeeklyTimeline.toggle()
+                comparisonMode = comparisonMode.next
             }
         } label: {
             Group {
-                if isShowingWeeklyTimeline {
+                switch comparisonMode {
+                case .history: chart
+                case .timeline:
                     WeeklyTimelineBar(progress: timelineProgress)
                         .transition(.opacity)
-                } else {
+                case .bars:
                     VStack(spacing: PaceMenuLayout.pairGap * displayScale) {
                         ComparisonBar(
                             value: weeklyWindow.usageRemainingPercent,
@@ -255,31 +278,18 @@ public struct PaceMenuView: View {
                     .transition(.opacity)
                 }
             }
-            .frame(height: PaceMenuLayout.comparisonHeight * displayScale)
+            .frame(height: comparisonMode == .history ? nil : PaceMenuLayout.comparisonHeight * displayScale)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .padding(.horizontal, PaceMenuLayout.barInset * displayScale)
-        .help(
-            isShowingWeeklyTimeline
-                ? "Show remaining usage and time bars"
-                : model.timelineDescription
-        )
-        .accessibilityLabel(
-            isShowingWeeklyTimeline
-                ? model.timelineDescription
-                : "Usage and time remaining"
-        )
-        .accessibilityValue(
-            isShowingWeeklyTimeline && model.plannedIdleSeconds == 0
-                ? timelineProgress.accessibilityValue
-                : comparisonAccessibilityValue(for: weeklyWindow)
-        )
-        .accessibilityHint(
-            isShowingWeeklyTimeline
-                ? "Shows the remaining usage and time bars"
-                : model.timelineDescription
-        )
+        .help(nextHelp)
+        .accessibilityLabel(comparisonMode == .history ? "Weekly usage history" :
+            comparisonMode == .timeline ? model.timelineDescription : "Usage and time remaining")
+        .accessibilityValue(comparisonMode == .history ? chart.accessibilitySummary :
+            comparisonMode == .timeline && model.plannedIdleSeconds == 0
+                ? timelineProgress.accessibilityValue : comparisonAccessibilityValue(for: weeklyWindow))
+        .accessibilityHint(nextHelp)
     }
 
     private func comparisonAccessibilityValue(for window: UsageWindow) -> String {

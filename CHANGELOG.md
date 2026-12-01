@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.0 — 2026-12-01
+
+- Click the comparison chart to cycle through Bars, Timeline, and weekly usage History. History shows timestamped readings from local Codex session logs alongside the even-pace reference.
+
 ## 2.3.0 — 2026-11-30
 
 - Add Update and Relaunch to the version popover for source installs. It fast-forwards a clean main checkout, builds the update, and reopens Codex Pace.

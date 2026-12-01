@@ -80,6 +80,15 @@ struct CodexPacePreview {
                 )
                 : nil
         )
+        let sampleHistory = WeeklyUsageHistory(readings: (0..<84).compactMap { index in
+            // Synthetic activity clusters leave actual gaps in the preview.
+            guard index % 12 < 7 else { return nil }
+            let age = Double(84 - index) * 90 * 60
+            let previous = index < 36
+            let percent = previous ? 90 - Double(index) * 2 : 100 - Double(index - 36) * usedPercent / 48
+            return WeeklyUsageReading(date: now.addingTimeInterval(-age), remainingPercent: percent,
+                                      resetsAt: previous ? reportedResetAt.addingTimeInterval(-7 * 86_400) : reportedResetAt)
+        })
         let defaultsSuiteName = "CodexPacePreview.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: defaultsSuiteName)!
         defer { defaults.removePersistentDomain(forName: defaultsSuiteName) }
@@ -127,6 +136,8 @@ struct CodexPacePreview {
             isLargeDisplay: .constant(isLargeDisplay),
             showsWeeklyTimelineInitially: showsWeeklyTimeline,
             maximumHeight: arguments.contains("--short-screen") ? 500 : .infinity,
+            initialComparison: arguments.contains("--history") ? .history : nil,
+            fixedHistory: sampleHistory,
             popOutAction: {}
         )))
             .background(Color(nsColor: .windowBackgroundColor))

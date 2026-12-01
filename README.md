@@ -19,6 +19,15 @@ unchanged, as both a countdown and timestamp. At 0% usage remaining, the pace
 label says **Stopped**. The **Stop until** row is hidden when its timestamp
 matches the displayed **Reset at** row.
 
+Click the comparison chart to cycle through **Bars → Timeline → History → Bars**.
+History plots weekly allowance readings from this Mac’s Codex session logs as dots.
+Blue dots match the current reported reset time, and gray squares show other local
+windows. The larger blue dot marks the latest app reading. The dashed line uses
+the same pacing target as the metrics, including an early reset or planned idle.
+Gaps indicate missing observations. Session logs do not identify the account for
+each reading, so the chart groups readings by reset time. Active and archived session logs are read locally
+while History is open. The index stays in memory.
+
 Countdowns keep seconds visible and reserve fixed-width number columns without
 displaying leading zeroes. The next-update countdown appears in the toolbar;
 its exact timestamp is available in its help text. Build details and the update

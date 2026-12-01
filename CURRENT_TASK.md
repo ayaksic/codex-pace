@@ -1,4 +1,21 @@
-# Current task — 2026-11-30
+# Current task — 2026-12-01
+
+Prepared 2.4.0 locally. The existing comparison button cycles through Bars,
+Timeline, History, and back to Bars. History reads active and archived Codex
+session logs on demand and keeps an incremental in-memory index. The chart uses
+the existing pacing target and displays gaps between observed readings.
+
+All 118 Swift tests passed. In an isolated native window, three accessibility
+presses advanced through the complete cycle. Native previews covered 1× light
+and 2× dark appearances. A read-only check against local session logs independently
+confirmed the chart interval’s reading count and final value. Version synchronization and whitespace checks passed.
+
+Storage: reused the project’s .build directory. The two history-2.4.0 preview
+PNGs and history build/test logs there are local verification evidence (about
+400 KB). The preview uses synthetic readings. The first installed-app update from 2.3.0 to 2.4.0
+awaits manual verification.
+
+## Previous task — 2026-11-30
 
 Implemented the user-initiated source updater for 2.3.0. The installed app
 can fast-forward a clean main in ~/Documents/codex-pace, build and verify a
