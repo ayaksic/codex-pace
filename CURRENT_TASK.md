@@ -1,5 +1,19 @@
 # Current task — 2026-12-01
 
+Prepared 2.5.4 locally. History’s Even pace line runs from 100% at the
+reported window start to 0% at the planned stopping time and stays at zero
+during planned idle. The header uses active time divided by seven days.
+
+All 121 Swift tests passed. The regression covers an early reset, two hours
+of planned idle, the chart endpoints and midpoint, and the live readout with
+an older usage sample. A native double-size preview showed 2.4% on the chart
+and 1.4% in the header with the earlier gray readings visible.
+
+The existing .build directory holds the history-planned-stop preview and
+two test logs as local verification evidence (about 250 KB).
+
+## Previous task — 2026-12-01
+
 Prepared 2.5.3 locally. This checkout now selects an Apple Development
 certificate for both terminal builds and in-app updates. Existing ad hoc
 installations can transition. Subsequent in-app updates check the installed

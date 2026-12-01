@@ -22,10 +22,9 @@ matches the displayed **Reset at** row.
 Click the comparison chart to cycle through **Bars → Timeline → History → Upcoming Dates → Bars**.
 History plots weekly allowance readings from this Mac’s Codex session logs as dots.
 Blue dots match the current reported reset time, and gray squares show other local
-windows. The larger blue dot marks the latest app reading. The dashed line starts at the current window’s opening
-and shows time left to the pacing deadline as a percentage of a full seven-day week.
-History and the header use the same live clock and account for planned idle time
-and earlier deadlines. With an early reset, the line starts below 100%.
+windows. The larger blue dot marks the latest app reading. The dashed Even pace line shows how much allowance would remain with steady use.
+It starts at 100% when the current window opens and reaches 0% at the pacing deadline minus planned idle time.
+The header shows active time remaining as a percentage of a full seven-day week.
 Gaps indicate missing observations. Session logs do not identify the account for
 each reading, so the chart groups readings by reset time. Active and archived session logs are read locally
 while History is open. The index stays in memory.

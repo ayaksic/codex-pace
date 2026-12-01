@@ -577,10 +577,18 @@ public final class PaceViewModel: ObservableObject {
 
     /// A manual budget of idle time still ahead, scoped to this account and usage window.
     /// It does not infer sleep or subtract breaks that have already happened.
+    private var scheduledIdleSeconds: TimeInterval {
+        guard let plan = idlePlan, snapshot != nil, !isIdlePlanInvalid else { return 0 }
+        return plan.seconds
+    }
+
     public var plannedIdleSeconds: TimeInterval {
-        guard let plan = idlePlan, snapshot != nil, !isIdlePlanInvalid
-        else { return 0 }
-        return min(plan.seconds, remainingTargetSeconds)
+        min(scheduledIdleSeconds, remainingTargetSeconds)
+    }
+
+    // History keeps the original cutoff visible even after the idle period begins.
+    var plannedStoppingTime: Date? {
+        resetCountdownTarget?.date.addingTimeInterval(-scheduledIdleSeconds)
     }
 
     private var isIdlePlanInvalid: Bool {

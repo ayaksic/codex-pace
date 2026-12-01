@@ -17,11 +17,21 @@ public enum PaceComparisonMode {
 struct WeeklyHistoryChart: View {
     let history: WeeklyUsageHistory?
     let snapshot: PaceSnapshot
-    let reference: UsageWindow
+    let stoppingTime: Date
     let now: Date
     let scale: CGFloat
 
-    private var end: Date { max(reference.resetsAt, snapshot.fetchedAt, now) }
+    func evenPacePercent(at date: Date) -> Double {
+        let duration = stoppingTime.timeIntervalSince(snapshot.weeklyWindow.startedAt)
+        guard duration > 0 else { return 0 }
+        return 100 * min(1, max(0, stoppingTime.timeIntervalSince(date) / duration))
+    }
+
+    private var evenPaceText: String {
+        UsageWindow.formattedTimeRemainingPercent(evenPacePercent(at: now))
+    }
+
+    private var end: Date { max(stoppingTime, snapshot.fetchedAt, now) }
     private var start: Date {
         let fullWeekStart = end.addingTimeInterval(-Double(snapshot.weeklyWindow.durationMinutes) * 60)
         return min(fullWeekStart, history?.readings.first?.date ?? end, snapshot.weeklyWindow.startedAt)
@@ -72,8 +82,8 @@ struct WeeklyHistoryChart: View {
                 }
                 if windowStart <= end {
                     let marker = x(windowStart)
-                    let deadline = max(windowStart, reference.resetsAt)
-                    line(CGPoint(x: marker, y: y(reference.timeRemainingPercent(at: windowStart))),
+                    let deadline = max(windowStart, stoppingTime)
+                    line(CGPoint(x: marker, y: y(evenPacePercent(at: windowStart))),
                          CGPoint(x: x(deadline), y: y(0)), PaceColors.time, dashed: true)
                     if deadline < end {
                         line(CGPoint(x: x(deadline), y: y(0)), CGPoint(x: x(end), y: y(0)),
@@ -102,12 +112,12 @@ struct WeeklyHistoryChart: View {
                 if snapshot.fetchedAt >= start {
                     let percent = snapshot.weeklyWindow.usageRemainingPercent
                     if now >= windowStart {
-                        let evenPace = reference.timeRemainingPercent(at: now)
+                        let evenPace = evenPacePercent(at: now)
                         let referencePoint = CGRect(x: x(now) - 2 * scale, y: y(evenPace) - 2 * scale,
                                                     width: 4 * scale, height: 4 * scale)
                         context.fill(Path(ellipseIn: referencePoint), with: .color(PaceColors.time))
                         if abs(y(evenPace) - y(percent)) >= 12 * scale {
-                            label(reference.timeRemainingPercentageText(at: now),
+                            label(evenPaceText,
                                   CGPoint(x: chart.maxX + 3 * scale, y: y(evenPace)),
                                   anchor: .leading, color: PaceColors.time)
                         }
@@ -138,7 +148,7 @@ struct WeeklyHistoryChart: View {
         let summary = status(hasReadings: !points.isEmpty) ?? "\(points.count) local readings."
         var description = "\(summary) \(Int(snapshot.weeklyWindow.usageRemainingPercent.rounded()))% remaining at the latest refresh."
         if now >= snapshot.weeklyWindow.startedAt {
-            description += " Even pace: \(reference.timeRemainingPercentageText(at: now))."
+            description += " Even pace: \(evenPaceText)."
         }
         return description
     }

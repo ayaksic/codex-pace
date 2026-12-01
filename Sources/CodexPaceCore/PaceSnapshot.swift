@@ -26,8 +26,11 @@ public struct UsageWindow: Codable, Equatable, Sendable {
     }
 
     public func timeRemainingPercentageText(at date: Date) -> String {
-        let value = timeRemainingPercent(at: date)
-        return value.formatted(
+        Self.formattedTimeRemainingPercent(timeRemainingPercent(at: date))
+    }
+
+    public static func formattedTimeRemainingPercent(_ value: Double) -> String {
+        value.formatted(
             .number.precision(.fractionLength(value < 1 ? 2 : 1))
                 .locale(Locale(identifier: "en_US_POSIX"))
         ) + "%"

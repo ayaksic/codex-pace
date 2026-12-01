@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.4 — 2026-12-01
+
+- Draw History’s Even pace line from 100% at the current window’s start to 0% at the planned stopping time. The header continues to use a full seven-day week.
+
 ## 2.5.3 — 2026-12-01
 
 - Use a checkout’s configured signing identity for builds and in-app updates so macOS can recognize Codex Pace across releases and retain Documents access. Once installed with a certificate, Codex Pace checks that each update satisfies the installed app’s signing requirement.
