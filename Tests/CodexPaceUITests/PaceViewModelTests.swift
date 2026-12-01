@@ -791,3 +791,29 @@ private let cleanBuildInfo = AppBuildInfo(
     #expect(model.timeRemainingPercentageText == "0.50%")
     #expect(model.menuBarText == "80% / 0.50%")
 }
+
+@MainActor
+@Test func installsOnlyOnRequestAndAllowsRetryAfterFailure() async {
+    let newer = String(repeating: "2", count: 40)
+    var attempts = 0
+    var model: PaceViewModel!
+    model = PaceViewModel(pollingEnabled: false, appBuildInfo: cleanBuildInfo,
+                          latestRevisionProvider: { newer }, installUpdate: { installed, target in
+        attempts += 1
+        #expect(installed == cleanBuildInfo.sourceRevision)
+        #expect(target == newer)
+        #expect(model.isInstallingUpdate)
+        await model.checkForUpdates()
+        await model.updateAndRelaunch()
+        if attempts == 1 { throw SourceUpdateError("Fixture build failed") }
+    })
+    await model.updateAndRelaunch()
+    await model.checkForUpdates()
+    #expect(attempts == 0)
+    await model.updateAndRelaunch()
+    #expect(model.installError == "Fixture build failed")
+    #expect(!model.isInstallingUpdate)
+    await model.updateAndRelaunch()
+    #expect(attempts == 2)
+    #expect(model.installError == nil)
+}

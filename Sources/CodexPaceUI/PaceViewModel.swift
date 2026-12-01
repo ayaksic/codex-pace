@@ -96,6 +96,10 @@ public final class PaceViewModel: ObservableObject {
     @Published public private(set) var usageResetCount = 0
     @Published public private(set) var appUpdateStatus: AppUpdateStatus = .notChecked
 
+    @Published public private(set) var isInstallingUpdate = false
+    @Published public private(set) var installError: String?
+    private let installUpdate: @MainActor (String, String) async throws -> Void
+
     public let appBuildInfo: AppBuildInfo
 
     private var timer: Timer?
@@ -124,6 +128,7 @@ public final class PaceViewModel: ObservableObject {
         latestRevisionProvider: @escaping @Sendable () async throws -> String = {
             try await GitHubLatestRevisionClient.shared.latestRevision()
         },
+        installUpdate: (@MainActor (String, String) async throws -> Void)? = nil,
         creditConsumptionAlert: (@MainActor () -> Void)? = nil,
         usageResetAlert: (@MainActor () -> Void)? = nil,
         bankedResetWarning: (@MainActor ([BankedResetExpiryWarning], Bool) -> Void)? = nil
@@ -136,6 +141,7 @@ public final class PaceViewModel: ObservableObject {
         self.idlePlan = defaults.data(forKey: Self.idlePlanKey)
             .flatMap { try? JSONDecoder().decode(IdlePlan.self, from: $0) }
         self.appBuildInfo = appBuildInfo
+        self.installUpdate = installUpdate ?? SourceAppUpdater.run
         self.latestRevisionProvider = latestRevisionProvider
         self.creditConsumptionAlert = creditConsumptionAlert
         self.usageResetAlert = usageResetAlert ?? {
@@ -231,8 +237,20 @@ public final class PaceViewModel: ObservableObject {
         }
     }
 
+    public func updateAndRelaunch() async {
+        guard !isInstallingUpdate, case let .notLatest(revision) = appUpdateStatus else { return }
+        isInstallingUpdate = true
+        installError = nil
+        defer { isInstallingUpdate = false }
+        do {
+            try await installUpdate(appBuildInfo.sourceRevision, revision)
+        } catch {
+            installError = error.localizedDescription
+        }
+    }
+
     public func checkForUpdates() async {
-        guard appUpdateStatus != .checking else { return }
+        guard !isInstallingUpdate, appUpdateStatus != .checking else { return }
         guard appBuildInfo.canCheckLatestRevision else {
             appUpdateStatus = .developmentBuild
             return
@@ -243,6 +261,7 @@ public final class PaceViewModel: ObservableObject {
         do {
             let latestRevision = try await latestRevisionProvider()
             if latestRevision == appBuildInfo.sourceRevision {
+                installError = nil
                 appUpdateStatus = .latest
             } else {
                 appUpdateStatus = .notLatest(latestRevision: latestRevision)

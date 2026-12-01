@@ -401,7 +401,7 @@ public struct PaceMenuView: View {
             HStack(spacing: 8 * displayScale) {
                 Text(model.appBuildInfo.version)
                 Image(systemName: appUpdateStatusSymbol)
-                    .foregroundStyle(appUpdateStatusColor)
+                    .foregroundStyle(model.appUpdateStatus.color)
             }
             .font(Font.system(size: 11 * displayScale))
             .foregroundStyle(PaceColors.secondary)
@@ -414,21 +414,7 @@ public struct PaceMenuView: View {
                 + "\(model.appBuildInfo.shortRevision), \(model.appUpdateStatusText). Show build details."
         )
         .popover(isPresented: presentsBuildDetails ? $isShowingBuildDetails : .constant(false)) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Codex Pace \(model.appBuildInfo.version)")
-                    .font(Font.system(size: 14, weight: .medium))
-                Text("Build \(model.appBuildInfo.build) · \(model.appBuildInfo.shortRevision)")
-                    .foregroundStyle(PaceColors.secondary)
-                    .textSelection(.enabled)
-                Button(model.appUpdateStatus == .checking ? "Checking…" : "Check for updates") {
-                    Task { await model.checkForUpdates() }
-                }
-                .disabled(model.appUpdateStatus == .checking)
-                Text(model.appUpdateStatusText)
-                    .foregroundStyle(appUpdateStatusColor)
-            }
-            .font(Font.system(size: 12))
-            .padding(16)
+            BuildDetailsView(model: model)
         }
     }
 
@@ -444,17 +430,6 @@ public struct PaceMenuView: View {
             "exclamationmark.triangle.fill"
         case .notChecked, .checking:
             "arrow.clockwise.circle"
-        }
-    }
-
-    private var appUpdateStatusColor: Color {
-        switch model.appUpdateStatus {
-        case .latest:
-            PaceColors.success
-        case .notLatest, .failed:
-            PaceColors.warning
-        case .notChecked, .checking, .developmentBuild:
-            PaceColors.secondary
         }
     }
 

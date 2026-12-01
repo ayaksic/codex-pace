@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.0 — 2026-11-30
+
+- Add Update and Relaunch to the version popover for source installs. It fast-forwards a clean main checkout, builds the update, and reopens Codex Pace.
+
 ## 2.2.3 — 2026-11-13
 
 - Remove the inline “Edit” button from Planned idle. The moon button opens the editor.

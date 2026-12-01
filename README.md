@@ -154,6 +154,13 @@ The installer rebuilds and verifies the app, copies it to
 `~/Library/LaunchAgents/com.andrew.codex-pace.plist`, and launches the app. The
 LaunchAgent opens Codex Pace at each graphical login without hiding its window.
 
+When the installed app detects a different revision, open the version popover and
+choose **Update and Relaunch**. Pace fetches `origin/main` in
+`~/Documents/codex-pace`, fast-forwards a clean `main`, and builds while the
+current app stays open. It verifies the staged bundle before replacing the app
+and opening the new version. If the build fails, the checkout can already be
+current. Fix the build and retry from the popover.
+
 Run the terminal report directly with:
 
 ```sh

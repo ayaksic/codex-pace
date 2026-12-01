@@ -1,5 +1,23 @@
-# Current task — 2026-11-13
+# Current task — 2026-11-30
 
+Implemented the user-initiated source updater for 2.3.0. The installed app
+can fast-forward a clean main in ~/Documents/codex-pace, build and verify a
+replacement, and swap bundles before opening a fresh process. A failed launch
+restores the previous bundle. The existing manual installer remains the first
+installation path.
+
+Validation: 116 Swift tests and four local Git fixture tests passed. The
+native version popover rendered with the new action. Two independent launches
+of a disposable macOS app verified the new-instance launch API. Bundle exchange
+and launch-failure recovery were exercised with isolated fixtures. The local
+2.3.0 release build passed signature verification. At validation time this
+Mac was running the installed 2.2.3 build.
+
+Storage: reused .build and dist. The update-relaunch logs and popover preview
+in .build are local verification evidence (about 54 KB). Temporary Git, native
+app, and bundle-swap fixtures were scoped to these checks and removed.
+
+## Previous release — 2026-11-13
 Prepared 2.2.3 to remove the inline Edit button from Planned idle. A native
 2× synthetic preview showed the row without Edit and with aligned countdowns.
 The moon button opened the editor in the isolated native window. All 113 tests
