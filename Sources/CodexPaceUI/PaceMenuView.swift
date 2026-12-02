@@ -232,6 +232,7 @@ public struct PaceMenuView: View {
                 .overlay(alignment: .leading) { metricDivider }
         } trailing: {
             MetricView(label: model.paceMetricLabel, value: model.paceMetricValue ?? "—", color: headerColor)
+                .help("Estimated reduction in recent usage per hour needed to reach the pacing deadline")
                 .overlay(alignment: .leading) { metricDivider }
         }
     }
@@ -354,8 +355,8 @@ public struct PaceMenuView: View {
                     ? (model.plannedIdleSeconds > 0 ? "Extra pause" : "Stop until") : label)
             } middle: { durationValue(fields) } trailing: { detailTimestamp(model.stoppageEndsAt) }
                 .help(model.plannedIdleSeconds > 0
-                    ? "Pace margin after excluding planned idle time. Extra pause is any additional break needed."
-                    : "Pace margin compared with time remaining")
+                    ? "Seven-day pace margin after excluding planned idle time"
+                    : "Pace margin on the seven-day scale")
         }
     }
 
@@ -365,8 +366,8 @@ public struct PaceMenuView: View {
                 durationValue(fields)
             } trailing: { detailTimestamp(date) }
                 .help(model.plannedIdleSeconds > 0
-                    ? "Assumes all planned idle time occurs before usage runs out, then consumption continues at the average rate since the week began."
-                    : "Projected using the average consumption rate since the week began")
+                    ? "Projected at the recent usage rate, assuming all planned idle time occurs before usage runs out"
+                    : "Projected at the recent usage rate")
         }
     }
 

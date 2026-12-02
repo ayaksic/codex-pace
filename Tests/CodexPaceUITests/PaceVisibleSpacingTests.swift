@@ -21,7 +21,11 @@ func visibleSpacingMatchesTheRequestedPairsAndGroups(large: Bool) throws {
             RateLimitResetCredit(id: "spacing-fixture", resetType: "codexRateLimits", status: "available",
                 grantedAt: now, expiresAt: now.addingTimeInterval(12 * 86_400))
         ]))
-    let model = PaceViewModel(snapshot: snapshot, now: now, pollingEnabled: false, defaults: defaults)
+    let earlier = PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: 16, durationMinutes: 10_080,
+                                                         resetsAt: snapshot.weeklyWindow.resetsAt),
+                               fetchedAt: now.addingTimeInterval(-3_600))
+    let model = PaceViewModel(snapshot: earlier, now: now, pollingEnabled: false, defaults: defaults)
+    model.applyFreshSnapshot(snapshot, now: now)
     model.setCreditExpirationNote(try #require(CreditExpirationNote("2026-12-31")))
     let renderer = ImageRenderer(content: PaceMenuView(model: model, isLargeDisplay: .constant(large))
         .environment(\.colorScheme, .dark)

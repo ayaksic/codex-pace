@@ -167,47 +167,51 @@ private let cleanBuildInfo = AppBuildInfo(
             durationMinutes: 100,
             resetsAt: naturalResetAt
         ),
-        fetchedAt: now
+        fetchedAt: now,
+        accountID: "manual-reset-fixture"
     )
     let model = PaceViewModel(
-        snapshot: snapshot,
+        snapshot: PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: 25, durationMinutes: 100,
+                                                          resetsAt: naturalResetAt),
+                               fetchedAt: now.addingTimeInterval(-20 * 60), accountID: snapshot.accountID),
         now: now,
         pollingEnabled: false,
         defaults: defaults
     )
+    model.applyFreshSnapshot(snapshot, now: now)
 
     #expect(model.menuBarText == "50% / 80.0%")
-    #expect(model.paceText == "Slow down (-30.0%)")
+    #expect(model.paceText == "Slow down (50%)")
     #expect(model.paceMetricLabel == "Slow down")
-    #expect(model.paceMetricValue == "-30.0%")
+    #expect(model.paceMetricValue == "50%")
     #expect(model.paceTimeLabel == "Stoppage time")
     #expect(model.paceTimeFields == DurationFields(hours: 0, minutes: 30, seconds: 0))
     #expect(model.stoppageEndsAt == now.addingTimeInterval(30 * 60))
-    #expect(model.projectedRunoutAt == now.addingTimeInterval(22 * 60))
+    #expect(model.projectedRunoutAt == now.addingTimeInterval(40 * 60))
     #expect(
         model.projectedRunoutCountdownFields
-            == DurationFields(hours: 0, minutes: 22, seconds: 0)
+            == DurationFields(hours: 0, minutes: 40, seconds: 0)
     )
 
     let oneMinuteLater = PaceViewModel(
-        snapshot: snapshot,
         now: now.addingTimeInterval(60),
         pollingEnabled: false,
         defaults: defaults
     )
-    #expect(oneMinuteLater.projectedRunoutAt == now.addingTimeInterval(22 * 60))
+    oneMinuteLater.applyFreshSnapshot(snapshot, now: now.addingTimeInterval(60))
+    #expect(oneMinuteLater.projectedRunoutAt == now.addingTimeInterval(40 * 60))
     #expect(
         oneMinuteLater.projectedRunoutCountdownFields
-            == DurationFields(hours: 0, minutes: 21, seconds: 0)
+            == DurationFields(hours: 0, minutes: 39, seconds: 0)
     )
 
     model.setManualResetAt(manualResetAt)
 
     #expect(model.effectiveWeeklyWindow?.resetsAt == manualResetAt)
     #expect(model.menuBarText == "50% / 40.0%")
-    #expect(model.paceText == "Speed up (+10.0%)")
-    #expect(model.paceMetricLabel == "Speed up")
-    #expect(model.paceMetricValue == "+10.0%")
+    #expect(model.paceText == "On pace")
+    #expect(model.paceMetricLabel == "On pace")
+    #expect(model.paceMetricValue == "0%")
     #expect(model.paceTimeLabel == "Time ahead")
     #expect(model.paceTimeFields == DurationFields(hours: 0, minutes: 10, seconds: 0))
     #expect(model.stoppageEndsAt == nil)
@@ -219,92 +223,101 @@ private let cleanBuildInfo = AppBuildInfo(
     #expect(model.effectiveWeeklyWindow?.resetsAt == naturalResetAt)
     #expect(model.menuBarText == "50% / 80.0%")
     #expect(model.paceTimeLabel == "Stoppage time")
-    #expect(model.projectedRunoutAt == now.addingTimeInterval(22 * 60))
+    #expect(model.projectedRunoutAt == now.addingTimeInterval(40 * 60))
     #expect(
         model.projectedRunoutCountdownFields
-            == DurationFields(hours: 0, minutes: 22, seconds: 0)
+            == DurationFields(hours: 0, minutes: 40, seconds: 0)
     )
 }
 
 @MainActor
-@Test func formatsPaceAsUsageGuidance() {
+@Test func recommendsSlowingDownEvenWithAllowanceAboveTheChartLine() throws {
     let now = Date(timeIntervalSince1970: 2_000_000_000)
-
-    func paceText(usedPercent: Double) -> String {
-        let snapshot = PaceSnapshot(
-            weeklyWindow: UsageWindow(
-                usedPercent: usedPercent,
-                durationMinutes: 100,
-                resetsAt: now.addingTimeInterval(50 * 60)
-            ),
-            fetchedAt: now
-        )
-        return PaceViewModel(snapshot: snapshot, now: now, pollingEnabled: false).paceText
+    let suite = "RecentUsageTests.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    // A reported window that began about 10 hours ago, with an estimated reset in 8h 38m.
+    let reportedReset = now.addingTimeInterval(158 * 3_600 - 3 * 60)
+    func reading(_ used: Double, _ date: Date) -> PaceSnapshot {
+        PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: used, durationMinutes: 10_080,
+                                               resetsAt: reportedReset), fetchedAt: date)
     }
+    let model = PaceViewModel(snapshot: reading(35, now.addingTimeInterval(-3_600)),
+                              now: now, pollingEnabled: false, defaults: defaults)
+    let latest = reading(44, now)
+    model.applyFreshSnapshot(latest, now: now)
+    model.setManualResetAt(now.addingTimeInterval(8 * 3_600 + 38 * 60))
 
-    #expect(paceText(usedPercent: 51.6) == "Slow down (-1.6%)")
-    #expect(paceText(usedPercent: 50.04) == "Slow down (-0.04%)")
-    #expect(paceText(usedPercent: 50) == "On pace")
-    #expect(paceText(usedPercent: 49.96) == "Speed up (+0.04%)")
-    #expect(paceText(usedPercent: 48.4) == "Speed up (+1.6%)")
-    #expect(paceText(usedPercent: 100) == "Stopped")
+    let chart = WeeklyHistoryChart(history: nil, snapshot: latest,
+                                  stoppingTime: try #require(model.plannedStoppingTime), now: now, scale: 1)
+    #expect(chart.accessibilitySummary.contains("Even pace: 46.2%."))
+    #expect(model.timeRemainingPercentageText == "5.1%")
+    #expect(model.currentPaceState == .ahead)
+    #expect(model.paceText == "Slow down (28%)")
+    #expect(model.paceMetricState == .behind)
+    #expect(model.projectedRunoutAt == now.addingTimeInterval(6 * 3_600 + 13 * 60 + 20))
 }
 
 @MainActor
-@Test func formatsPaceMetricForEveryState() {
+@Test func recentPaceRequiresFreshReadingsAndStartsOverForAResetOrAccountChange() throws {
     let now = Date(timeIntervalSince1970: 2_000_000_000)
-
-    func model(usedPercent: Double) -> PaceViewModel {
-        PaceViewModel(
-            snapshot: PaceSnapshot(
-                weeklyWindow: UsageWindow(
-                    usedPercent: usedPercent,
-                    durationMinutes: 100,
-                    resetsAt: now.addingTimeInterval(50 * 60)
-                ),
-                fetchedAt: now
-            ),
-            now: now,
-            pollingEnabled: false
-        )
+    let suite = "RecentUsageTests.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let reset = now.addingTimeInterval(3_600)
+    func reading(_ used: Double, minute: Double, account: String = "a",
+                 resetAt: Date? = nil) -> PaceSnapshot {
+        PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: used, durationMinutes: 10_080,
+                                               resetsAt: resetAt ?? reset),
+                     fetchedAt: now.addingTimeInterval(minute * 60), accountID: account)
     }
 
-    #expect(model(usedPercent: 51.6).paceMetricLabel == "Slow down")
-    #expect(model(usedPercent: 51.6).paceMetricValue == "-1.6%")
-    #expect(model(usedPercent: 50.04).paceMetricLabel == "Slow down")
-    #expect(model(usedPercent: 50.04).paceMetricValue == "-0.04%")
-    #expect(model(usedPercent: 50).paceMetricLabel == "On pace")
-    #expect(model(usedPercent: 50).paceMetricValue == "0.00%")
-    #expect(model(usedPercent: 49.96).paceMetricLabel == "Speed up")
-    #expect(model(usedPercent: 49.96).paceMetricValue == "+0.04%")
-    #expect(model(usedPercent: 48.4).paceMetricLabel == "Speed up")
-    #expect(model(usedPercent: 48.4).paceMetricValue == "+1.6%")
-    for (used, expected) in [(51.0, "-1.0%"), (50.99, "-0.99%"),
-                             (50.01, "-0.01%"), (49.99, "+0.01%"),
-                             (49.01, "+0.99%"), (49.0, "+1.0%")] {
-        #expect(model(usedPercent: used).paceMetricValue == expected)
+    let model = PaceViewModel(now: now, pollingEnabled: false, defaults: defaults, usageResetAlert: {})
+    func update(_ snapshot: PaceSnapshot) {
+        model.applyFreshSnapshot(snapshot, now: snapshot.fetchedAt)
     }
-    #expect(model(usedPercent: 100).paceMetricLabel == "Stopped")
-    #expect(model(usedPercent: 100).paceMetricValue == nil)
+
+    #expect(model.paceMetricLabel == "Unavailable")
+    update(reading(40, minute: -60))
+    update(reading(49, minute: -46))
+    #expect(model.paceMetricLabel == "Measuring pace")
+    #expect(model.paceMetricValue == nil)
+    update(reading(50, minute: -45, resetAt: reset.addingTimeInterval(1)))
+    #expect(model.paceMetricLabel == "Slow down")
+
+    let steady = reading(50, minute: 1)
+    update(steady)
+    #expect(model.paceMetricLabel == "On pace")
+    #expect(model.paceMetricValue == "0%")
+    #expect(model.projectedRunoutAt == nil)
+    let stale = PaceViewModel(snapshot: steady, now: now.addingTimeInterval(4 * 60),
+                              pollingEnabled: false, defaults: defaults)
+    #expect(stale.paceMetricLabel == "Unavailable")
+    #expect(stale.paceMetricValue == nil)
+
+    update(reading(65, minute: 2, account: "b"))
+    #expect(model.paceMetricLabel == "Measuring pace")
+    update(reading(77, minute: 30, account: "b"))
+    #expect(model.paceMetricLabel == "On pace")
+    update(reading(80, minute: 31, account: "b", resetAt: reset.addingTimeInterval(86_400)))
+    #expect(model.paceMetricLabel == "Measuring pace")
+    update(reading(100, minute: 32, account: "b", resetAt: reset.addingTimeInterval(86_400)))
+    #expect(model.paceMetricLabel == "Stopped")
+    #expect(model.paceMetricValue == nil)
 }
 
 @MainActor
-@Test func keepsExactTimingDetailWhenRoundedHeadlineIsOnPace() {
+@Test func keepsExactSevenDayTimingDetailWhenRecentUsageIsOnPace() {
     let now = Date(timeIntervalSince1970: 2_000_000_000)
 
     func model(usedPercent: Double) -> PaceViewModel {
-        PaceViewModel(
-            snapshot: PaceSnapshot(
-                weeklyWindow: UsageWindow(
-                    usedPercent: usedPercent,
-                    durationMinutes: 10_080,
-                    resetsAt: now.addingTimeInterval(0.5 * 10_080 * 60)
-                ),
-                fetchedAt: now
-            ),
-            now: now,
-            pollingEnabled: false
-        )
+        let window = UsageWindow(usedPercent: usedPercent, durationMinutes: 10_080,
+                                 resetsAt: now.addingTimeInterval(0.5 * 10_080 * 60))
+        let model = PaceViewModel(snapshot: PaceSnapshot(weeklyWindow: window,
+                                                         fetchedAt: now.addingTimeInterval(-3_600)),
+                                  now: now, pollingEnabled: false)
+        model.applyFreshSnapshot(PaceSnapshot(weeklyWindow: window, fetchedAt: now), now: now)
+        return model
     }
 
     let slightlyBehind = model(usedPercent: 50.004)
@@ -312,6 +325,7 @@ private let cleanBuildInfo = AppBuildInfo(
     #expect(slightlyBehind.currentPaceState == .behind)
     #expect(slightlyBehind.paceTimeLabel == "Stoppage time")
     #expect(slightlyBehind.paceTimeFields == DurationFields(hours: 0, minutes: 0, seconds: 24))
+    #expect(slightlyBehind.visiblePaceTimeLabel == nil)
     #expect(slightlyBehind.projectedRunoutAt == nil)
     #expect(slightlyBehind.projectedRunoutCountdownFields == nil)
 
@@ -320,6 +334,7 @@ private let cleanBuildInfo = AppBuildInfo(
     #expect(slightlyAhead.currentPaceState == .ahead)
     #expect(slightlyAhead.paceTimeLabel == "Time ahead")
     #expect(slightlyAhead.paceTimeFields == DurationFields(hours: 0, minutes: 0, seconds: 24))
+    #expect(slightlyAhead.visiblePaceTimeLabel == "Time ahead")
     #expect(slightlyAhead.projectedRunoutAt == nil)
     #expect(slightlyAhead.projectedRunoutCountdownFields == nil)
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.0 — 2026-12-02
+
+- Show how much to cut recent usage per hour to reach the reset. Show 0% when the recent rate is sustainable.
+- Use the same recent rate for Run out at and hide seven-day timing advice when it conflicts with the new guidance.
+
 ## 2.5.6 — 2026-12-02
 
 - Show the current even-pace percentage in the History legend and rename “Other windows” to “Previous.”

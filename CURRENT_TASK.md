@@ -1,5 +1,14 @@
 # Current task — 2026-12-02
 
+Codex Pace 2.6.0 uses up to an hour of recent readings to show the reduction
+in hourly usage needed to reach the pacing deadline. Run out at uses the
+same rate. The regression uses 56% remaining, 5.1% until the estimated reset,
+and 46.2% even pace to verify 28% slowdown at a burn rate of nine percentage
+points per hour. Native 1× and 2× previews are in the existing `.build`
+directory under `recent-pace-*`.
+
+## Previous task — 2026-12-02
+
 Codex Pace 2.5.6 shows the live even-pace percentage in the History legend
 and labels earlier windows “Previous.” All 123 Swift tests passed. The
 standard-size preview showed the legend on one line with 74% usage left

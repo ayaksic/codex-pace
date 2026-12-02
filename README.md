@@ -9,15 +9,20 @@ with the percentage of the current seven-day window remaining.
 
 Codex Pace opens as a regular Dock app with one main window. The menu bar also
 shows `usage / time`, so `82% / 83.0%` means 82% of usage and roughly 83% of
-the week remain. The top row uses the same order. Click it for the exact values,
-pace, and reset time. When the pace
-says **Slow down**, the **Stop until** row shows how long it would take to get
-back on pace if weekly usage stopped increasing, followed by the date and time
-when usage could resume. The **Run out at** row beneath it shows when usage
-would reach 0% if the average consumption rate since the window began continued
-unchanged, as both a countdown and timestamp. At 0% usage remaining, the pace
-label says **Stopped**. The **Stop until** row is hidden when its timestamp
-matches the displayed **Reset at** row.
+the week remain. The top row uses the same order. The right-hand percentage shows
+how much to cut recent usage per hour to reach the pacing deadline. **Slow down 28%**
+means using about 28% less per hour. **On pace** shows 0% when the recent rate can last.
+Codex Pace measures up to an hour of its own readings in the current allowance
+window. It shows **Measuring pace** until it has at least 15 minutes of readings.
+It keeps recent readings for the same identified account across relaunches.
+
+**Run out at** appears when that same recent rate would exhaust the allowance
+before the pacing deadline. It shows a countdown and timestamp.
+**Stop until** shows how long it would take to return to the seven-day pace if
+weekly usage stopped increasing, followed by the date and time when usage could
+resume. The row is hidden when the recent rate can last to the deadline or when
+its timestamp matches **Reset at**. At 0% usage remaining, the pace label says
+**Stopped**.
 
 Click the comparison chart to cycle through **Bars → Timeline → History → Upcoming Dates → Bars**.
 History plots weekly allowance readings from this Mac’s Codex session logs as dots.
@@ -90,10 +95,11 @@ Use the moon button to set **Planned idle time**: hours you still expect to spen
 away from Codex before the current pacing target. Fractional hours are supported,
 with 2h, 4h, and 8h shortcuts. **Active time left** subtracts those hours from the
 remaining time; percentages keep the seven-day scale. The allowance and actual
-reset timestamp do not change. Both bar views, menu-bar percentage, pace margin,
-and extra pause guidance use the adjusted active time. When shown, **Run out at**
-adds the idle hours to the existing average-rate projection, assuming all planned
-idle time happens before exhaustion. This does not measure an active-use rate.
+reset timestamp do not change. Both bar views, menu-bar percentage, slowdown estimate,
+pace margin, and extra pause guidance use the adjusted active time. **Run out at**
+adds the idle hours to the recent-rate projection, assuming all planned idle time
+happens before exhaustion. The recent rate measures usage over elapsed time,
+including any breaks in the observation period.
 
 The main window shows the deducted idle time and remaining active hours. Use the
 moon button to edit or clear the estimate. It is a manual estimate of
@@ -117,9 +123,9 @@ counts down to that earlier deadline. Banked reset rows with that same expiratio
 authoritative available count even when the server omits or caps detailed
 expiration rows. The earliest of a banked-reset expiration, manual estimate, or
 regular weekly reset drives the time percentage, both bar views, menu-bar value,
-pace, and time-ahead values together. Stoppage time is hidden while the target is
+slowdown estimate, and time-ahead values together. Stoppage time is hidden while the target is
 a banked-reset expiration, since expiration does not replenish usage. It remains
-available for weekly resets and manual estimates. Percentages retain the seven-day
+available for weekly resets and manual estimates. Time percentages retain the seven-day
 scale: six days left is 85.7%. The time metric reads **To expiration** or **Early reset**
 for an earlier deadline; the unlabeled timeline ends at that deadline; its help and accessibility description identify the target. **Reset at** is hidden while **Reset expires** is visible. When a credit is
 used, expires, or becomes unavailable, pacing selects the next applicable target.

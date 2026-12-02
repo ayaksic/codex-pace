@@ -86,12 +86,19 @@ import CodexPaceCore
 
 @Test @MainActor func idleMovesRunoutByPlannedBreakAndReducesExtraPause() throws {
     let h = IdleHarness(); defer { h.cleanUp() }
-    let model = h.model()
+    let model = h.model(h.snapshot(used: 81, fetchedSeconds: -3_600))
+    model.applyFreshSnapshot(h.snapshot(), now: h.now)
     let originalRunout = try #require(model.projectedRunoutAt)
     let originalStoppage = try #require(model.stoppageEndsAt)
+    #expect(model.paceMetricValue == "96%")
     model.setPlannedIdleHours(2.5)
+    #expect(model.paceMetricValue == "95%")
     #expect(model.projectedRunoutAt == originalRunout.addingTimeInterval(2.5 * 3_600))
     #expect(model.stoppageEndsAt == originalStoppage.addingTimeInterval(-2.5 * 3_600))
+    model.setPlannedIdleHours(8)
+    #expect(model.paceTimeLabel == "Time ahead")
+    #expect(model.paceMetricLabel == "Slow down")
+    #expect(model.visiblePaceTimeLabel == nil)
 }
 
 @Test @MainActor func idlePersistsButClearsForNewWindowAccountOrReset() {

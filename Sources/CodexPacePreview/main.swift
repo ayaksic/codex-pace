@@ -96,8 +96,16 @@ struct CodexPacePreview {
         let defaultsSuiteName = "CodexPacePreview.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: defaultsSuiteName)!
         defer { defaults.removePersistentDomain(forName: defaultsSuiteName) }
+        let recentBurnRate = arguments.first { $0.hasPrefix("--recent-burn-per-hour=") }
+            .flatMap { Double($0.dropFirst("--recent-burn-per-hour=".count)) }
+        let earlierSnapshot = recentBurnRate.flatMap { rate -> PaceSnapshot? in
+            guard (0...usedPercent).contains(rate) else { return nil }
+            return PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: usedPercent - rate,
+                durationMinutes: snapshot.weeklyWindow.durationMinutes, resetsAt: reportedResetAt),
+                fetchedAt: now.addingTimeInterval(-3_600))
+        }
         let model = PaceViewModel(
-            snapshot: snapshot,
+            snapshot: earlierSnapshot ?? snapshot,
             now: now,
             pollingEnabled: false,
             defaults: defaults,
@@ -112,6 +120,7 @@ struct CodexPacePreview {
             usageResetAlert: {},
             bankedResetWarning: { _, _ in }
         )
+        if earlierSnapshot != nil { model.applyFreshSnapshot(snapshot, now: now) }
         if arguments.contains("--credits") || showsDates {
             model.setCreditExpirationNote(CreditExpirationNote("2026-12-31")!)
         }

@@ -84,6 +84,7 @@ public final class PaceViewModel: ObservableObject {
     private static let updateCheckInterval: TimeInterval = 6 * 60 * 60
     private static let manualResetAtKey = "manualResetAt"
     private static let lastWeeklyUsageRemainingPercentKey = "lastWeeklyUsageRemainingPercent"
+    private static let recentUsageKey = "recentWeeklyUsage"
 
     public static let creditExpirationNoteKey = "usageCreditExpirationNote"
     @Published public private(set) var creditExpirationNote: CreditExpirationNote?
@@ -105,6 +106,7 @@ public final class PaceViewModel: ObservableObject {
     private var timer: Timer?
     private var lastAttempt: Date?
     private var lastWeeklyUsageRemainingPercent: Double?
+    private var recentUsage: RecentUsage?
     private var lastUpdateCheckAttempt: Date?
     private let snapshotProvider: @Sendable () async throws -> PaceSnapshot
     private let defaults: UserDefaults
@@ -155,6 +157,15 @@ public final class PaceViewModel: ObservableObject {
         self.lastWeeklyUsageRemainingPercent = defaults.object(
             forKey: Self.lastWeeklyUsageRemainingPercentKey
         ) as? Double
+        self.recentUsage = defaults.data(forKey: Self.recentUsageKey)
+            .flatMap { try? JSONDecoder().decode(RecentUsage.self, from: $0) }
+        if let snapshot {
+            if recentUsage == nil {
+                recentUsage = RecentUsage(snapshot)
+            } else {
+                recentUsage?.record(snapshot)
+            }
+        }
 
         if let storedDate = defaults.object(forKey: Self.manualResetAtKey) as? Date,
            storedDate > now {
@@ -292,29 +303,16 @@ public final class PaceViewModel: ObservableObject {
     }
 
     public var paceMetricLabel: String {
-        if effectiveWeeklyWindow?.usageRemainingPercent == 0 { return "Stopped" }
+        if snapshot?.weeklyWindow.usageRemainingPercent == 0 { return "Stopped" }
         if plannedIdleSeconds > 0 && activeTimeRemainingSeconds == 0 { return "No active time" }
-        switch paceMetricState {
-        case .ahead:
-            return "Speed up"
-        case .onPace:
-            return "On pace"
-        case .behind:
-            return "Slow down"
-        case nil:
-            return "Unavailable"
-        }
+        guard hasCurrentUsageReading, activeTimeRemainingSeconds > 0 else { return "Unavailable" }
+        guard let slowdown = requiredSlowdownPercent else { return "Measuring pace" }
+        return slowdown > 0 ? "Slow down" : "On pace"
     }
 
     public var paceMetricValue: String? {
-        if plannedIdleSeconds > 0 && activeTimeRemainingSeconds == 0 { return nil }
-        guard effectiveWeeklyWindow?.usageRemainingPercent != 0,
-              let delta = currentPaceDelta,
-              let state = paceMetricState else { return nil }
-        if state == .onPace { return "0.00%" }
-        return delta.formatted(
-            .number.sign(strategy: .always()).precision(.fractionLength(abs(delta) < 1 ? 2 : 1))
-        ) + "%"
+        guard let slowdown = requiredSlowdownPercent else { return nil }
+        return "\(Int(slowdown.rounded(.up)))%"
     }
 
     public var zeroUsageCatchUpText: String? {
@@ -341,6 +339,11 @@ public final class PaceViewModel: ObservableObject {
     }
 
     var visiblePaceTimeLabel: String? {
+        // A seven-day pace margin can suggest the opposite action from the recent rate.
+        switch (paceMetricState, currentPaceState) {
+        case (.onPace, .behind), (.behind, .ahead): return nil
+        default: break
+        }
         let resetTargets = visibleResetCountdownTargets
         if currentPaceState == .ahead,
            resetTargets.contains(where: { $0.kind == .manualEstimate }) {
@@ -374,14 +377,9 @@ public final class PaceViewModel: ObservableObject {
     }
 
     public var projectedRunoutAt: Date? {
-        // The observed consumption rate belongs to the actual server window;
-        // target-relative pace guidance uses effectiveWeeklyWindow separately.
         guard paceMetricState == .behind,
-              let weeklyWindow = snapshot?.weeklyWindow,
-              let projectionAt = nextRefreshAt,
-              weeklyWindow.usageRemainingPercent > 0 else { return nil }
-        return weeklyWindow.projectedRunoutDate(at: projectionAt)?
-            .addingTimeInterval(plannedIdleSeconds)
+              let snapshot, let runoutInterval = recentRunoutInterval else { return nil }
+        return snapshot.fetchedAt.addingTimeInterval(runoutInterval + plannedIdleSeconds)
     }
 
     public var projectedRunoutCountdownFields: DurationFields? {
@@ -432,14 +430,29 @@ public final class PaceViewModel: ObservableObject {
         return weeklyWindow.usageRemainingPercent - weeklyWindow.timeRemainingPercent(at: now)
     }
 
-    /// The headline state uses the same precision as its displayed value.
-    /// Exact timing details continue to use `currentPaceState` so small margins remain visible.
     public var paceMetricState: PaceState? {
-        guard let delta = currentPaceDelta else { return nil }
-        let scale: Double = abs(delta) < 1 ? 100 : 10
-        let displayedDelta = (delta * scale).rounded(.toNearestOrEven) / scale
-        if displayedDelta == 0 { return .onPace }
-        return displayedDelta > 0 ? .ahead : .behind
+        guard let slowdown = requiredSlowdownPercent else { return nil }
+        return slowdown > 0 ? .behind : .onPace
+    }
+
+    private var hasCurrentUsageReading: Bool {
+        guard let snapshot, errorMessage == nil else { return false }
+        return (0...(2 * autoRefreshInterval)).contains(now.timeIntervalSince(snapshot.fetchedAt))
+    }
+
+    private var recentRunoutInterval: TimeInterval? {
+        guard hasCurrentUsageReading, let snapshot,
+              snapshot.weeklyWindow.usageRemainingPercent > 0,
+              let rate = recentUsage?.percentUsedPerSecond else { return nil }
+        return rate == 0 ? .infinity : snapshot.weeklyWindow.usageRemainingPercent / rate
+    }
+
+    private var requiredSlowdownPercent: Double? {
+        guard activeTimeRemainingSeconds > 0, let snapshot, let stoppingTime = plannedStoppingTime,
+              let runoutInterval = recentRunoutInterval else { return nil }
+        // Anchor both the rate and remaining time to the latest reading.
+        let activeSeconds = stoppingTime.timeIntervalSince(snapshot.fetchedAt)
+        return max(0, 1 - runoutInterval / activeSeconds) * 100
     }
 
     public var currentPaceState: PaceState? {
@@ -676,7 +689,7 @@ public final class PaceViewModel: ObservableObject {
         clearManualReset()
     }
 
-    func applyFreshSnapshot(_ freshSnapshot: PaceSnapshot, now: Date = Date()) {
+    package func applyFreshSnapshot(_ freshSnapshot: PaceSnapshot, now: Date = Date()) {
         if let snapshot, snapshot.accountID == freshSnapshot.accountID,
            freshSnapshot.fetchedAt < snapshot.fetchedAt { return }
         errorMessage = nil
@@ -695,6 +708,7 @@ public final class PaceViewModel: ObservableObject {
             usageResetCount += 1
         }
         rememberWeeklyUsageRemainingPercent(usageRemainingPercent)
+        recordRecentUsage(freshSnapshot)
         snapshot = freshSnapshot
         self.now = now
         clearInvalidIdlePlan()
@@ -709,6 +723,20 @@ public final class PaceViewModel: ObservableObject {
         }
         if didResetUsage { usageResetAlert() }
         checkBankedResetReminders()
+    }
+
+    private func recordRecentUsage(_ snapshot: PaceSnapshot) {
+        if recentUsage == nil {
+            recentUsage = RecentUsage(snapshot)
+        } else {
+            recentUsage?.record(snapshot)
+        }
+        if let accountID = snapshot.accountID, !accountID.isEmpty,
+           let recentUsage, let data = try? JSONEncoder().encode(recentUsage) {
+            defaults.set(data, forKey: Self.recentUsageKey)
+        } else {
+            defaults.removeObject(forKey: Self.recentUsageKey)
+        }
     }
 
     func checkBankedResetReminders() {
