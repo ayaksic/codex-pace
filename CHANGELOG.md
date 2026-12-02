@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.6 — 2026-12-02
+
+- Show the current even-pace percentage in the History legend and rename “Other windows” to “Previous.”
+
 ## 2.5.5 — 2026-12-01
 
 - Show the current week and a live Now marker in Upcoming Dates, even at 0% weekly usage remaining.

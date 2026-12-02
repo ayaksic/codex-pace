@@ -1,4 +1,12 @@
-# Current task — 2026-12-01
+# Current task — 2026-12-02
+
+Codex Pace 2.5.6 shows the live even-pace percentage in the History legend
+and labels earlier windows “Previous.” All 123 Swift tests passed. The
+standard-size preview showed the legend on one line with 74% usage left
+and 59.9% even pace. The preview and test log are in the existing `.build`
+directory under `history-legend-*`.
+
+## Previous task — 2026-12-01
 
 Codex Pace 2.5.5 shows the reported window opening through the next reported
 or estimated reset, with a live Now marker even at 0% usage remaining. The

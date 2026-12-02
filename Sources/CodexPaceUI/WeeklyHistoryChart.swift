@@ -61,9 +61,9 @@ struct WeeklyHistoryChart: View {
         VStack(alignment: .leading, spacing: PaceMenuLayout.pairGap * scale) {
             HStack(spacing: 9 * scale) {
                 Text("History").fontWeight(.semibold)
-                Label("Other windows", systemImage: "square.fill").foregroundStyle(PaceColors.secondary)
+                Label("Previous", systemImage: "square.fill").foregroundStyle(PaceColors.secondary)
                 Label("Current", systemImage: "circle.fill").foregroundStyle(PaceColors.usage)
-                Label("Even pace", systemImage: "line.diagonal").foregroundStyle(PaceColors.time)
+                Label("Even pace \(evenPaceText)", systemImage: "line.diagonal").foregroundStyle(PaceColors.time)
             }
             Canvas { context, size in
                 let chart = CGRect(x: 27 * scale, y: 12 * scale,
