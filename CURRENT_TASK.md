@@ -1,5 +1,14 @@
 # Current task — 2026-12-02
 
+Codex Pace 2.6.1 explains the slowdown percentage on hover. The native preview
+reported the expected help on the 69% metric with 24% remaining, 5h 23m of
+active time, 14.3 percentage points used per hour, and a 4.46-point hourly
+budget. Verified through macOS accessibility. The hover pop-up was not
+visually confirmed. All 123 Swift tests passed. The full test log is in
+`.build/slowdown-tooltip-tests.log`.
+
+## Previous task — 2026-12-02
+
 Codex Pace 2.6.0 uses up to an hour of recent readings to show the reduction
 in hourly usage needed to reach the pacing deadline. Run out at uses the
 same rate. The regression uses 56% remaining, 5.1% until the estimated reset,

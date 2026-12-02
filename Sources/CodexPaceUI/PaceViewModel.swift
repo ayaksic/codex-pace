@@ -306,13 +306,44 @@ public final class PaceViewModel: ObservableObject {
         if snapshot?.weeklyWindow.usageRemainingPercent == 0 { return "Stopped" }
         if plannedIdleSeconds > 0 && activeTimeRemainingSeconds == 0 { return "No active time" }
         guard hasCurrentUsageReading, activeTimeRemainingSeconds > 0 else { return "Unavailable" }
-        guard let slowdown = requiredSlowdownPercent else { return "Measuring pace" }
+        guard let slowdown = paceEstimate?.slowdownPercent else { return "Measuring pace" }
         return slowdown > 0 ? "Slow down" : "On pace"
     }
 
     public var paceMetricValue: String? {
-        guard let slowdown = requiredSlowdownPercent else { return nil }
-        return "\(Int(slowdown.rounded(.up)))%"
+        paceEstimate?.reductionText
+    }
+
+    var paceMetricHelp: String {
+        guard let estimate = paceEstimate else {
+            if snapshot?.weeklyWindow.usageRemainingPercent == 0 { return "Weekly allowance is exhausted." }
+            if plannedIdleSeconds > 0 && activeTimeRemainingSeconds == 0 {
+                return "Planned idle time covers the time left before the pacing deadline."
+            }
+            guard hasCurrentUsageReading, activeTimeRemainingSeconds > 0 else {
+                return "A current usage reading and a future pacing deadline are needed to estimate pace."
+            }
+            return "Measuring recent usage. The estimate needs readings at least 15 minutes apart within the past hour."
+        }
+        let deadline = switch estimate.targetKind {
+        case .natural: "weekly reset"
+        case .manualEstimate: "estimated reset"
+        case .bankedResetExpiry: "banked reset expiration"
+        }
+        func number(_ value: Double) -> String {
+            value.formatted(.number.precision(.significantDigits(1...3)))
+        }
+        let recent = number(estimate.measurement.percentUsedPerSecond * 3_600)
+        let target = number(estimate.remainingPercent * 3_600 / estimate.activeSeconds)
+        let guidance = estimate.slowdownPercent > 0
+            ? "Reduce recent usage by \(estimate.reductionText) (rounded up)."
+            : "Your recent rate fits this budget."
+        return """
+        Recent use averaged \(recent) percentage points/hour over \(formatDuration(estimate.measurement.span)).
+        \(number(estimate.remainingPercent))% left for \(formatDuration(estimate.activeSeconds)) of active use before the \(deadline).
+        That allows \(target) points/hour.
+        \(guidance)
+        """
     }
 
     public var zeroUsageCatchUpText: String? {
@@ -378,8 +409,8 @@ public final class PaceViewModel: ObservableObject {
 
     public var projectedRunoutAt: Date? {
         guard paceMetricState == .behind,
-              let snapshot, let runoutInterval = recentRunoutInterval else { return nil }
-        return snapshot.fetchedAt.addingTimeInterval(runoutInterval + plannedIdleSeconds)
+              let snapshot, let estimate = paceEstimate else { return nil }
+        return snapshot.fetchedAt.addingTimeInterval(estimate.runoutInterval + plannedIdleSeconds)
     }
 
     public var projectedRunoutCountdownFields: DurationFields? {
@@ -431,7 +462,7 @@ public final class PaceViewModel: ObservableObject {
     }
 
     public var paceMetricState: PaceState? {
-        guard let slowdown = requiredSlowdownPercent else { return nil }
+        guard let slowdown = paceEstimate?.slowdownPercent else { return nil }
         return slowdown > 0 ? .behind : .onPace
     }
 
@@ -440,19 +471,28 @@ public final class PaceViewModel: ObservableObject {
         return (0...(2 * autoRefreshInterval)).contains(now.timeIntervalSince(snapshot.fetchedAt))
     }
 
-    private var recentRunoutInterval: TimeInterval? {
-        guard hasCurrentUsageReading, let snapshot,
-              snapshot.weeklyWindow.usageRemainingPercent > 0,
-              let rate = recentUsage?.percentUsedPerSecond else { return nil }
-        return rate == 0 ? .infinity : snapshot.weeklyWindow.usageRemainingPercent / rate
+    private struct PaceEstimate {
+        let remainingPercent: Double
+        let measurement: RecentUsage.Measurement
+        let activeSeconds: TimeInterval
+        let targetKind: ResetCountdownKind
+
+        var runoutInterval: TimeInterval {
+            let rate = measurement.percentUsedPerSecond
+            return rate == 0 ? .infinity : remainingPercent / rate
+        }
+        var slowdownPercent: Double { max(0, 1 - runoutInterval / activeSeconds) * 100 }
+        var reductionText: String { "\(Int(slowdownPercent.rounded(.up)))%" }
     }
 
-    private var requiredSlowdownPercent: Double? {
-        guard activeTimeRemainingSeconds > 0, let snapshot, let stoppingTime = plannedStoppingTime,
-              let runoutInterval = recentRunoutInterval else { return nil }
+    private var paceEstimate: PaceEstimate? {
+        guard hasCurrentUsageReading, activeTimeRemainingSeconds > 0, let snapshot,
+              snapshot.weeklyWindow.usageRemainingPercent > 0, let measurement = recentUsage?.measurement,
+              let target = resetCountdownTarget, let stoppingTime = plannedStoppingTime else { return nil }
         // Anchor both the rate and remaining time to the latest reading.
-        let activeSeconds = stoppingTime.timeIntervalSince(snapshot.fetchedAt)
-        return max(0, 1 - runoutInterval / activeSeconds) * 100
+        return PaceEstimate(remainingPercent: snapshot.weeklyWindow.usageRemainingPercent,
+                            measurement: measurement, activeSeconds: stoppingTime.timeIntervalSince(snapshot.fetchedAt),
+                            targetKind: target.kind)
     }
 
     public var currentPaceState: PaceState? {

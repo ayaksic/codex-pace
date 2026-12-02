@@ -232,7 +232,9 @@ public struct PaceMenuView: View {
                 .overlay(alignment: .leading) { metricDivider }
         } trailing: {
             MetricView(label: model.paceMetricLabel, value: model.paceMetricValue ?? "—", color: headerColor)
-                .help("Estimated reduction in recent usage per hour needed to reach the pacing deadline")
+                .contentShape(Rectangle())
+                .accessibilityElement(children: .combine)
+                .help(model.paceMetricHelp)
                 .overlay(alignment: .leading) { metricDivider }
         }
     }

@@ -93,6 +93,8 @@ import CodexPaceCore
     #expect(model.paceMetricValue == "96%")
     model.setPlannedIdleHours(2.5)
     #expect(model.paceMetricValue == "95%")
+    #expect(model.paceMetricHelp.contains("9% left for 16h 30m of active use before the weekly reset."))
+    #expect(model.paceMetricHelp.contains("That allows 0.545 points/hour."))
     #expect(model.projectedRunoutAt == originalRunout.addingTimeInterval(2.5 * 3_600))
     #expect(model.stoppageEndsAt == originalStoppage.addingTimeInterval(-2.5 * 3_600))
     model.setPlannedIdleHours(8)
