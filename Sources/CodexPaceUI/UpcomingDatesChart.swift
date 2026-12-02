@@ -5,7 +5,7 @@ struct UpcomingDateSchedule {
     static let week: TimeInterval = 7 * 86_400
 
     struct Event {
-        enum Kind { case reset, estimate, banked, credits }
+        enum Kind { case now, reset, estimate, banked, credits }
         let date: Date
         let kind: Kind
         let label: String
@@ -14,6 +14,7 @@ struct UpcomingDateSchedule {
     }
 
     let anchor: Date?
+    let currentWeek: DateInterval?
     let events: [Event]
     let start: Date
     let end: Date
@@ -24,6 +25,12 @@ struct UpcomingDateSchedule {
         let futureReset = reset.flatMap { $0.date > model.now ? $0 : nil }
         anchor = futureReset?.date
         var dated: [Event] = []
+        if let futureReset, let window = model.snapshot?.weeklyWindow, window.startedAt <= model.now {
+            currentWeek = DateInterval(start: window.startedAt, end: futureReset.date)
+            dated.append(Event(date: model.now, kind: .now, label: "Now"))
+        } else {
+            currentWeek = nil
+        }
         if let futureReset {
             let estimated = futureReset.kind == .manualEstimate
             dated.append(Event(date: futureReset.date, kind: estimated ? .estimate : .reset,
@@ -40,7 +47,7 @@ struct UpcomingDateSchedule {
             dated.append(Event(date: expiration, kind: .credits, label: "Credits expire"))
         }
         events = dated.sorted { $0.date < $1.date }
-        start = events.first?.date ?? model.now
+        start = currentWeek?.start ?? events.first?.date ?? model.now
         let last = events.last?.date ?? start
         if let anchor {
             // An event exactly on a boundary belongs to the week starting there.
@@ -54,14 +61,23 @@ struct UpcomingDateSchedule {
 
     var summary: String {
         guard !events.isEmpty else { return "No upcoming dates available." }
-        return events.map { event in
+        var descriptions = currentWeek.map { ["Current week, \(Self.weekLabel(from: $0.start, to: $0.end))"] } ?? []
+        descriptions += events.map { event in
             var value = "\(event.label), \(event.timestamp)"
             if let anchor, event.date >= anchor {
                 let week = Int(event.date.timeIntervalSince(anchor) / Self.week) + 1
                 value += ", projected week \(week)"
             }
             return value
-        }.joined(separator: ". ")
+        }
+        return descriptions.joined(separator: ". ")
+    }
+
+    static func weekLabel(from start: Date, to end: Date) -> String {
+        let startLabel = start.formatted(.dateTime.month(.abbreviated).day())
+        let endLabel = Calendar.current.isDate(start, equalTo: end, toGranularity: .month)
+            ? end.formatted(.dateTime.day()) : end.formatted(.dateTime.month(.abbreviated).day())
+        return "\(startLabel)–\(endLabel)"
     }
 }
 
@@ -120,12 +136,16 @@ struct UpcomingDatesChart: View {
             let band = schedule.anchor == nil ? 0 : bandHeight
             Canvas { context, _ in
                 context.scaleBy(x: scale, y: scale)
-                var rail = Path()
-                rail.move(to: CGPoint(x: inset, y: top + band / 2))
-                let railEnd = band > 0 ? schedule.anchor.map(x) ?? width - inset : width - inset
-                rail.addLine(to: CGPoint(x: railEnd, y: top + band / 2))
-                context.stroke(rail, with: .color(.secondary), lineWidth: 1)
-                if band > 0, let anchor = schedule.anchor {
+                if let currentWeek = schedule.currentWeek {
+                    drawCurrentWeek(currentWeek, in: context, top: top)
+                } else {
+                    let y = top + band / 2
+                    var rail = Path()
+                    rail.move(to: CGPoint(x: inset, y: y))
+                    rail.addLine(to: CGPoint(x: schedule.anchor.map(x) ?? width - inset, y: y))
+                    context.stroke(rail, with: .color(.secondary), lineWidth: 1)
+                }
+                if let anchor = schedule.anchor {
                     drawWeeks(context, from: anchor, top: top)
                 }
                 for marker in markers {
@@ -133,6 +153,19 @@ struct UpcomingDatesChart: View {
                 }
             }
             .frame(width: width * scale, height: (CGFloat(lanes) * laneHeight + band + 8) * scale)
+        }
+    }
+
+    private func drawCurrentWeek(_ week: DateInterval, in context: GraphicsContext, top: CGFloat) {
+        let left = x(week.start)
+        let span = x(week.end) - left
+        let rect = CGRect(x: left, y: top, width: span, height: bandHeight)
+        context.fill(Path(rect), with: .color(.secondary.opacity(0.22)))
+        for title in [UpcomingDateSchedule.weekLabel(from: week.start, to: week.end), "Current"] {
+            let label = context.resolve(Text(title).font(.system(size: 10, weight: .medium)))
+            guard label.measure(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity)).width + 2 <= span else { continue }
+            context.draw(label, at: CGPoint(x: rect.midX, y: rect.midY))
+            break
         }
     }
 
@@ -151,10 +184,8 @@ struct UpcomingDatesChart: View {
         for index in stride(from: 0, to: schedule.weekCount, by: labelStride) {
             let date = anchor.addingTimeInterval(Double(index) * UpcomingDateSchedule.week)
             let stop = date.addingTimeInterval(UpcomingDateSchedule.week)
-            let startLabel = date.formatted(.dateTime.month(.abbreviated).day())
-            let endLabel = Calendar.current.isDate(date, equalTo: stop, toGranularity: .month)
-                ? stop.formatted(.dateTime.day()) : stop.formatted(.dateTime.month(.abbreviated).day())
-            let label = labelStride == 1 ? "\(startLabel)–\(endLabel)" : startLabel
+            let label = labelStride == 1 ? UpcomingDateSchedule.weekLabel(from: date, to: stop)
+                : date.formatted(.dateTime.month(.abbreviated).day())
             let text = context.resolve(Text(label).font(.system(size: 10, weight: .medium)))
             let span = CGFloat(min(labelStride, schedule.weekCount - index)) * weekWidth
             guard text.measure(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity)).width + 2 <= span else { continue }
@@ -174,6 +205,10 @@ struct UpcomingDatesChart: View {
         context.stroke(leader, with: .color(.secondary.opacity(0.5)), lineWidth: 1)
         let rect = CGRect(x: marker.x - 2.5, y: edge - 2.5, width: 5, height: 5)
         switch marker.event.kind {
+        case .now:
+            let tick = CGRect(x: marker.x - 0.5, y: above ? edge : edge - 4, width: 1, height: 4)
+            context.fill(Path(tick), with: .color(.primary.opacity(0.7)))
+            context.fill(Path(ellipseIn: rect), with: .color(.primary))
         case .reset, .estimate:
             let diamond = Path { path in
                 path.move(to: CGPoint(x: rect.midX, y: rect.minY - 1))

@@ -16,7 +16,7 @@ struct CodexPacePreview {
             : .light
         let isLargeDisplay = arguments.contains("--double")
         let showsDates = arguments.contains("--upcoming-dates")
-        let hasResetOverride = arguments.contains("--reset-override") || showsDates
+        let hasResetOverride = arguments.contains("--reset-override")
         let reviewsSpacing = arguments.contains("--spacing-review")
         let hasBankedResets = arguments.contains("--banked-resets") || reviewsSpacing || showsDates
         let showsExpiryAlert = arguments.contains("--expiry-alert")

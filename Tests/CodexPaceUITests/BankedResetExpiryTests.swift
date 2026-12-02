@@ -241,13 +241,33 @@ func expiryWarningWindowIsPersistentNonblockingAndUsesEqualPeerGaps() throws {
     model.setPlannedIdleHours(1)
     #expect(model.resetCountdownTarget?.date == earlier)
     let schedule = UpcomingDateSchedule(model: model)
-    #expect(schedule.events.map(\.date) == [earlier, anchor, boundary])
-    #expect(schedule.events.first?.label == "2 banked resets expire")
-    #expect(schedule.start == earlier)
+    #expect(schedule.events.map(\.date) == [now, earlier, anchor, boundary])
+    #expect(schedule.events.map(\.label) == ["Now", "2 banked resets expire", "Estimated reset", "Banked reset expires"])
+    #expect(schedule.currentWeek == DateInterval(start: now, end: anchor))
+    #expect(schedule.start == now)
     #expect(schedule.anchor == anchor)
     #expect(schedule.weekCount == 2)
     #expect(schedule.end == boundary.addingTimeInterval(UpcomingDateSchedule.week))
     #expect(schedule.summary.contains("projected week 2"))
+}
+
+@Test(arguments: [25.0, 100.0]) @MainActor
+func upcomingDatesShowsCurrentWeekAndNowAtAnyUsageLevel(used: Double) throws {
+    let h = ExpiryHarness()
+    defer { h.cleanUp() }
+    let now = expiryFixtureNow.addingTimeInterval(4 * 86_400)
+    let snapshot = reading(at: now, credits: [], used: used)
+    let schedule = UpcomingDateSchedule(model: h.model(snapshot: snapshot, now: now))
+    let window = snapshot.weeklyWindow
+
+    #expect(schedule.currentWeek == DateInterval(start: window.startedAt, end: window.resetsAt))
+    #expect(schedule.start == window.startedAt)
+    #expect(schedule.anchor == window.resetsAt)
+    #expect(schedule.events.map(\.date) == [now, window.resetsAt])
+    #expect(schedule.events.map(\.kind) == [.now, .reset])
+    #expect(schedule.summary.contains("Current week"))
+    #expect(schedule.summary.contains("Now, \(try #require(schedule.events.first).timestamp)"))
+    #expect(schedule.summary.contains("projected week 1"))
 }
 
 @Test @MainActor func upcomingDatesLeaveMissingAndExpiredResetsUnprojected() throws {
@@ -259,6 +279,7 @@ func expiryWarningWindowIsPersistentNonblockingAndUsesEqualPeerGaps() throws {
     model.setCreditExpirationNote(try #require(CreditExpirationNote("2040-01-01")))
     let schedule = UpcomingDateSchedule(model: model)
     #expect(schedule.anchor == nil)
+    #expect(schedule.currentWeek == nil)
     #expect(schedule.weekCount == 0)
     #expect(!schedule.summary.contains("projected week"))
     #expect(schedule.events.map(\.date) == [try #require(model.creditExpirationAt)])

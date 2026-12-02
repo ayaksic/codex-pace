@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.5 — 2026-12-01
+
+- Show the current week and a live Now marker in Upcoming Dates, even at 0% weekly usage remaining.
+
 ## 2.5.4 — 2026-12-01
 
 - Draw History’s Even pace line from 100% at the current window’s start to 0% at the planned stopping time. The header continues to use a full seven-day week.

@@ -1,5 +1,19 @@
 # Current task — 2026-12-01
 
+Codex Pace 2.5.5 shows the reported window opening through the next reported
+or estimated reset, with a live Now marker even at 0% usage remaining. The
+projected weeks still start at that reset. The chart’s accessibility summary
+includes the current week and the current time.
+
+All 123 Swift tests passed. Native previews at 0% confirmed the reported reset
+at 2× in dark mode and the shorter estimated period at 1× in light mode. Git
+history records the revision for the in-app update.
+
+Reused the existing `.build` directory. The two `upcoming-dates-now` previews
+and test log are local verification evidence for this change (356 KB total).
+
+## Previous task — 2026-12-01
+
 Prepared 2.5.4 locally. History’s Even pace line runs from 100% at the
 reported window start to 0% at the planned stopping time and stays at zero
 during planned idle. The header uses active time divided by seven days.

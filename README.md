@@ -29,9 +29,10 @@ Gaps indicate missing observations. Session logs do not identify the account for
 each reading, so the chart groups readings by reset time. Active and archived session logs are read locally
 while History is open. The index stays in memory.
 
-Upcoming Dates places the next estimated or reported reset, available banked
-reset expirations, and the saved credit expiration on one date axis. The
-shaded bands show consecutive 168-hour windows starting at the next reset. A banked reset expiration is a deadline to use it.
+Upcoming Dates shows the current week with a Now marker, even when the weekly
+allowance is exhausted. The current week ends at the next estimated or reported
+reset, where the projected 168-hour windows begin. The same date axis shows
+available banked reset expirations and the saved credit expiration. A banked reset expiration is a deadline to use it.
 Using it early can change the next reported reset and move the projected bands.
 Clicking the chart returns to Bars.
 
