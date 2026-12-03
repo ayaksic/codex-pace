@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.4 — 2026-12-02
+
+- Clicking the chart in an unfocused window brings Codex Pace forward. Click again to cycle to the next chart.
+
 ## 2.6.3 — 2026-12-02
 
 - Show recent usage and the remaining budget as hourly rates. A 59-minute sample uses the same tooltip labels as a full hour.

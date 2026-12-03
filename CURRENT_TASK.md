@@ -1,5 +1,14 @@
 # Current task — 2026-12-02
 
+Codex Pace 2.6.4 uses the first chart click to focus the window. In a native
+preview on macOS 27.2.1, a mouse click from another active app focused the
+preview and preserved each of the four chart modes. The next click advanced
+exactly once in each mode. The check used the existing `.build/check-chart-focus.swift`
+with a temporary preview bundle and isolated history. All 123 Swift tests
+passed (`.build/chart-focus-tests.log`).
+
+## Previous task — 2026-12-02
+
 Codex Pace 2.6.3 shows “Recent usage rate” and “Remaining rate” in %/hour.
 Verified the help text in the native preview. All 123 tests passed, including
 the 59- and 60-minute cases. The test log is in

@@ -99,7 +99,12 @@ public struct PaceMenuView: View {
             }
             if let snapshot = model.snapshot {
                 metrics(snapshot)
-                comparison(snapshot)
+                if #available(macOS 15, *) {
+                    comparison(snapshot)
+                        .allowsWindowActivationEvents(false)
+                } else {
+                    comparison(snapshot)
+                }
             } else {
                 unavailable
             }
