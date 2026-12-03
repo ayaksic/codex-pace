@@ -1,5 +1,12 @@
 # Current task — 2026-12-02
 
+Codex Pace 2.6.2 shortens the pace tooltip. The native preview’s accessibility
+help showed “Last hour usage: 15.2%” and “Remaining rate: 3.73%/hour”.
+All 123 tests passed. The test log is in the existing
+`.build/compact-tooltip-tests.log`.
+
+## Previous task — 2026-12-02
+
 Codex Pace 2.6.1 explains the slowdown percentage on hover. The native preview
 reported the expected help on the 69% metric with 24% remaining, 5h 23m of
 active time, 14.3 percentage points used per hour, and a 4.46-point hourly

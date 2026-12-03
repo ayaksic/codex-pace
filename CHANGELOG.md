@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.2 — 2026-12-02
+
+- Shorten the pace tooltip to last-hour usage and the remaining hourly rate. Mark last-hour usage as estimated when readings cover less than an hour.
+
 ## 2.6.1 — 2026-12-02
 
 - Hover over the slowdown percentage to see the recent hourly usage rate and sample duration, the remaining allowance and active time, and the hourly rate that fits that budget.

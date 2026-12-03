@@ -200,7 +200,7 @@ private let cleanBuildInfo = AppBuildInfo(
     )
     oneMinuteLater.applyFreshSnapshot(snapshot, now: now.addingTimeInterval(60))
     #expect(oneMinuteLater.paceMetricHelp == model.paceMetricHelp)
-    #expect(model.paceMetricHelp.contains("over 20m."))
+    #expect(model.paceMetricHelp == "Last hour usage (est.): 75%\nRemaining rate: 37.5%/hour")
     #expect(oneMinuteLater.projectedRunoutAt == now.addingTimeInterval(40 * 60))
     #expect(
         oneMinuteLater.projectedRunoutCountdownFields
@@ -257,10 +257,8 @@ private let cleanBuildInfo = AppBuildInfo(
     #expect(model.currentPaceState == .ahead)
     #expect(model.paceText == "Slow down (28%)")
     #expect(model.paceMetricHelp == """
-        Recent use averaged 9 percentage points/hour over 1h.
-        56% left for 8h 38m of active use before the estimated reset.
-        That allows 6.49 points/hour.
-        Reduce recent usage by 28% (rounded up).
+        Last hour usage: 9%
+        Remaining rate: 6.49%/hour
         """)
     #expect(model.paceMetricState == .behind)
     #expect(model.projectedRunoutAt == now.addingTimeInterval(6 * 3_600 + 13 * 60 + 20))
@@ -300,9 +298,9 @@ private let cleanBuildInfo = AppBuildInfo(
     #expect(model.projectedRunoutAt == nil)
     let stale = PaceViewModel(snapshot: steady, now: now.addingTimeInterval(4 * 60),
                               pollingEnabled: false, defaults: defaults)
-    #expect(model.paceMetricHelp.contains("Your recent rate fits this budget."))
+    #expect(model.paceMetricHelp == "Last hour usage (est.): 1.28%\nRemaining rate: 50.8%/hour")
     #expect(stale.paceMetricLabel == "Unavailable")
-    #expect(!stale.paceMetricHelp.contains("points/hour"))
+    #expect(stale.paceMetricHelp == "Rate unavailable")
     #expect(stale.paceMetricValue == nil)
 
     update(reading(65, minute: 2, account: "b"))
@@ -331,7 +329,7 @@ private let cleanBuildInfo = AppBuildInfo(
     }
 
     let slightlyBehind = model(usedPercent: 50.004)
-    #expect(slightlyBehind.paceMetricHelp.contains("Recent use averaged 0 percentage points/hour"))
+    #expect(slightlyBehind.paceMetricHelp.hasPrefix("Last hour usage: 0%\n"))
     #expect(slightlyBehind.paceMetricState == .onPace)
     #expect(slightlyBehind.currentPaceState == .behind)
     #expect(slightlyBehind.paceTimeLabel == "Stoppage time")
