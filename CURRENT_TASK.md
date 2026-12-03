@@ -1,5 +1,12 @@
 # Current task — 2026-12-02
 
+Codex Pace 2.6.3 shows “Recent usage rate” and “Remaining rate” in %/hour.
+Verified the help text in the native preview. All 123 tests passed, including
+the 59- and 60-minute cases. The test log is in
+`.build/recent-rate-tooltip-tests.log`.
+
+## Previous task — 2026-12-02
+
 Codex Pace 2.6.2 shortens the pace tooltip. The native preview’s accessibility
 help showed “Last hour usage: 15.2%” and “Remaining rate: 3.73%/hour”.
 All 123 tests passed. The test log is in the existing

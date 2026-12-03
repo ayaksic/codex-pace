@@ -38,16 +38,11 @@ struct RecentUsage: Codable {
         resetsAt = window.resetsAt
     }
 
-    struct Measurement {
-        let span: TimeInterval
-        let percentUsedPerSecond: Double
-    }
-
-    var measurement: Measurement? {
+    var percentUsedPerSecond: Double? {
         guard let first = readings.first, let latest = readings.last,
               (0...100).contains(first.usedPercent), (0...100).contains(latest.usedPercent) else { return nil }
         let span = latest.date.timeIntervalSince(first.date)
         guard (Self.minimumSpan...Self.lookback).contains(span) else { return nil }
-        return Measurement(span: span, percentUsedPerSecond: (latest.usedPercent - first.usedPercent) / span)
+        return (latest.usedPercent - first.usedPercent) / span
     }
 }

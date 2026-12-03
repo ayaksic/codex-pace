@@ -200,7 +200,7 @@ private let cleanBuildInfo = AppBuildInfo(
     )
     oneMinuteLater.applyFreshSnapshot(snapshot, now: now.addingTimeInterval(60))
     #expect(oneMinuteLater.paceMetricHelp == model.paceMetricHelp)
-    #expect(model.paceMetricHelp == "Last hour usage (est.): 75%\nRemaining rate: 37.5%/hour")
+    #expect(model.paceMetricHelp == "Recent usage rate: 75%/hour\nRemaining rate: 37.5%/hour")
     #expect(oneMinuteLater.projectedRunoutAt == now.addingTimeInterval(40 * 60))
     #expect(
         oneMinuteLater.projectedRunoutCountdownFields
@@ -233,7 +233,8 @@ private let cleanBuildInfo = AppBuildInfo(
 }
 
 @MainActor
-@Test func recommendsSlowingDownEvenWithAllowanceAboveTheChartLine() throws {
+@Test(arguments: [59, 60])
+func recommendsSlowingDownEvenWithAllowanceAboveTheChartLine(sampleMinutes: Int) throws {
     let now = Date(timeIntervalSince1970: 2_000_000_000)
     let suite = "RecentUsageTests.\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
@@ -244,7 +245,9 @@ private let cleanBuildInfo = AppBuildInfo(
         PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: used, durationMinutes: 10_080,
                                                resetsAt: reportedReset), fetchedAt: date)
     }
-    let model = PaceViewModel(snapshot: reading(35, now.addingTimeInterval(-3_600)),
+    let span = Double(sampleMinutes) * 60
+    let usedAtStart = 44 - 9 * span / 3_600
+    let model = PaceViewModel(snapshot: reading(usedAtStart, now.addingTimeInterval(-span)),
                               now: now, pollingEnabled: false, defaults: defaults)
     let latest = reading(44, now)
     model.applyFreshSnapshot(latest, now: now)
@@ -257,7 +260,7 @@ private let cleanBuildInfo = AppBuildInfo(
     #expect(model.currentPaceState == .ahead)
     #expect(model.paceText == "Slow down (28%)")
     #expect(model.paceMetricHelp == """
-        Last hour usage: 9%
+        Recent usage rate: 9%/hour
         Remaining rate: 6.49%/hour
         """)
     #expect(model.paceMetricState == .behind)
@@ -298,7 +301,7 @@ private let cleanBuildInfo = AppBuildInfo(
     #expect(model.projectedRunoutAt == nil)
     let stale = PaceViewModel(snapshot: steady, now: now.addingTimeInterval(4 * 60),
                               pollingEnabled: false, defaults: defaults)
-    #expect(model.paceMetricHelp == "Last hour usage (est.): 1.28%\nRemaining rate: 50.8%/hour")
+    #expect(model.paceMetricHelp == "Recent usage rate: 1.28%/hour\nRemaining rate: 50.8%/hour")
     #expect(stale.paceMetricLabel == "Unavailable")
     #expect(stale.paceMetricHelp == "Rate unavailable")
     #expect(stale.paceMetricValue == nil)
@@ -329,7 +332,7 @@ private let cleanBuildInfo = AppBuildInfo(
     }
 
     let slightlyBehind = model(usedPercent: 50.004)
-    #expect(slightlyBehind.paceMetricHelp.hasPrefix("Last hour usage: 0%\n"))
+    #expect(slightlyBehind.paceMetricHelp.hasPrefix("Recent usage rate: 0%/hour\n"))
     #expect(slightlyBehind.paceMetricState == .onPace)
     #expect(slightlyBehind.currentPaceState == .behind)
     #expect(slightlyBehind.paceTimeLabel == "Stoppage time")

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.3 — 2026-12-02
+
+- Show recent usage and the remaining budget as hourly rates. A 59-minute sample uses the same tooltip labels as a full hour.
+
 ## 2.6.2 — 2026-12-02
 
 - Shorten the pace tooltip to last-hour usage and the remaining hourly rate. Mark last-hour usage as estimated when readings cover less than an hour.

@@ -324,11 +324,10 @@ public final class PaceViewModel: ObservableObject {
         func number(_ value: Double) -> String {
             value.formatted(.number.precision(.significantDigits(1...3)))
         }
-        let label = estimate.measurement.span < 3_600 ? "Last hour usage (est.)" : "Last hour usage"
-        let recent = number(estimate.measurement.percentUsedPerSecond * 3_600)
+        let recent = number(estimate.percentUsedPerSecond * 3_600)
         let target = number(estimate.remainingPercent * 3_600 / estimate.activeSeconds)
         return """
-        \(label): \(recent)%
+        Recent usage rate: \(recent)%/hour
         Remaining rate: \(target)%/hour
         """
     }
@@ -460,12 +459,11 @@ public final class PaceViewModel: ObservableObject {
 
     private struct PaceEstimate {
         let remainingPercent: Double
-        let measurement: RecentUsage.Measurement
+        let percentUsedPerSecond: Double
         let activeSeconds: TimeInterval
 
         var runoutInterval: TimeInterval {
-            let rate = measurement.percentUsedPerSecond
-            return rate == 0 ? .infinity : remainingPercent / rate
+            percentUsedPerSecond == 0 ? .infinity : remainingPercent / percentUsedPerSecond
         }
         var slowdownPercent: Double { max(0, 1 - runoutInterval / activeSeconds) * 100 }
         var reductionText: String { "\(Int(slowdownPercent.rounded(.up)))%" }
@@ -473,11 +471,11 @@ public final class PaceViewModel: ObservableObject {
 
     private var paceEstimate: PaceEstimate? {
         guard hasCurrentUsageReading, activeTimeRemainingSeconds > 0, let snapshot,
-              snapshot.weeklyWindow.usageRemainingPercent > 0, let measurement = recentUsage?.measurement,
+              snapshot.weeklyWindow.usageRemainingPercent > 0, let rate = recentUsage?.percentUsedPerSecond,
               let stoppingTime = plannedStoppingTime else { return nil }
         // Anchor both the rate and remaining time to the latest reading.
         return PaceEstimate(remainingPercent: snapshot.weeklyWindow.usageRemainingPercent,
-                            measurement: measurement, activeSeconds: stoppingTime.timeIntervalSince(snapshot.fetchedAt))
+                            percentUsedPerSecond: rate, activeSeconds: stoppingTime.timeIntervalSince(snapshot.fetchedAt))
     }
 
     public var currentPaceState: PaceState? {
