@@ -254,7 +254,9 @@ func recommendsSlowingDownEvenWithAllowanceAboveTheChartLine(sampleMinutes: Int)
     model.setManualResetAt(now.addingTimeInterval(8 * 3_600 + 38 * 60))
 
     let chart = WeeklyHistoryChart(history: nil, snapshot: latest,
-                                  stoppingTime: try #require(model.plannedStoppingTime), now: now, scale: 1)
+                                  stoppingTime: try #require(model.plannedStoppingTime), now: now, scale: 1,
+                                  hourlyRates: model.hourlyRates)
+    #expect(chart.accessibilitySummary.contains(model.paceMetricHelp))
     #expect(chart.accessibilitySummary.contains("Even pace: 46.2%."))
     #expect(model.timeRemainingPercentageText == "5.1%")
     #expect(model.currentPaceState == .ahead)
@@ -303,6 +305,7 @@ func recommendsSlowingDownEvenWithAllowanceAboveTheChartLine(sampleMinutes: Int)
                               pollingEnabled: false, defaults: defaults)
     #expect(model.paceMetricHelp == "Recent usage rate: 1.28%/hour\nRemaining rate: 50.8%/hour")
     #expect(stale.paceMetricLabel == "Unavailable")
+    #expect(stale.hourlyRates == nil)
     #expect(stale.paceMetricHelp == "Rate unavailable")
     #expect(stale.paceMetricValue == nil)
 

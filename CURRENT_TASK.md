@@ -1,5 +1,12 @@
 # Current task — 2026-12-02
 
+Codex Pace 2.6.5 shows the recent usage and remaining hourly rates in the
+History legend. Native 1× and 2× previews showed 14.3%/h and 4.46%/h on
+one line. A measuring-pace preview showed the chart keys alone. The previews
+and full 123-test passing log are in the existing `.build/history-hourly-rates*` files.
+
+## Previous task — 2026-12-02
+
 Codex Pace 2.6.4 uses the first chart click to focus the window. In a native
 preview on macOS 27.2.1, a mouse click from another active app focused the
 preview and preserved each of the four chart modes. The next click advanced

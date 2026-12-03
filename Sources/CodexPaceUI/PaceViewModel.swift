@@ -1,6 +1,15 @@
 import CodexPaceCore
 import Foundation
 
+struct PaceHourlyRates {
+    let recentPercent: String
+    let remainingPercent: String
+
+    var summary: String {
+        "Recent usage rate: \(recentPercent)/hour\nRemaining rate: \(remainingPercent)/hour"
+    }
+}
+
 public struct DurationFields: Equatable, Sendable {
     public let days: Int
     public let hours: Int
@@ -314,22 +323,21 @@ public final class PaceViewModel: ObservableObject {
         paceEstimate?.reductionText
     }
 
+    var hourlyRates: PaceHourlyRates? {
+        guard let estimate = paceEstimate else { return nil }
+        func percent(_ value: Double) -> String {
+            "\(value.formatted(.number.precision(.significantDigits(1...3))))%"
+        }
+        return PaceHourlyRates(recentPercent: percent(estimate.percentUsedPerSecond * 3_600),
+                               remainingPercent: percent(estimate.remainingPercent * 3_600 / estimate.activeSeconds))
+    }
+
     var paceMetricHelp: String {
-        guard let estimate = paceEstimate else {
-            if snapshot?.weeklyWindow.usageRemainingPercent == 0 { return "Weekly usage left: 0%" }
-            if plannedIdleSeconds > 0 && activeTimeRemainingSeconds == 0 { return "Active time left: 0h" }
-            guard hasCurrentUsageReading, activeTimeRemainingSeconds > 0 else { return "Rate unavailable" }
-            return "Measuring pace (15 min minimum)"
-        }
-        func number(_ value: Double) -> String {
-            value.formatted(.number.precision(.significantDigits(1...3)))
-        }
-        let recent = number(estimate.percentUsedPerSecond * 3_600)
-        let target = number(estimate.remainingPercent * 3_600 / estimate.activeSeconds)
-        return """
-        Recent usage rate: \(recent)%/hour
-        Remaining rate: \(target)%/hour
-        """
+        if let hourlyRates { return hourlyRates.summary }
+        if snapshot?.weeklyWindow.usageRemainingPercent == 0 { return "Weekly usage left: 0%" }
+        if plannedIdleSeconds > 0 && activeTimeRemainingSeconds == 0 { return "Active time left: 0h" }
+        guard hasCurrentUsageReading, activeTimeRemainingSeconds > 0 else { return "Rate unavailable" }
+        return "Measuring pace (15 min minimum)"
     }
 
     public var zeroUsageCatchUpText: String? {

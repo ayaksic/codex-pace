@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.5 — 2026-12-02
+
+- Show the recent usage rate and remaining hourly budget in the History chart legend when a pace estimate is available.
+
 ## 2.6.4 — 2026-12-02
 
 - Clicking the chart in an unfocused window brings Codex Pace forward. Click again to cycle to the next chart.

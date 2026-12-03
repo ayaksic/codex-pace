@@ -20,6 +20,7 @@ struct WeeklyHistoryChart: View {
     let stoppingTime: Date
     let now: Date
     let scale: CGFloat
+    let hourlyRates: PaceHourlyRates?
 
     func evenPacePercent(at date: Date) -> Double {
         let duration = stoppingTime.timeIntervalSince(snapshot.weeklyWindow.startedAt)
@@ -59,12 +60,7 @@ struct WeeklyHistoryChart: View {
         let start = self.start
         let windowStart = snapshot.weeklyWindow.startedAt
         VStack(alignment: .leading, spacing: PaceMenuLayout.pairGap * scale) {
-            HStack(spacing: 9 * scale) {
-                Text("History").fontWeight(.semibold)
-                Label("Previous", systemImage: "square.fill").foregroundStyle(PaceColors.secondary)
-                Label("Current", systemImage: "circle.fill").foregroundStyle(PaceColors.usage)
-                Label("Even pace \(evenPaceText)", systemImage: "line.diagonal").foregroundStyle(PaceColors.time)
-            }
+            legend
             Canvas { context, size in
                 let chart = CGRect(x: 27 * scale, y: 12 * scale,
                     width: size.width - 66 * scale, height: size.height - 27 * scale)
@@ -152,6 +148,44 @@ struct WeeklyHistoryChart: View {
         .font(.system(size: 10 * scale))
     }
 
+    private func legendKey(_ title: String, symbol: String, color: Color) -> some View {
+        HStack(spacing: 2 * scale) {
+            Image(systemName: symbol)
+            Text(title)
+        }
+        .foregroundStyle(color)
+    }
+
+    private var legendKeys: some View {
+        HStack(spacing: 5 * scale) {
+            Text("History").fontWeight(.semibold)
+            legendKey("Previous", symbol: "square.fill", color: PaceColors.secondary)
+            legendKey("Current", symbol: "circle.fill", color: PaceColors.usage)
+            legendKey("Even pace \(evenPaceText)", symbol: "line.diagonal", color: PaceColors.time)
+        }
+    }
+
+    @ViewBuilder private var legend: some View {
+        if let hourlyRates {
+            let rates = HStack(spacing: 6 * scale) {
+                Text("Recent \(hourlyRates.recentPercent)/h")
+                Text("Remaining \(hourlyRates.remainingPercent)/h")
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6 * scale) {
+                    legendKeys
+                    rates
+                }
+                VStack(alignment: .leading, spacing: PaceMenuLayout.pairGap * scale) {
+                    legendKeys
+                    rates
+                }
+            }
+        } else {
+            legendKeys
+        }
+    }
+
     private func status(hasReadings: Bool) -> String? {
         guard let history else { return "Loading local readings…" }
         if history.isPartial { return "Some local session logs could not be read." }
@@ -165,6 +199,7 @@ struct WeeklyHistoryChart: View {
         if now >= snapshot.weeklyWindow.startedAt {
             description += " Even pace: \(evenPaceText)."
         }
+        if let hourlyRates { description += " " + hourlyRates.summary }
         return description
     }
 }
