@@ -10,6 +10,8 @@ struct RecentUsage: Codable {
         let usedPercent: Double
     }
 
+    var guidance: PaceGuidanceHistory?
+
     private let accountID: String?
     private var resetsAt: Date
     private var readings: [Reading]

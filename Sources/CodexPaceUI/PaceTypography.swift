@@ -8,6 +8,7 @@ public enum PaceTypography {
     static let rowFont = Font.system(size: 14, weight: .medium)
     static let rowLineReference = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789:.,·%-+—"
     static let metricLineReference = "+-0123456789.%—"
+    static let metricLineMetrics = PaceTextLineMetrics(font: metricNativeFont(size: 34), reference: metricLineReference)
     static let rowLineMetrics = PaceTextLineMetrics(font: rowNativeFont, reference: rowLineReference)
 
     static func metricNativeFont(size: CGFloat, name: String = "Seravek-Medium") -> NSFont {

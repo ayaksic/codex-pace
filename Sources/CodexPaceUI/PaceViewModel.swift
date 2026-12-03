@@ -184,16 +184,21 @@ public final class PaceViewModel: ObservableObject {
             defaults.removeObject(forKey: Self.manualResetAtKey)
         }
 
-        if snapshot != nil { clearInvalidIdlePlan() }
+        if snapshot != nil {
+            clearInvalidIdlePlan()
+            updatePaceGuidance()
+        }
         guard pollingEnabled else { return }
         Task { await refresh() }
         Task { await checkForUpdates() }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                let previousDeadline = self.plannedStoppingTime
                 self.now = Date()
                 self.clearExpiredManualResetIfNeeded()
                 self.clearInvalidIdlePlan()
+                if self.plannedStoppingTime != previousDeadline { self.updatePaceGuidance() }
                 if self.isAutoRefreshDue(at: self.now) {
                     await self.refresh()
                 }
@@ -306,7 +311,7 @@ public final class PaceViewModel: ObservableObject {
     }
 
     public var paceText: String {
-        if paceMetricState == .onPace { return paceMetricLabel }
+        if paceGuidance == .onPace { return paceMetricLabel }
         guard let paceMetricValue else { return paceMetricLabel }
         return "\(paceMetricLabel) (\(paceMetricValue))"
     }
@@ -315,12 +320,39 @@ public final class PaceViewModel: ObservableObject {
         if snapshot?.weeklyWindow.usageRemainingPercent == 0 { return "Stopped" }
         if plannedIdleSeconds > 0 && activeTimeRemainingSeconds == 0 { return "No active time" }
         guard hasCurrentUsageReading, activeTimeRemainingSeconds > 0 else { return "Unavailable" }
-        guard let slowdown = paceEstimate?.slowdownPercent else { return "Measuring pace" }
-        return slowdown > 0 ? "Slow down" : "On pace"
+        return paceGuidance?.rawValue ?? "Measuring pace"
     }
 
     public var paceMetricValue: String? {
-        paceEstimate?.reductionText
+        guard let guidance = displayedGuidance else { return nil }
+        switch guidance.state {
+        case .slowDown:
+            let reduction = (1 - 1 / guidance.rateRatio) * 100
+            return "\(Int(reduction.rounded(.up)))%"
+        case .onPace: return "0%"
+        case .catchingUp, .speedUp:
+            return "\(abs(guidance.position).formatted(.number.precision(.fractionLength(0...1)))) pt"
+        }
+    }
+
+    private var displayedGuidance: PaceGuidanceHistory? {
+        guard paceEstimate != nil else { return nil }
+        return recentUsage?.guidance
+    }
+
+    var paceGuidance: PaceGuidance? { displayedGuidance?.state }
+
+    var paceBadgeHelp: String {
+        let meaning: String
+        switch paceGuidance {
+        case .catchingUp: meaning = "Percentage points below even pace"
+        case .speedUp: meaning = "Percentage points above even pace"
+        case .slowDown: meaning = "Reduction in hourly usage needed"
+        case .onPace: meaning = "No reduction needed"
+        default: return paceMetricHelp
+        }
+        let hold = displayedGuidance?.isConfirmingChange == true ? "\nConfirming a rate change (10 min)" : ""
+        return meaning + hold + "\n" + paceMetricHelp
     }
 
     var hourlyRates: PaceHourlyRates? {
@@ -329,7 +361,7 @@ public final class PaceViewModel: ObservableObject {
             "\(value.formatted(.number.precision(.significantDigits(1...3))))%"
         }
         return PaceHourlyRates(recentPercent: percent(estimate.percentUsedPerSecond * 3_600),
-                               remainingPercent: percent(estimate.remainingPercent * 3_600 / estimate.activeSeconds))
+                               remainingPercent: percent(estimate.affordableRate * 3_600))
     }
 
     var paceMetricHelp: String {
@@ -455,9 +487,10 @@ public final class PaceViewModel: ObservableObject {
         return weeklyWindow.usageRemainingPercent - weeklyWindow.timeRemainingPercent(at: now)
     }
 
+    /// Instantaneous rate state for timing projections. The badge uses confirmed guidance.
     public var paceMetricState: PaceState? {
-        guard let slowdown = paceEstimate?.slowdownPercent else { return nil }
-        return slowdown > 0 ? .behind : .onPace
+        guard let estimate = paceEstimate else { return nil }
+        return estimate.rateRatio > 1 ? .behind : .onPace
     }
 
     private var hasCurrentUsageReading: Bool {
@@ -473,8 +506,8 @@ public final class PaceViewModel: ObservableObject {
         var runoutInterval: TimeInterval {
             percentUsedPerSecond == 0 ? .infinity : remainingPercent / percentUsedPerSecond
         }
-        var slowdownPercent: Double { max(0, 1 - runoutInterval / activeSeconds) * 100 }
-        var reductionText: String { "\(Int(slowdownPercent.rounded(.up)))%" }
+        var affordableRate: Double { remainingPercent / activeSeconds }
+        var rateRatio: Double { percentUsedPerSecond / affordableRate }
     }
 
     private var paceEstimate: PaceEstimate? {
@@ -608,6 +641,7 @@ public final class PaceViewModel: ObservableObject {
         manualResetAt = date
         defaults.set(date, forKey: Self.manualResetAtKey)
         clearInvalidIdlePlan()
+        updatePaceGuidance()
         if let usageRemainingPercent = snapshot?.weeklyWindow.usageRemainingPercent {
             rememberWeeklyUsageRemainingPercent(usageRemainingPercent)
         }
@@ -617,6 +651,7 @@ public final class PaceViewModel: ObservableObject {
         manualResetAt = nil
         defaults.removeObject(forKey: Self.manualResetAtKey)
         clearInvalidIdlePlan()
+        updatePaceGuidance()
     }
 
     /// A manual budget of idle time still ahead, scoped to this account and usage window.
@@ -675,6 +710,7 @@ public final class PaceViewModel: ObservableObject {
                             resetAt: snapshot.weeklyWindow.resetsAt,
                             accountID: snapshot.accountID, usedPercent: snapshot.weeklyWindow.usedPercent)
         idlePlan = plan
+        updatePaceGuidance()
         if let data = try? JSONEncoder().encode(plan) {
             defaults.set(data, forKey: Self.idlePlanKey)
         }
@@ -682,6 +718,7 @@ public final class PaceViewModel: ObservableObject {
 
     public func clearPlannedIdleTime() {
         idlePlan = nil
+        updatePaceGuidance()
         defaults.removeObject(forKey: Self.idlePlanKey)
     }
 
@@ -743,6 +780,8 @@ public final class PaceViewModel: ObservableObject {
         snapshot = freshSnapshot
         self.now = now
         clearInvalidIdlePlan()
+        updatePaceGuidance()
+        persistRecentUsage(for: freshSnapshot)
         if shouldAlert, let accountID = freshSnapshot.accountID {
             if let creditConsumptionAlert {
                 creditConsumptionAlert()
@@ -762,6 +801,24 @@ public final class PaceViewModel: ObservableObject {
         } else {
             recentUsage?.record(snapshot)
         }
+    }
+
+    private func updatePaceGuidance() {
+        guard let snapshot, let estimate = paceEstimate, let deadline = plannedStoppingTime else {
+            recentUsage?.guidance = nil
+            return
+        }
+        let date = snapshot.fetchedAt
+        let position = estimate.remainingPercent - snapshot.weeklyWindow.evenPacePercent(at: date, stoppingAt: deadline)
+        if recentUsage?.guidance == nil {
+            recentUsage?.guidance = PaceGuidanceHistory(position: position, rateRatio: estimate.rateRatio, deadline: deadline, at: date)
+        } else {
+            recentUsage?.guidance?.record(position: position, rateRatio: estimate.rateRatio, deadline: deadline, at: date,
+                                          maximumReadingGap: 2 * autoRefreshInterval)
+        }
+    }
+
+    private func persistRecentUsage(for snapshot: PaceSnapshot) {
         if let accountID = snapshot.accountID, !accountID.isEmpty,
            let recentUsage, let data = try? JSONEncoder().encode(recentUsage) {
             defaults.set(data, forKey: Self.recentUsageKey)

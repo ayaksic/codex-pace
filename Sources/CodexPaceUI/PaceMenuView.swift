@@ -239,7 +239,7 @@ public struct PaceMenuView: View {
             MetricView(label: model.paceMetricLabel, value: model.paceMetricValue ?? "—", color: headerColor)
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .combine)
-                .help(model.paceMetricHelp)
+                .help(model.paceBadgeHelp)
                 .overlay(alignment: .leading) { metricDivider }
         }
     }
@@ -517,22 +517,18 @@ public struct PaceMenuView: View {
     }
 
     private var headerColor: Color {
-        guard let state = model.paceMetricState else { return PaceColors.secondary }
-        return statusColor(state)
+        switch model.paceGuidance {
+        case .slowDown: PaceColors.warning
+        case .catchingUp: .teal
+        case .onPace, .speedUp: PaceColors.success
+        case nil: PaceColors.secondary
+        }
     }
 
     private var displayScale: CGFloat {
         scaleOverride ?? (isLargeDisplay ? 2 : 1)
     }
 
-    private func statusColor(_ state: PaceState) -> Color {
-        switch state {
-        case .ahead, .onPace:
-            PaceColors.success
-        case .behind:
-            PaceColors.warning
-        }
-    }
 }
 
 struct CreditExpirationEditor: View {
@@ -805,10 +801,21 @@ private struct MetricView: View {
     let color: Color
 
     var body: some View {
+        let numberBaseline = PaceTypography.metricLineMetrics.top * scale
         VStack(spacing: PaceMenuLayout.pairGap * scale) {
-            PaceInkText(value: value, font: PaceTypography.metricNativeFont(size: 34), tracking: 0.5,
-                        lineReference: PaceTypography.metricLineReference)
-                .foregroundStyle(color)
+            HStack(spacing: 3 * scale) {
+                let hasPointUnit = value.hasSuffix(" pt")
+                PaceInkText(value: hasPointUnit ? String(value.dropLast(3)) : value,
+                            font: PaceTypography.metricNativeFont(size: 34), tracking: 0.5,
+                            lineReference: PaceTypography.metricLineReference)
+                if hasPointUnit {
+                    PaceInkText(value: "pt", font: PaceTypography.metricNativeFont(size: 20), lineReference: "pt")
+                }
+            }
+            .foregroundStyle(color)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(value)
+            .alignmentGuide(.firstTextBaseline) { _ in numberBaseline }
             Text(label.lowercased()).font(.system(size: 10 * scale, weight: .medium)).foregroundStyle(color)
                 // Keep the preset's original line box as native font leading changes with size.
                 .frame(height: 13 * scale)

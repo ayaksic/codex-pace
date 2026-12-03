@@ -25,6 +25,13 @@ public struct UsageWindow: Codable, Equatable, Sendable {
         return Self.clamp(resetsAt.timeIntervalSince(date) / durationSeconds * 100)
     }
 
+    /// The History chart's even-pace line from the reported window start to the active deadline.
+    public func evenPacePercent(at date: Date, stoppingAt deadline: Date) -> Double {
+        let duration = deadline.timeIntervalSince(startedAt)
+        guard duration > 0 else { return 0 }
+        return 100 * min(1, max(0, deadline.timeIntervalSince(date) / duration))
+    }
+
     public func timeRemainingPercentageText(at date: Date) -> String {
         Self.formattedTimeRemainingPercent(timeRemainingPercent(at: date))
     }

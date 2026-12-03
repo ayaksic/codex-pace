@@ -9,9 +9,19 @@ with the percentage of the current seven-day window remaining.
 
 Codex Pace opens as a regular Dock app with one main window. The menu bar also
 shows `usage / time`, so `82% / 83.0%` means 82% of usage and roughly 83% of
-the week remain. The top row uses the same order. The right-hand percentage shows
-how much to cut recent usage per hour to reach the pacing deadline. **Slow down 28%**
-means using about 28% less per hour. **On pace** shows 0% when the recent rate can last.
+the week remain. The top row uses the same order. The right-hand badge compares your remaining allowance with
+the History chart’s even-pace line and your recent hourly usage with the hourly budget through the pacing deadline.
+
+- **Slow down** takes priority when recent usage exceeds the budget. The percentage is the reduction needed.
+- **Catching up** means the rate is sustainable and the allowance is at least 3 percentage points below even pace.
+- **Speed up** means the allowance is at least 3 points above even pace and recent usage is at least 10% below budget.
+- **On pace** covers the other sustainable rates and shows 0% reduction.
+
+Catching up and Speed up show the size of the gap in percentage points. A change driven by the recent
+rate needs 10 minutes of confirming readings. The first usable estimate, a change in weekly position
+alone, or an edited pacing deadline can set the badge immediately. The chart rates and runout projection
+continue to use the latest reading.
+
 Codex Pace measures up to an hour of its own readings in the current allowance
 window. It shows **Measuring pace** until it has at least 15 minutes of readings.
 It keeps recent readings for the same identified account across relaunches.

@@ -23,9 +23,7 @@ struct WeeklyHistoryChart: View {
     let hourlyRates: PaceHourlyRates?
 
     func evenPacePercent(at date: Date) -> Double {
-        let duration = stoppingTime.timeIntervalSince(snapshot.weeklyWindow.startedAt)
-        guard duration > 0 else { return 0 }
-        return 100 * min(1, max(0, stoppingTime.timeIntervalSince(date) / duration))
+        snapshot.weeklyWindow.evenPacePercent(at: date, stoppingAt: stoppingTime)
     }
 
     private var evenPaceText: String {

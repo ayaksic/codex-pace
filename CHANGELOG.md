@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.0 — 2026-12-03
+
+- Combine weekly position and recent usage in four pace states. Confirm rate-driven changes for 10 minutes and show the distance from even pace when catching up or able to speed up.
+
 ## 2.6.5 — 2026-12-02
 
 - Show the recent usage rate and remaining hourly budget in the History chart legend when a pace estimate is available.

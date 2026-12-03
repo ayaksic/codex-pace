@@ -1,4 +1,13 @@
-# Current task — 2026-12-02
+# Current task — 2026-12-03
+
+Codex Pace 2.7.0 implements four-state pace guidance locally. The screenshot
+fixture renders “19.5 pt / catching up” at 74% usage left, 93.5% week left,
+0%/h recent usage, and a remaining budget of 0.471%/h. The 2× native History
+preview confirmed the badge and alignment. All 127 Swift tests passed, including
+threshold boundaries, relaunch during the 10-minute hold, and interrupted observations.
+The full test log is in the existing `.build/four-state-tests.log`.
+
+## Previous task — 2026-12-02
 
 Codex Pace 2.6.5 shows the recent usage and remaining hourly rates in the
 History legend. Native 1× and 2× previews showed 14.3%/h and 4.46%/h on
