@@ -8,6 +8,12 @@ struct APICreditRecord: Codable, Equatable {
     let checkedAt: Date
     var lastReminderAt: Date?
 
+    var withoutReminder: Self {
+        var value = self
+        value.lastReminderAt = nil
+        return value
+    }
+
     var expiration: CreditExpirationNote? { expirationDay.flatMap(CreditExpirationNote.init) }
     var balanceText: String { balance.formatted(.currency(code: "USD").locale(Locale(identifier: "en_US"))) }
 

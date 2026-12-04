@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.0 — 2026-12-03
+
+- Sync API credits and reminder times, manual reset estimates, planned idle time and Codex credit expirations across Macs using iCloud key-value storage. Review conflicting existing values in Pace.
+
 ## 2.8.0 — 2026-12-03
 
 - Track a manually checked USD API credit balance and optional expiration on Upcoming Dates. During the final seven days, Pace reminds you at most once every 24 hours to check a stale positive balance.

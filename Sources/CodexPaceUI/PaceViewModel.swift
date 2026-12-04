@@ -72,12 +72,11 @@ enum ExpirationRow: Identifiable, Equatable {
 
 @MainActor
 public final class PaceViewModel: ObservableObject {
-    private struct IdlePlan: Codable {
-        let seconds: TimeInterval
-        let resetAt: Date
-        let accountID: String?
-        let usedPercent: Double
-    }
+    @Published var syncStatus = "Local settings"
+    @Published var canResumeOriginalAccount = false
+    @Published var syncConflicts: [SettingConflict] = []
+    private(set) var settingsSync: PaceSettingsSync?
+    private var sharedReminderAt: Date?
     private static let idlePlanKey = "plannedIdleTime"
     @Published private var idlePlan: IdlePlan?
     private struct UsageResetReading: Codable {
@@ -93,6 +92,8 @@ public final class PaceViewModel: ObservableObject {
     private static let usageResetReadingKey = "usageResetReading"
     private static let creditConsumptionSnoozeUntilKey = "creditConsumptionSnoozeUntil"
     private static let updateCheckInterval: TimeInterval = 6 * 60 * 60
+    // An old local reading cannot establish that a reset happened after a peer's edit.
+    private static let importedResetEditKey = "importedManualResetEditTime"
     private static let manualResetAtKey = "manualResetAt"
     private static let lastWeeklyUsageRemainingPercentKey = "lastWeeklyUsageRemainingPercent"
     private static let recentUsageKey = "recentWeeklyUsage"
@@ -137,6 +138,7 @@ public final class PaceViewModel: ObservableObject {
         snapshot: PaceSnapshot? = nil,
         now: Date = Date(),
         pollingEnabled: Bool = true,
+        enableCloudSync: Bool = false,
         defaults: UserDefaults = .standard,
         appBuildInfo: AppBuildInfo = AppBuildInfo(),
         snapshotProvider: @escaping @Sendable () async throws -> PaceSnapshot = {
@@ -194,6 +196,11 @@ public final class PaceViewModel: ObservableObject {
             defaults.removeObject(forKey: Self.manualResetAtKey)
         }
 
+        self.sharedReminderAt = apiCredit?.lastReminderAt
+        if enableCloudSync {
+            settingsSync = PaceSettingsSync.live(model: self, defaults: defaults)
+            settingsSync?.refresh()
+        }
         if snapshot != nil {
             clearInvalidIdlePlan()
             updatePaceGuidance()
@@ -230,13 +237,16 @@ public final class PaceViewModel: ObservableObject {
                                      checkedAt: refreshed ? now : apiCredit?.checkedAt ?? now,
                                      lastReminderAt: apiCredit?.lastReminderAt)
         storeAPICredit(record)
+        settingsSync?.record(.credit(record.withoutReminder), for: .apiCredit, at: now)
     }
 
     func checkAPICreditReminder(at date: Date) {
-        guard var record = apiCredit, record.reminderDue(at: date) else { return }
+        guard !syncConflicts.contains(where: { $0.key == .apiCredit }), var record = apiCredit, record.reminderDue(at: date) else { return }
         record.lastReminderAt = date
+        sharedReminderAt = date
         storeAPICredit(record)
-        apiCreditReminder(self)
+        settingsSync?.record(.reminder(date), for: .reminder, at: date)
+        if apiCredit?.lastReminderAt == date, apiCredit?.needsCheck(at: date) == true { apiCreditReminder(self) }
     }
 
     private func storeAPICredit(_ record: APICreditRecord) {
@@ -271,11 +281,13 @@ public final class PaceViewModel: ObservableObject {
     public func setCreditExpirationNote(_ note: CreditExpirationNote) {
         creditExpirationNote = note
         defaults.set(note.isoDate, forKey: Self.creditExpirationNoteKey)
+        settingsSync?.record(.expiration(note.isoDate), for: .creditExpiration, at: now)
     }
 
     public func removeCreditExpirationNote() {
         creditExpirationNote = nil
         defaults.removeObject(forKey: Self.creditExpirationNoteKey)
+        settingsSync?.record(.cleared, for: .creditExpiration, at: now)
     }
 
     public var appUpdateStatusText: String {
@@ -673,7 +685,9 @@ public final class PaceViewModel: ObservableObject {
     public func setManualResetAt(_ date: Date) {
         guard date > now else { return }
         manualResetAt = date
+        defaults.removeObject(forKey: Self.importedResetEditKey)
         defaults.set(date, forKey: Self.manualResetAtKey)
+        settingsSync?.record(.reset(date), for: .manualReset, at: now)
         clearInvalidIdlePlan()
         updatePaceGuidance()
         if let usageRemainingPercent = snapshot?.weeklyWindow.usageRemainingPercent {
@@ -682,8 +696,11 @@ public final class PaceViewModel: ObservableObject {
     }
 
     public func clearManualReset() {
+        guard manualResetAt != nil else { return }
         manualResetAt = nil
+        defaults.removeObject(forKey: Self.importedResetEditKey)
         defaults.removeObject(forKey: Self.manualResetAtKey)
+        settingsSync?.record(.cleared, for: .manualReset, at: now)
         clearInvalidIdlePlan()
         updatePaceGuidance()
     }
@@ -713,6 +730,7 @@ public final class PaceViewModel: ObservableObject {
            let currentAccount = snapshot.accountID, !currentAccount.isEmpty,
            savedAccount != currentAccount { return true }
         let window = snapshot.weeklyWindow
+        if let created = plan.createdAt, snapshot.fetchedAt < created { return false }
         if plan.usedPercent > 0 && window.usedPercent == 0 { return true }
         // Recognize a completed weekly rollover even if usage has already resumed
         // before the first reading. A small correction to the deadline cannot do this.
@@ -742,23 +760,31 @@ public final class PaceViewModel: ObservableObject {
         guard hours > 0 else { clearPlannedIdleTime(); return }
         let plan = IdlePlan(seconds: hours * 3_600,
                             resetAt: snapshot.weeklyWindow.resetsAt,
-                            accountID: snapshot.accountID, usedPercent: snapshot.weeklyWindow.usedPercent)
+                            accountID: snapshot.accountID, usedPercent: snapshot.weeklyWindow.usedPercent, createdAt: now)
         idlePlan = plan
         updatePaceGuidance()
         if let data = try? JSONEncoder().encode(plan) {
             defaults.set(data, forKey: Self.idlePlanKey)
+            settingsSync?.record(.idle(plan), for: .idlePlan, at: now)
         }
     }
 
     public func clearPlannedIdleTime() {
+        guard idlePlan != nil else { return }
         idlePlan = nil
         updatePaceGuidance()
         defaults.removeObject(forKey: Self.idlePlanKey)
+        settingsSync?.record(.cleared, for: .idlePlan, at: now)
     }
 
     private func clearInvalidIdlePlan() {
         // A relaunch may take several timer ticks to fetch its first reading.
         guard snapshot != nil else { return }
+        if let planAccount = idlePlan?.accountID, let account = snapshot?.accountID,
+           !planAccount.isEmpty, !account.isEmpty, planAccount != account, settingsSync != nil {
+            // Another account on this Mac cannot retire the shared account’s idle plan.
+            return
+        }
         if isIdlePlanInvalid { clearPlannedIdleTime() }
     }
 
@@ -796,17 +822,29 @@ public final class PaceViewModel: ObservableObject {
            freshSnapshot.fetchedAt < snapshot.fetchedAt { return }
         errorMessage = nil
         let usageRemainingPercent = freshSnapshot.weeklyWindow.usageRemainingPercent
-        if isManualResetActive,
+        let importedEdit = defaults.object(forKey: Self.importedResetEditKey) as? Date
+        let resetAfterEstimate = importedEdit.map { freshSnapshot.weeklyWindow.startedAt >= $0 } ?? true
+        if isManualResetActive, resetAfterEstimate,
            let lastWeeklyUsageRemainingPercent,
            lastWeeklyUsageRemainingPercent < 100,
            usageRemainingPercent == 100 {
             clearManualReset()
         }
 
+        if let importedEdit, freshSnapshot.fetchedAt >= importedEdit {
+            defaults.removeObject(forKey: Self.importedResetEditKey)
+        }
         let shouldAlert = shouldAlertForCreditConsumption(freshSnapshot, now: now)
         let didResetUsage = shouldAlertForUsageReset(freshSnapshot)
         if didResetUsage || ((snapshot?.weeklyWindow.usedPercent ?? 0) > 0 && freshSnapshot.weeklyWindow.usedPercent == 0) {
-            clearPlannedIdleTime()
+            let matchingAccount = settingsSync == nil || idlePlan?.accountID == nil || idlePlan?.accountID == freshSnapshot.accountID
+            if let plan = idlePlan, matchingAccount, (plan.createdAt ?? .distantPast) <= freshSnapshot.fetchedAt {
+                // A plan entered on the peer at 100% already belongs to the new week.
+                let alreadyReflectsReset = plan.usedPercent == 0
+                    && (snapshot?.fetchedAt ?? .distantPast) < (plan.createdAt ?? .distantPast)
+                    && freshSnapshot.weeklyWindow.startedAt < plan.resetAt
+                if !alreadyReflectsReset { clearPlannedIdleTime() }
+            }
             usageResetCount += 1
         }
         rememberWeeklyUsageRemainingPercent(usageRemainingPercent)
@@ -966,5 +1004,68 @@ public final class PaceViewModel: ObservableObject {
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
+    }
+}
+
+
+extension PaceViewModel {
+    var existingSharedSettings: [PaceSetting: PaceSettingValue] {
+        var values: [PaceSetting: PaceSettingValue] = [:]
+        if let apiCredit { values[.apiCredit] = .credit(apiCredit.withoutReminder) }
+        if let date = apiCredit?.lastReminderAt { values[.reminder] = .reminder(date) }
+        if let manualResetAt { values[.manualReset] = .reset(manualResetAt) }
+        if let idlePlan { values[.idlePlan] = .idle(idlePlan) }
+        if let creditExpirationNote { values[.creditExpiration] = .expiration(creditExpirationNote.isoDate) }
+        return values
+    }
+
+    func attachSettingsSync(_ store: any PaceCloudStore) {
+        settingsSync = PaceSettingsSync(model: self, defaults: defaults, cloud: store)
+        settingsSync?.refresh()
+    }
+
+    func applySharedSetting(_ change: SettingChange, for key: PaceSetting) {
+        switch (key, change.value) {
+        case (.apiCredit, .credit(var record)):
+            record.lastReminderAt = sharedReminderAt
+            if record != apiCredit { storeAPICredit(record) }
+        case (.reminder, .reminder(let date)):
+            sharedReminderAt = max(sharedReminderAt ?? date, date)
+            if var record = apiCredit, record.lastReminderAt != sharedReminderAt {
+                record.lastReminderAt = sharedReminderAt
+                storeAPICredit(record)
+            }
+        case (.creditExpiration, .expiration(let day)):
+            if creditExpirationNote?.isoDate != day, let note = CreditExpirationNote(day) { setCreditExpirationNote(note) }
+        case (.creditExpiration, .cleared):
+            if creditExpirationNote != nil { removeCreditExpirationNote() }
+        case (.manualReset, .reset(let date)):
+            if date > now {
+                if manualResetAt != date {
+                    setManualResetAt(date)
+                    if (snapshot?.fetchedAt ?? .distantPast) < change.date {
+                        defaults.set(change.date, forKey: Self.importedResetEditKey)
+                    }
+                }
+            } else { clearManualReset() }
+        case (.manualReset, .cleared): clearManualReset()
+        case (.idlePlan, .idle(let plan)):
+            if planWindowHasEnded(plan) {
+                clearPlannedIdleTime()
+                return
+            }
+            guard idlePlan != plan else { return }
+            idlePlan = plan
+            if let data = try? JSONEncoder().encode(plan) { defaults.set(data, forKey: Self.idlePlanKey) }
+            updatePaceGuidance()
+        case (.idlePlan, .cleared): clearPlannedIdleTime()
+        default: break
+        }
+    }
+
+    private func planWindowHasEnded(_ plan: IdlePlan) -> Bool {
+        guard let snapshot else { return false }
+        if let account = snapshot.accountID, let owner = plan.accountID, owner != account { return false }
+        return now >= plan.resetAt && snapshot.weeklyWindow.startedAt >= plan.resetAt
     }
 }

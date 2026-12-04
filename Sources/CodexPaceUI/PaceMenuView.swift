@@ -11,6 +11,7 @@ public struct PaceMenuView: View {
     @ObservedObject var model: PaceViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding private var isLargeDisplay: Bool
+    @State private var isChoosingSyncSettings = false
     @State private var isShowingCreditEditor = false
     @State private var isShowingBuildDetails = false
     @State private var isShowingResetEditor = false
@@ -63,6 +64,9 @@ public struct PaceMenuView: View {
                     } catch { return }
                 }
             }
+            .sheet(isPresented: $isChoosingSyncSettings) {
+                SettingsConflictView(model: model)
+            }
             .sheet(isPresented: $isShowingCreditEditor) {
                 CreditExpirationEditor(model: model)
             }
@@ -109,6 +113,9 @@ public struct PaceMenuView: View {
                 unavailable
             }
             VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
+                if !model.syncConflicts.isEmpty {
+                    Button("Choose settings to sync") { isChoosingSyncSettings = true }
+                }
                 if let snapshot = model.snapshot { details(snapshot) }
                 ForEach(model.visibleExpirationRows) { row in
                     switch row {

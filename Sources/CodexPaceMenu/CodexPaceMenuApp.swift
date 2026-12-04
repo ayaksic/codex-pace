@@ -8,7 +8,7 @@ private enum PaceWindow {
 
 @main
 struct CodexPaceMenuApp: App {
-    @StateObject private var model = PaceViewModel()
+    @StateObject private var model = PaceViewModel(enableCloudSync: true)
     @AppStorage("largeDisplayEnabled") private var isLargeDisplay = false
 
     var body: some Scene {

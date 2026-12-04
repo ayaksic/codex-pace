@@ -164,6 +164,20 @@ Use the dollar-sign toolbar button to track API credits. Open **Credit grants** 
 
 During the final seven calendar days, Pace opens a reminder when the positive balance was last checked at least 24 hours ago. Reminders run while Pace is open and the Mac is awake, resume on wake or relaunch, and occur at most once per 24 hours. A zero balance, missing date, or passed expiration suppresses reminders.
 
+## Sync settings between Macs
+
+A sync-enabled build automatically shares four settings via the same Apple Account on both Macs: the API credit record, expected reset, planned idle time and Codex credit expiration. The last credit reminder time also travels. A confirmation on either Mac refreshes the balance check on both after delivery. Two disconnected Macs can both remind before they exchange updates.
+
+Open the version button to check sync availability. **Choose settings to sync** appears in the window and menu if both Macs already hold conflicting values. Select the value to use on both, or decide later. Independent edits merge, including clears made while offline. For concurrent edits to the same setting after setup, the later edit time wins, with a stable tie-breaker. Idle plans retain their original Codex account and week. Usage readings, history, credentials, and window preferences stay local.
+
+The app needs iCloud Drive available for account identification and a macOS signing profile authorizing the **Key-value storage** capability for `com.andrew.codex-pace`. Use the same team and store identifier on both Macs. For development profiles, include both Macs' provisioning device IDs if distributing one bundle. The build checks the configured signing certificate, profile expiry, device eligibility and entitlements. It picks a matching profile from Xcode's provisioning directories. To select a specific profile, set its path with:
+
+```sh
+git config --local codexpace.iCloudProfile "/path/to/Codex Pace.provisionprofile"
+```
+
+Without a matching profile, builds continue to support local settings and identify that mode in build details. An explicitly configured invalid profile fails the build. A change of Apple Account pauses sync. If edits were made under a different account, the version popover lets you release them only after returning to the original account.
+
 ## Build
 
 ```sh

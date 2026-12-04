@@ -21,6 +21,10 @@ case "$installed_app" in
         ;;
 esac
 
+if [[ -f "$installed_app/Contents/embedded.provisionprofile" && ! -f "$built_app/Contents/embedded.provisionprofile" ]]; then
+    echo "Restore the iCloud signing profile before replacing the sync-enabled app." >&2
+    exit 1
+fi
 /usr/bin/ditto "$built_app" "$installed_app"
 /usr/bin/codesign --verify --deep --strict "$installed_app"
 

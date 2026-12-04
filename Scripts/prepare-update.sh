@@ -57,6 +57,9 @@ if ! /usr/bin/grep -qx 'Signature=adhoc' <<< "$signature"; then
     /usr/bin/codesign --verify --strict -R="$requirement" "$staged" ||
         fail "The update has a different signing identity. Check codexpace.signingIdentity in your checkout."
 fi
+if [[ -f "$installed_app/Contents/embedded.provisionprofile" && ! -f "$staged/Contents/embedded.provisionprofile" ]]; then
+    fail "Restore the iCloud signing profile before updating the sync-enabled app."
+fi
 plist="$staged/Contents/Info.plist"
 [[ "$(/usr/bin/plutil -extract CFBundleIdentifier raw "$plist")" == com.andrew.codex-pace &&
    "$(/usr/bin/plutil -extract CodexPaceSourceState raw "$plist")" == clean &&

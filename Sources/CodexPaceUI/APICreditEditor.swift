@@ -33,6 +33,7 @@ struct APICreditEditor: View {
     @ObservedObject var model: PaceViewModel
     let reminder: Bool
     let dismiss: () -> Void
+    @State private var openedRecord: APICreditRecord?
     @State private var amount: String
     @State private var date: String
 
@@ -40,11 +41,13 @@ struct APICreditEditor: View {
         self.model = model
         self.reminder = reminder
         self.dismiss = dismiss
+        _openedRecord = State(initialValue: model.apiCredit?.withoutReminder)
         _amount = State(initialValue: model.apiCredit?.balanceText ?? "")
         _date = State(initialValue: model.apiCredit?.expirationDay ?? "")
     }
 
     var body: some View {
+        let changedElsewhere = model.apiCredit?.withoutReminder != openedRecord
         let balance = APICreditRecord.parseBalance(amount)
         let expiration = CreditExpirationNote(date)
         let valid = balance != nil && (date.isEmpty || expiration != nil)
@@ -74,13 +77,19 @@ struct APICreditEditor: View {
             HStack {
                 Spacer()
                 Button("Cancel", action: dismiss).keyboardShortcut(.cancelAction)
-                Button(sameAmount ? (dateChanged ? "Save date" : "Confirm unchanged") : "Update balance") {
+                Button(changedElsewhere ? "Load updated balance" : sameAmount ? (dateChanged ? "Save date" : "Confirm unchanged") : "Update balance") {
+                    if changedElsewhere {
+                        openedRecord = model.apiCredit?.withoutReminder
+                        amount = openedRecord?.balanceText ?? ""
+                        date = openedRecord?.expirationDay ?? ""
+                        return
+                    }
                     guard let balance, valid else { return }
                     model.saveAPICredit(balance: balance, expiration: expiration, confirmBalance: !dateChanged || !sameAmount)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(!valid)
+                .disabled(!valid && !changedElsewhere)
             }
         }
         .padding(20)

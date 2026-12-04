@@ -1,5 +1,26 @@
 # Current task — 2026-12-03
 
+Codex Pace 2.9.0 implements iCloud key-value sync of manual API credits and
+reminder times, manual reset, planned idle time, and Codex credit expiration.
+Existing conflicting values remain available for a choice in the app. Offline
+updates, clears, sleep across a reset, relaunch, late deliveries, and account
+changes were exercised with independent synthetic stores.
+
+All 138 Swift tests and eight Python packaging/updater tests passed. Native
+rendering verified both values in the conflict sheet. Project-owned evidence
+in the existing `.build` directory includes `settings-sync-suite.log`,
+`settings-sync-packaging-tests.log`, `settings-sync-release-build.log` and
+`settings-sync-choice.png`. The reusable release bundle is in the existing
+`dist/Codex Pace.app`.
+
+The local 2.9.0 release build passed strict signature verification in local-only
+mode. No eligible iCloud provisioning profile was found on this Mac. A profile
+authorizing the app's key-value store, followed by actual two-Mac delivery,
+is still needed to qualify live sync. Installed Pace is 2.8.0. The changes are
+local to the checkout based on 25b1cd2.
+
+## Previous task — 2026-12-03
+
 Codex Pace 2.8.0 adds local USD API balance entry, an editable expiration marker,
 and once-per-24-hour stale balance reminders in the final seven calendar days.
 History now measures the 100% label before positioning its Y axis.

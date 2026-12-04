@@ -64,7 +64,15 @@ swift "$project_dir/Scripts/generate-icon.swift" \
     "$project_dir/Resources/AppIconSource.png" \
     "$resources_dir/AppIcon.icns"
 
-/usr/bin/codesign --force --sign "$signing_identity" "$app_bundle"
+sign_args=()
+icloud_profile="$(git -C "$project_dir" config --local --path --get codexpace.iCloudProfile || true)"
+entitlements_file="$(mktemp "$project_dir/.build/pace-entitlements.XXXXXX")"
+trap '/bin/rm -f "$entitlements_file"' EXIT
+python3 "$project_dir/Scripts/prepare-icloud-signing.py" "$contents_dir" "$entitlements_file" "$signing_identity" "$icloud_profile"
+if [[ -s "$entitlements_file" ]]; then
+    sign_args=(--entitlements "$entitlements_file" --generate-entitlement-der)
+fi
+/usr/bin/codesign --force --sign "$signing_identity" "${sign_args[@]}" "$app_bundle"
 codesign --verify --deep --strict "$app_bundle"
 
 echo "$app_bundle"

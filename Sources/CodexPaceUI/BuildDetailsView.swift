@@ -10,6 +10,14 @@ struct BuildDetailsView: View {
             Text("Build \(model.appBuildInfo.build) · \(model.appBuildInfo.shortRevision)")
                 .foregroundStyle(PaceColors.secondary)
                 .textSelection(.enabled)
+            Text(model.syncStatus)
+                .foregroundStyle(PaceColors.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if model.canResumeOriginalAccount {
+                Button("Sync edits with original iCloud account") {
+                    model.settingsSync?.resumeOriginalAccount()
+                }
+            }
             if case .notLatest = model.appUpdateStatus {
                 Button(model.isInstallingUpdate ? "Updating…" : "Update and Relaunch") {
                     Task { await model.updateAndRelaunch() }
