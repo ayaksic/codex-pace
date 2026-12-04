@@ -1,5 +1,13 @@
 # Current task — 2026-12-03
 
+Codex Pace 2.9.1 fixes Return in the API credits editor. The first submission
+saves the full amount shown in the field. Native editor tests with isolated
+preferences cover the final cent, a final digit that makes an amount valid,
+and rejection of a third decimal place. All 139 Swift tests and eight Python
+packaging and updater tests passed.
+
+## Previous task — 2026-12-03
+
 Codex Pace 2.9.0 implements iCloud key-value sync of manual API credits and
 reminder times, manual reset, planned idle time, and Codex credit expiration.
 Existing conflicting values remain available for a choice in the app. Offline

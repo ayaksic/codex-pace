@@ -46,13 +46,26 @@ struct APICreditEditor: View {
         _date = State(initialValue: model.apiCredit?.expirationDay ?? "")
     }
 
+    private var changedElsewhere: Bool { model.apiCredit?.withoutReminder != openedRecord }
+    private var balance: Decimal? { APICreditRecord.parseBalance(amount) }
+    private var expiration: CreditExpirationNote? { CreditExpirationNote(date) }
+    private var validDate: Bool { date.isEmpty || expiration != nil }
+    private var sameAmount: Bool { balance != nil && balance == model.apiCredit?.balance }
+    private var dateChanged: Bool { expiration?.isoDate != model.apiCredit?.expirationDay }
+
+    private func submit() {
+        if changedElsewhere {
+            openedRecord = model.apiCredit?.withoutReminder
+            amount = openedRecord?.balanceText ?? ""
+            date = openedRecord?.expirationDay ?? ""
+            return
+        }
+        guard let balance, validDate else { return }
+        model.saveAPICredit(balance: balance, expiration: expiration, confirmBalance: !dateChanged || !sameAmount)
+        dismiss()
+    }
+
     var body: some View {
-        let changedElsewhere = model.apiCredit?.withoutReminder != openedRecord
-        let balance = APICreditRecord.parseBalance(amount)
-        let expiration = CreditExpirationNote(date)
-        let valid = balance != nil && (date.isEmpty || expiration != nil)
-        let sameAmount = balance != nil && balance == model.apiCredit?.balance
-        let dateChanged = expiration?.isoDate != model.apiCredit?.expirationDay
         VStack(alignment: .leading, spacing: 12) {
             if reminder, let record = model.apiCredit, record.needsCheck(at: model.now), let expiry = record.expiration {
                 let days = expiry.daysRemaining(at: model.now)
@@ -74,22 +87,14 @@ struct APICreditEditor: View {
                 }
             }
             .textFieldStyle(.roundedBorder)
+            .onSubmit(submit)
             HStack {
                 Spacer()
                 Button("Cancel", action: dismiss).keyboardShortcut(.cancelAction)
-                Button(changedElsewhere ? "Load updated balance" : sameAmount ? (dateChanged ? "Save date" : "Confirm unchanged") : "Update balance") {
-                    if changedElsewhere {
-                        openedRecord = model.apiCredit?.withoutReminder
-                        amount = openedRecord?.balanceText ?? ""
-                        date = openedRecord?.expirationDay ?? ""
-                        return
-                    }
-                    guard let balance, valid else { return }
-                    model.saveAPICredit(balance: balance, expiration: expiration, confirmBalance: !dateChanged || !sameAmount)
-                    dismiss()
-                }
+                Button(changedElsewhere ? "Load updated balance" : sameAmount ? (dateChanged ? "Save date" : "Confirm unchanged") : "Update balance",
+                       action: submit)
                 .keyboardShortcut(.defaultAction)
-                .disabled(!valid && !changedElsewhere)
+                .disabled((balance == nil || !validDate) && !changedElsewhere)
             }
         }
         .padding(20)

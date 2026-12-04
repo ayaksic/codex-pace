@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.1 — 2026-12-03
+
+- Pressing Return in the API credits editor now saves the full amount on the first try, including the last cent entered.
+
 ## 2.9.0 — 2026-12-03
 
 - Sync API credits and reminder times, manual reset estimates, planned idle time and Codex credit expirations across Macs using iCloud key-value storage. Review conflicting existing values in Pace.
