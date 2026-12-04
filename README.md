@@ -49,7 +49,7 @@ allowance is exhausted. The current week ends at the next estimated or reported
 reset, where the projected 168-hour windows begin. The same date axis shows
 available banked reset expirations and the saved credit expiration. A banked reset expiration is a deadline to use it.
 Using it early can change the next reported reset and move the projected bands.
-Clicking the chart returns to Bars.
+Click the API credit expiration marker to edit the saved balance. Clicking elsewhere on the chart returns to Bars.
 
 Countdowns keep seconds visible and reserve fixed-width number columns without
 displaying leading zeroes. The next-update countdown appears in the toolbar;
@@ -159,6 +159,10 @@ missing or invalid balances show **Credits unavailable**, rather than zero.
 Click the expiration date (or **Set expiration** when absent) to save a local `YYYY-MM-DD` calendar date or remove it. The manually entered expiration date is independent of the total:
 credits can have different expirations. The countdown ends at **12:00 AM at the start of the selected date**, using this Mac’s time zone and daylight-saving rules. Passing the date shows a zero countdown and does not change the balance or remove the saved date. The visible balance uses whole credits at 1,000 or more and two decimals below 1,000; full source precision remains available in help text and is retained for alerts.
 New installations have no manually entered expiration date.
+
+Use the dollar-sign toolbar button to track API credits. Open **Credit grants** from the editor to check the balance, enter the amount in USD and optionally enter the expiration date. The API credit row shows the saved amount and opens the same editor. **Confirm unchanged** counts as a fresh check. Editing only the expiration date preserves the previous check time. The date is interpreted as midnight at the start of that day on this Mac.
+
+During the final seven calendar days, Pace opens a reminder when the positive balance was last checked at least 24 hours ago. Reminders run while Pace is open and the Mac is awake, resume on wake or relaunch, and occur at most once per 24 hours. A zero balance, missing date, or passed expiration suppresses reminders.
 
 ## Build
 

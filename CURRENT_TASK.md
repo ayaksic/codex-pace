@@ -1,5 +1,21 @@
 # Current task — 2026-12-03
 
+Codex Pace 2.8.0 adds local USD API balance entry, an editable expiration marker,
+and once-per-24-hour stale balance reminders in the final seven calendar days.
+History now measures the 100% label before positioning its Y axis.
+
+The native preview verified toolbar entry, saving a synthetic balance, reopening
+it from its timeline marker, and confirming it unchanged. The preview bundle
+was temporary and removed at exit. Native standard and double-size History
+renders showed the full 100% label. All 130 Swift tests passed, including
+reminder boundaries, receipts across relaunches, and date-only edits.
+The existing project-owned `.build` contains the test log
+`api-credit-and-history-tests-final.log` and the rendered `api-credit-dates.png`,
+`history-axis-standard.png` and `history-axis-double.png` for review.
+This is a local change based on 762eb69.
+
+## Previous task — 2026-12-03
+
 Codex Pace 2.7.0 implements four-state pace guidance locally. The screenshot
 fixture renders “19.5 pt / catching up” at 74% usage left, 93.5% week left,
 0%/h recent usage, and a remaining budget of 0.471%/h. The 2× native History

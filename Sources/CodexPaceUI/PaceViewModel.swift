@@ -50,11 +50,13 @@ public struct ResetCountdownTarget: Equatable, Sendable {
 }
 
 enum ExpirationRow: Identifiable, Equatable {
+    case apiCredits(Date?)
     case usageCredits(Date?)
     case bankedReset(RateLimitResetCredit)
 
     var id: String {
         switch self {
+        case .apiCredits: "api-credits"
         case .usageCredits: "usage-credits"
         case .bankedReset(let credit): "banked-reset-\(credit.id)"
         }
@@ -62,7 +64,7 @@ enum ExpirationRow: Identifiable, Equatable {
 
     var expiresAt: Date? {
         switch self {
-        case .usageCredits(let date): date
+        case .usageCredits(let date), .apiCredits(let date): date
         case .bankedReset(let credit): credit.expiresAt
         }
     }
@@ -94,6 +96,10 @@ public final class PaceViewModel: ObservableObject {
     private static let manualResetAtKey = "manualResetAt"
     private static let lastWeeklyUsageRemainingPercentKey = "lastWeeklyUsageRemainingPercent"
     private static let recentUsageKey = "recentWeeklyUsage"
+
+    private static let apiCreditKey = "manualAPICreditRecord"
+    @Published private(set) var apiCredit: APICreditRecord?
+    private let apiCreditReminder: @MainActor (PaceViewModel) -> Void
 
     public static let creditExpirationNoteKey = "usageCreditExpirationNote"
     @Published public private(set) var creditExpirationNote: CreditExpirationNote?
@@ -142,8 +148,12 @@ public final class PaceViewModel: ObservableObject {
         installUpdate: (@MainActor (String, String) async throws -> Void)? = nil,
         creditConsumptionAlert: (@MainActor () -> Void)? = nil,
         usageResetAlert: (@MainActor () -> Void)? = nil,
+        apiCreditReminder: (@MainActor (PaceViewModel) -> Void)? = nil,
         bankedResetWarning: (@MainActor ([BankedResetExpiryWarning], Bool) -> Void)? = nil
     ) {
+        self.apiCredit = defaults.data(forKey: Self.apiCreditKey)
+            .flatMap { try? JSONDecoder().decode(APICreditRecord.self, from: $0) }
+        self.apiCreditReminder = apiCreditReminder ?? { APICreditPanel.shared.show(model: $0, reminder: true) }
         self.snapshotProvider = snapshotProvider
         self.creditExpirationNote = defaults.string(forKey: Self.creditExpirationNoteKey).flatMap(CreditExpirationNote.init)
         self.snapshot = snapshot
@@ -196,6 +206,7 @@ public final class PaceViewModel: ObservableObject {
                 guard let self else { return }
                 let previousDeadline = self.plannedStoppingTime
                 self.now = Date()
+                self.checkAPICreditReminder(at: self.now)
                 self.clearExpiredManualResetIfNeeded()
                 self.clearInvalidIdlePlan()
                 if self.plannedStoppingTime != previousDeadline { self.updatePaceGuidance() }
@@ -210,6 +221,28 @@ public final class PaceViewModel: ObservableObject {
                 }
             }
         }
+    }
+
+    public func saveAPICredit(balance: Decimal, expiration: CreditExpirationNote?, confirmBalance: Bool) {
+        guard balance >= 0 else { return }
+        let refreshed = confirmBalance || balance != apiCredit?.balance
+        let record = APICreditRecord(balance: balance, expirationDay: expiration?.isoDate,
+                                     checkedAt: refreshed ? now : apiCredit?.checkedAt ?? now,
+                                     lastReminderAt: apiCredit?.lastReminderAt)
+        storeAPICredit(record)
+    }
+
+    func checkAPICreditReminder(at date: Date) {
+        guard var record = apiCredit, record.reminderDue(at: date) else { return }
+        record.lastReminderAt = date
+        storeAPICredit(record)
+        apiCreditReminder(self)
+    }
+
+    private func storeAPICredit(_ record: APICreditRecord) {
+        guard let data = try? JSONEncoder().encode(record) else { return }
+        defaults.set(data, forKey: Self.apiCreditKey)
+        apiCredit = record
     }
 
     public var usageCreditBalanceText: String {
@@ -633,6 +666,7 @@ public final class PaceViewModel: ObservableObject {
         let bankedCredits = availableBankedResetCount > 0 ? visibleBankedResetCredits : []
         let rows = [ExpirationRow.usageCredits(creditExpirationAt)]
             + bankedCredits.map(ExpirationRow.bankedReset)
+            + (apiCredit.map { [ExpirationRow.apiCredits($0.expiration?.midnight())] } ?? [])
         return rows.sorted { ($0.expiresAt ?? .distantFuture) < ($1.expiresAt ?? .distantFuture) }
     }
 

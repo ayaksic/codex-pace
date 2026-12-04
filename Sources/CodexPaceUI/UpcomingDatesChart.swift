@@ -5,7 +5,7 @@ struct UpcomingDateSchedule {
     static let week: TimeInterval = 7 * 86_400
 
     struct Event {
-        enum Kind { case now, reset, estimate, banked, credits }
+        enum Kind { case now, reset, estimate, banked, credits, apiCredits }
         let date: Date
         let kind: Kind
         let label: String
@@ -44,7 +44,11 @@ struct UpcomingDateSchedule {
             }
         }
         if let expiration = model.creditExpirationAt, expiration > model.now {
-            dated.append(Event(date: expiration, kind: .credits, label: "Credits expire"))
+            let label = model.apiCredit == nil ? "Credits expire" : "Codex credits expire"
+            dated.append(Event(date: expiration, kind: .credits, label: label))
+        }
+        if let record = model.apiCredit, let expiry = record.expiration?.midnight(), expiry > model.now {
+            dated.append(Event(date: expiry, kind: .apiCredits, label: "API credits expire"))
         }
         events = dated.sorted { $0.date < $1.date }
         start = currentWeek?.start ?? events.first?.date ?? model.now
@@ -84,6 +88,8 @@ struct UpcomingDateSchedule {
 struct UpcomingDatesChart: View {
     let schedule: UpcomingDateSchedule
     let scale: CGFloat
+    let advance: () -> Void
+    let editAPICredits: () -> Void
 
     // Both menu and window use the same fixed content width before magnification.
     private let width = PaceMenuLayout.width - 2 * (PaceMenuLayout.horizontalPadding + PaceMenuLayout.barInset)
@@ -100,6 +106,7 @@ struct UpcomingDatesChart: View {
         let x: CGFloat
         let labelX: CGFloat
         let lane: Int
+        let labelWidth: CGFloat
     }
 
     private func placeMarkers() -> [Marker] {
@@ -121,35 +128,77 @@ struct UpcomingDatesChart: View {
             }
             if lane == occupiedUntil.count { occupiedUntil.append(0) }
             occupiedUntil[lane] = left + labelWidth
-            return Marker(event: event, x: markerX, labelX: left + labelWidth / 2, lane: lane)
+            return Marker(event: event, x: markerX, labelX: left + labelWidth / 2, lane: lane, labelWidth: labelWidth)
         }
     }
 
     var body: some View {
         if schedule.events.isEmpty {
-            Text("No upcoming dates available.").foregroundStyle(.secondary)
-                .font(.system(size: 11 * scale)).padding(.vertical, 8 * scale)
+            Button(action: advance) {
+                Text("No upcoming dates available.").foregroundStyle(.secondary)
+                    .font(.system(size: 11 * scale)).padding(.vertical, 8 * scale)
+                    .frame(maxWidth: .infinity).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Show remaining usage and time bars")
         } else {
             let markers = placeMarkers()
             let lanes = (markers.map(\.lane).max() ?? 0) + 1
             let top = CGFloat((lanes + 1) / 2) * laneHeight + 4
             let band = schedule.anchor == nil ? 0 : bandHeight
-            Canvas { context, _ in
-                context.scaleBy(x: scale, y: scale)
-                if let currentWeek = schedule.currentWeek {
-                    drawCurrentWeek(currentWeek, in: context, top: top)
-                } else {
-                    let y = top + band / 2
-                    var rail = Path()
-                    rail.move(to: CGPoint(x: inset, y: y))
-                    rail.addLine(to: CGPoint(x: schedule.anchor.map(x) ?? width - inset, y: y))
-                    context.stroke(rail, with: .color(.secondary), lineWidth: 1)
+            ZStack(alignment: .topLeading) {
+                Button(action: advance) {
+                    Canvas { context, _ in
+                        context.scaleBy(x: scale, y: scale)
+                        if let currentWeek = schedule.currentWeek {
+                            drawCurrentWeek(currentWeek, in: context, top: top)
+                        } else {
+                            let y = top + band / 2
+                            var rail = Path()
+                            rail.move(to: CGPoint(x: inset, y: y))
+                            rail.addLine(to: CGPoint(x: schedule.anchor.map(x) ?? width - inset, y: y))
+                            context.stroke(rail, with: .color(.secondary), lineWidth: 1)
+                        }
+                        if let anchor = schedule.anchor {
+                            drawWeeks(context, from: anchor, top: top)
+                        }
+                        // A leader for a distant lane can pass through a nearer label.
+                        // Clip the leaders to the space between the label rectangles.
+                        var leaders = context
+                        var clearSpace = Path(CGRect(x: 0, y: 0, width: width,
+                                                     height: CGFloat(lanes) * laneHeight + band + 8))
+                        for marker in markers {
+                            clearSpace.addRect(CGRect(x: marker.labelX - marker.labelWidth / 2,
+                                                      y: labelCenter(marker, top: top, band: band) - 12,
+                                                      width: marker.labelWidth, height: 24))
+                        }
+                        leaders.clip(to: clearSpace, style: FillStyle(eoFill: true))
+                        for marker in markers {
+                            drawMarker(marker, in: context, leaders: leaders, top: top, band: band)
+                        }
+                    }
+                    .contentShape(Rectangle())
                 }
-                if let anchor = schedule.anchor {
-                    drawWeeks(context, from: anchor, top: top)
-                }
-                for marker in markers {
-                    drawMarker(marker, in: context, top: top, band: band)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Upcoming Dates")
+                .accessibilityValue(schedule.summary)
+                .accessibilityHint("Show remaining usage and time bars")
+                .help("Show remaining usage and time bars")
+                if let marker = markers.first(where: { $0.event.kind == .apiCredits }) {
+                    let edge = marker.lane.isMultiple(of: 2) ? top : top + band
+                    Button(action: editAPICredits) {
+                        Color.clear.frame(width: marker.labelWidth * scale, height: 25 * scale)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Update API credits")
+                    .help("Show API balance and last check")
+                    .position(x: marker.labelX * scale, y: labelCenter(marker, top: top, band: band) * scale)
+                    Color.clear.frame(width: 10 * scale, height: 10 * scale)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: editAPICredits)
+                        .position(x: marker.x * scale, y: edge * scale)
+                        .accessibilityHidden(true)
                 }
             }
             .frame(width: width * scale, height: (CGFloat(lanes) * laneHeight + band + 8) * scale)
@@ -195,14 +244,20 @@ struct UpcomingDatesChart: View {
         }
     }
 
-    private func drawMarker(_ marker: Marker, in context: GraphicsContext, top: CGFloat, band: CGFloat) {
+    private func labelCenter(_ marker: Marker, top: CGFloat, band: CGFloat) -> CGFloat {
+        let above = marker.lane.isMultiple(of: 2)
+        return (above ? top : top + band) + (above ? -1 : 1) * (17 + CGFloat(marker.lane / 2) * laneHeight)
+    }
+
+    private func drawMarker(_ marker: Marker, in context: GraphicsContext, leaders: GraphicsContext,
+                            top: CGFloat, band: CGFloat) {
         let above = marker.lane.isMultiple(of: 2)
         let edge = above ? top : top + band
-        let center = edge + (above ? -1 : 1) * (17 + CGFloat(marker.lane / 2) * laneHeight)
+        let center = labelCenter(marker, top: top, band: band)
         var leader = Path()
         leader.move(to: CGPoint(x: marker.x, y: edge))
         leader.addLine(to: CGPoint(x: marker.x, y: center + (above ? 12 : -12)))
-        context.stroke(leader, with: .color(.secondary.opacity(0.5)), lineWidth: 1)
+        leaders.stroke(leader, with: .color(.secondary.opacity(0.5)), lineWidth: 1)
         let rect = CGRect(x: marker.x - 2.5, y: edge - 2.5, width: 5, height: 5)
         switch marker.event.kind {
         case .now:
@@ -218,6 +273,7 @@ struct UpcomingDatesChart: View {
                 path.closeSubpath()
             }
             context.fill(diamond, with: .color(PaceColors.time))
+        case .apiCredits: context.fill(Path(ellipseIn: rect), with: .color(.teal))
         case .banked: context.fill(Path(ellipseIn: rect), with: .color(PaceColors.usage))
         case .credits: context.fill(Path(rect), with: .color(PaceColors.warning))
         }

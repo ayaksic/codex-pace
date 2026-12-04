@@ -124,6 +124,9 @@ struct CodexPacePreview {
         if arguments.contains("--credits") || showsDates {
             model.setCreditExpirationNote(CreditExpirationNote("2026-12-31")!)
         }
+        if arguments.contains("--api-credits") {
+            model.saveAPICredit(balance: 123.45, expiration: CreditExpirationNote("2026-12-31"), confirmBalance: true)
+        }
         if hasResetOverride {
             model.setManualResetAt(now.addingTimeInterval(showsDates ? 7 * 3_600 : 11 * 3_600))
         }

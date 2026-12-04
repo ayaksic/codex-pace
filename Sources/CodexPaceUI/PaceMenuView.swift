@@ -112,6 +112,7 @@ public struct PaceMenuView: View {
                 if let snapshot = model.snapshot { details(snapshot) }
                 ForEach(model.visibleExpirationRows) { row in
                     switch row {
+                    case .apiCredits: apiCredits
                     case .usageCredits: usageCredits
                     case .bankedReset(let credit): bankedReset(credit)
                     }
@@ -176,6 +177,12 @@ public struct PaceMenuView: View {
             .help("Adjust planned idle time")
             .accessibilityLabel("Adjust planned idle time")
             .disabled(model.remainingTargetSeconds <= 0)
+            Button { APICreditPanel.shared.show(model: model) } label: {
+                Image(systemName: "dollarsign.circle")
+            }
+            .buttonStyle(.plain)
+            .help("Update API credit balance and expiration")
+            .accessibilityLabel("Update API credit balance")
             versionStatus(presentsBuildDetails: presentsBuildDetails)
             Spacer(minLength: 8 * displayScale)
             if let countdown = model.nextRefreshCountdownFields {
@@ -252,16 +259,9 @@ public struct PaceMenuView: View {
     @ViewBuilder private func comparison(_ snapshot: PaceSnapshot) -> some View {
         if comparisonMode == .upcomingDates {
             let schedule = UpcomingDateSchedule(model: model)
-            Button(action: advanceComparison) {
-                UpcomingDatesChart(schedule: schedule, scale: displayScale)
-                    .frame(maxWidth: .infinity)
-                    .contentShape(Rectangle())
+            UpcomingDatesChart(schedule: schedule, scale: displayScale, advance: advanceComparison) {
+                APICreditPanel.shared.show(model: model)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Upcoming Dates")
-            .accessibilityValue(schedule.summary)
-            .accessibilityHint("Show remaining usage and time bars")
-            .help("Show remaining usage and time bars")
             .padding(.horizontal, PaceMenuLayout.barInset * displayScale)
         } else {
             usageComparison(snapshot)
@@ -375,6 +375,28 @@ public struct PaceMenuView: View {
                 .help(model.plannedIdleSeconds > 0
                     ? "Projected at the recent usage rate, assuming all planned idle time occurs before usage runs out"
                     : "Projected at the recent usage rate")
+        }
+    }
+
+    @ViewBuilder private var apiCredits: some View {
+        if let record = model.apiCredit {
+            Button { APICreditPanel.shared.show(model: model) } label: {
+                PaceColumns {
+                    detailLabel("API credits")
+                } middle: {
+                    detailLabel(record.balanceText)
+                } trailing: {
+                    if let date = record.expiration?.midnight() {
+                        detailTimestamp(date)
+                    } else {
+                        PaceInkText(value: "Set expiration")
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Update API credits, \(record.balanceText)")
+            .help("Last checked \(record.checkedAt.formatted(date: .abbreviated, time: .shortened))")
         }
     }
 

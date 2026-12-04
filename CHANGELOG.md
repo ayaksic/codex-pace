@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.0 — 2026-12-03
+
+- Track a manually checked USD API credit balance and optional expiration on Upcoming Dates. During the final seven days, Pace reminds you at most once every 24 hours to check a stale positive balance.
+- Reserve the full rendered width of the 100% tick label on the History chart.
+
 ## 2.7.0 — 2026-12-03
 
 - Combine weekly position and recent usage in four pace states. Confirm rate-driven changes for 10 minutes and show the distance from even pace when catching up or able to speed up.

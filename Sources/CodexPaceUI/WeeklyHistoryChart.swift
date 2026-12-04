@@ -60,8 +60,12 @@ struct WeeklyHistoryChart: View {
         VStack(alignment: .leading, spacing: PaceMenuLayout.pairGap * scale) {
             legend
             Canvas { context, size in
-                let chart = CGRect(x: 27 * scale, y: 12 * scale,
-                    width: size.width - 66 * scale, height: size.height - 27 * scale)
+                let tickFont = Font.system(size: 10 * scale)
+                let widestTick = context.resolve(Text("100%").font(tickFont))
+                let tickWidth = widestTick.measure(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity)).width
+                let leftInset = ceil(tickWidth) + 5 * scale
+                let chart = CGRect(x: leftInset, y: 12 * scale,
+                    width: size.width - leftInset - 39 * scale, height: size.height - 27 * scale)
                 let duration = max(1, end.timeIntervalSince(start))
                 func x(_ date: Date) -> CGFloat {
                     chart.minX + date.timeIntervalSince(start) / duration * chart.width
@@ -75,7 +79,7 @@ struct WeeklyHistoryChart: View {
                         dash: dashed ? [3 * scale, 2 * scale] : []))
                 }
                 func label(_ text: String, _ point: CGPoint, anchor: UnitPoint, color: Color = .secondary) {
-                    context.draw(Text(text).font(.system(size: 10 * scale)).foregroundColor(color),
+                    context.draw(Text(text).font(tickFont).foregroundColor(color),
                                  at: point, anchor: anchor)
                 }
                 for value in [0.0, 50, 100] {
