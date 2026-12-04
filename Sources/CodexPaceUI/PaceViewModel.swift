@@ -134,6 +134,7 @@ public final class PaceViewModel: ObservableObject {
     private var timer: Timer?
     private var lastAttempt: Date?
     private var lastWeeklyUsageRemainingPercent: Double?
+    private var recentCreditConsumption = RecentCreditConsumption()
     private var recentUsage: RecentUsage?
     private var lastUpdateCheckAttempt: Date?
     private let snapshotProvider: @Sendable () async throws -> PaceSnapshot
@@ -265,6 +266,17 @@ public final class PaceViewModel: ObservableObject {
         guard let data = try? JSONEncoder().encode(record) else { return }
         defaults.set(data, forKey: Self.apiCreditKey)
         apiCredit = record
+    }
+
+    var creditsPerSecond: Double? {
+        guard hasCurrentUsageReading, let snapshot, snapshot.weeklyWindow.resetsAt > now else { return nil }
+        return recentCreditConsumption.creditsPerSecond
+    }
+
+    var creditRunwayFields: DurationFields? {
+        guard let rate = creditsPerSecond,
+              let seconds = recentCreditConsumption.remainingSeconds(rate: rate, at: now) else { return nil }
+        return durationFields(totalSeconds: seconds)
     }
 
     public var usageCreditBalanceText: String {
@@ -843,7 +855,9 @@ public final class PaceViewModel: ObservableObject {
         if let importedEdit, freshSnapshot.fetchedAt >= importedEdit {
             defaults.removeObject(forKey: Self.importedResetEditKey)
         }
-        let shouldAlert = shouldAlertForCreditConsumption(freshSnapshot, now: now)
+        let creditInterval = CreditBalanceInterval(previous: snapshot, current: freshSnapshot)
+        recentCreditConsumption.record(creditInterval)
+        let shouldAlert = shouldAlertForCreditConsumption(freshSnapshot, interval: creditInterval, now: now)
         let didResetUsage = shouldAlertForUsageReset(freshSnapshot)
         if didResetUsage || ((snapshot?.weeklyWindow.usedPercent ?? 0) > 0 && freshSnapshot.weeklyWindow.usedPercent == 0) {
             let matchingAccount = settingsSync == nil || idlePlan?.accountID == nil || idlePlan?.accountID == freshSnapshot.accountID
@@ -955,25 +969,14 @@ public final class PaceViewModel: ObservableObject {
         defaults.set(now.addingTimeInterval(30 * 60), forKey: snoozeKey)
     }
 
-    private func shouldAlertForCreditConsumption(_ fresh: PaceSnapshot, now: Date) -> Bool {
+    private func shouldAlertForCreditConsumption(_ fresh: PaceSnapshot, interval: CreditBalanceInterval?, now: Date) -> Bool {
         guard let accountID = fresh.accountID, !accountID.isEmpty else { return false }
         if fresh.ordinaryUsageAllowed == true {
             // Only an explicit permission reading confirms that included usage recovered.
             lastCreditAlertWindowByAccount.removeValue(forKey: accountID)
             return false
         }
-        guard fresh.ordinaryUsageAllowed == false,
-              fresh.weeklyWindow.usageRemainingPercent == 0,
-              fresh.weeklyWindow.resetsAt > fresh.fetchedAt,
-              let previous = snapshot,
-              previous.accountID == accountID,
-              previous.weeklyWindow.resetsAt == fresh.weeklyWindow.resetsAt,
-              fresh.fetchedAt > previous.fetchedAt,
-              let previousBalance = creditBalanceValue(previous.creditBalance),
-              let balance = creditBalanceValue(fresh.creditBalance),
-              balance < previousBalance else {
-            return false
-        }
+        guard let interval, interval.end.balance < interval.start.balance else { return false }
         let snoozeKey = "\(Self.creditConsumptionSnoozeUntilKey).\(accountID)"
         if let snoozeUntil = defaults.object(forKey: snoozeKey) as? Date {
             guard now >= snoozeUntil else { return false }
@@ -983,13 +986,6 @@ public final class PaceViewModel: ObservableObject {
         }
         lastCreditAlertWindowByAccount[accountID] = fresh.weeklyWindow.resetsAt
         return true
-    }
-
-    private func creditBalanceValue(_ raw: String?) -> Decimal? {
-        guard let raw, UsageCreditBalance.formatted(raw) != nil,
-              let value = Decimal(string: raw, locale: Locale(identifier: "en_US_POSIX")),
-              !value.isNaN else { return nil }
-        return value
     }
 
     private func rememberWeeklyUsageRemainingPercent(_ usageRemainingPercent: Double) {

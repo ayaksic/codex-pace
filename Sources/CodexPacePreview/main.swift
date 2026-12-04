@@ -15,10 +15,12 @@ struct CodexPacePreview {
             ? .dark
             : .light
         let isLargeDisplay = arguments.contains("--double")
+        let spendsCredits = arguments.contains("--spending-credits")
         let showsDates = arguments.contains("--upcoming-dates")
+        let usesDateFixtures = showsDates || spendsCredits
         let hasResetOverride = arguments.contains("--reset-override")
         let reviewsSpacing = arguments.contains("--spacing-review")
-        let hasBankedResets = arguments.contains("--banked-resets") || reviewsSpacing || showsDates
+        let hasBankedResets = arguments.contains("--banked-resets") || reviewsSpacing || usesDateFixtures
         let showsExpiryAlert = arguments.contains("--expiry-alert")
         let showsUsageResetAlert = arguments.contains("--usage-reset-alert")
         let showsWeeklyTimeline = arguments.contains("--timeline")
@@ -29,7 +31,7 @@ struct CodexPacePreview {
             requestedUsedPercent
         } else if arguments.contains("--banked-reset-week") {
             0.0
-        } else if arguments.contains("--zero-usage") {
+        } else if spendsCredits || arguments.contains("--zero-usage") {
             100.0
         } else if arguments.contains("--ahead") {
             17.5
@@ -38,12 +40,12 @@ struct CodexPacePreview {
         } else {
             18.0
         }
-        let now = Date(timeIntervalSince1970: showsDates ? 1_796_144_400 : 1_787_181_600)
+        let now = Date(timeIntervalSince1970: usesDateFixtures ? 1_796_144_400 : 1_787_181_600)
         let requestedTimePercent = arguments.first { $0.hasPrefix("--time-left-percent=") }
             .flatMap { Double($0.dropFirst("--time-left-percent=".count)) }
         let reportedResetAt: Date = if let requestedTimePercent {
             now.addingTimeInterval(requestedTimePercent / 100 * 7 * 86_400)
-        } else if showsDates {
+        } else if usesDateFixtures {
             now.addingTimeInterval(3 * 86_400)
         } else if reviewsSpacing {
             now.addingTimeInterval(0.968 * 7 * 86_400)
@@ -54,7 +56,7 @@ struct CodexPacePreview {
         } else {
             Date(timeIntervalSince1970: 1_787_679_109)
         }
-        let firstResetLifetime: TimeInterval = if showsDates { 11 * 86_400 + 5 * 3_600 }
+        let firstResetLifetime: TimeInterval = if usesDateFixtures { 11 * 86_400 + 5 * 3_600 }
             else if reviewsSpacing { 12 * 86_400 }
             else if showsBehindExample { 0.718 * 7 * 86_400 }
             else if arguments.contains("--banked-reset-week") { 6 * 86_400 + 4_600 }
@@ -65,7 +67,7 @@ struct CodexPacePreview {
                 expiresAt: now.addingTimeInterval(firstResetLifetime), title: "Rate-limit reset"),
             RateLimitResetCredit(id: "preview-reset-2", resetType: "codexRateLimits", status: "available",
                 grantedAt: now.addingTimeInterval(-24 * 3_600),
-                expiresAt: now.addingTimeInterval(showsDates ? 24 * 86_400 + 12 * 3_600 : showsBehindExample ? 8 * 86_400 : arguments.contains("--banked-reset-week") ? 14 * 86_400 : 35 * 3_600),
+                expiresAt: now.addingTimeInterval(usesDateFixtures ? 24 * 86_400 + 12 * 3_600 : showsBehindExample ? 8 * 86_400 : arguments.contains("--banked-reset-week") ? 14 * 86_400 : 35 * 3_600),
                 title: "Rate-limit reset"),
         ]
         let snapshot = PaceSnapshot(
@@ -76,13 +78,15 @@ struct CodexPacePreview {
             ),
             fetchedAt: now,
             planType: "pro",
-            creditBalance: (arguments.contains("--credits") || showsDates) ? "62500.125" : "0",
+            creditBalance: (arguments.contains("--credits") || usesDateFixtures) ? "62500.125" : "0",
             rateLimitResetCredits: hasBankedResets
                 ? RateLimitResetCredits(
-                    availableCount: showsDates ? 2 : reviewsSpacing ? 1 : 3,
+                    availableCount: usesDateFixtures ? 2 : reviewsSpacing ? 1 : 3,
                     credits: Array(previewResetCredits.prefix(reviewsSpacing ? 1 : 2))
                 )
-                : nil
+                : nil,
+            ordinaryUsageAllowed: spendsCredits ? false : nil,
+            accountID: spendsCredits ? "preview" : nil
         )
         let sampleHistory = WeeklyUsageHistory(readings: (0..<84).compactMap { index in
             // Synthetic activity clusters leave actual gaps in the preview.
@@ -98,7 +102,10 @@ struct CodexPacePreview {
         defer { defaults.removePersistentDomain(forName: defaultsSuiteName) }
         let recentBurnRate = arguments.first { $0.hasPrefix("--recent-burn-per-hour=") }
             .flatMap { Double($0.dropFirst("--recent-burn-per-hour=".count)) }
-        let earlierSnapshot = recentBurnRate.flatMap { rate -> PaceSnapshot? in
+        let creditBaseline = spendsCredits ? PaceSnapshot(weeklyWindow: snapshot.weeklyWindow,
+            fetchedAt: now.addingTimeInterval(-15), creditBalance: "62503.875",
+            ordinaryUsageAllowed: false, accountID: "preview") : nil
+        let earlierSnapshot = creditBaseline ?? recentBurnRate.flatMap { rate -> PaceSnapshot? in
             guard (0...usedPercent).contains(rate) else { return nil }
             return PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: usedPercent - rate,
                 durationMinutes: snapshot.weeklyWindow.durationMinutes, resetsAt: reportedResetAt),
@@ -121,7 +128,7 @@ struct CodexPacePreview {
             bankedResetWarning: { _, _ in }
         )
         if earlierSnapshot != nil { model.applyFreshSnapshot(snapshot, now: now) }
-        if arguments.contains("--credits") || showsDates {
+        if arguments.contains("--credits") || usesDateFixtures {
             model.setCreditExpirationNote(CreditExpirationNote("2026-12-31")!)
         }
         if arguments.contains("--api-credits") {

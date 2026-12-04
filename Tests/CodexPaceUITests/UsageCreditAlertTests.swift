@@ -183,3 +183,97 @@ private func creditReading(
     #expect(!source.contains(".padding(.top"))
     #expect(!source.contains(".padding(.bottom"))
 }
+
+@MainActor
+@Test func creditEstimateUsesElapsedTimeFullPrecisionAndOnlyRecentSpending() throws {
+    let suite = "CreditEstimateTests.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let model = PaceViewModel(snapshot: creditReading(balance: "100.125"), now: alertFixtureDate,
+                              pollingEnabled: false, defaults: defaults,
+                              creditConsumptionAlert: { Issue.record("Snoozed alert fired") })
+    model.snoozeCreditConsumptionAlert(for: "fixture-account", at: alertFixtureDate)
+
+    func record(_ balance: String?, after offset: TimeInterval, age: TimeInterval = 0) {
+        let reading = creditReading(balance: balance, offset: offset)
+        model.applyFreshSnapshot(reading, now: reading.fetchedAt.addingTimeInterval(age))
+    }
+    #expect(model.creditsPerSecond == nil)
+    record("100.110", after: 15)
+    #expect(model.creditsPerSecond == 0.001)
+    #expect(model.creditRunwayFields == DurationFields(days: 1, hours: 3, minutes: 48, seconds: 30))
+    record("100.065", after: 30, age: 2)
+    #expect(model.creditsPerSecond == 0.002)
+    #expect(model.creditRunwayFields == DurationFields(hours: 13, minutes: 53, seconds: 50))
+    record("100.065", after: 60)
+    #expect(model.creditsPerSecond == 0.001)
+    record("100.065", after: 330)
+    #expect(model.creditsPerSecond == nil)
+
+    record("110", after: 345)
+    #expect(model.creditRunwayFields == nil)
+    record("109", after: 360)
+    #expect(model.creditsPerSecond == 1.0 / 15)
+    record("0", after: 375)
+    #expect(model.creditRunwayFields == DurationFields(hours: 0, minutes: 0, seconds: 0))
+    record("-1", after: 390)
+    #expect(model.creditRunwayFields == DurationFields(hours: 0, minutes: 0, seconds: 0))
+    record(nil, after: 405)
+    #expect(model.creditsPerSecond == nil)
+    record("99", after: 420)
+    #expect(model.creditsPerSecond == nil)
+    record("98", after: 435, age: 31)
+    #expect(model.creditsPerSecond == nil)
+    record("97", after: 900)
+    #expect(model.creditsPerSecond == nil)
+}
+
+@MainActor
+@Test func detectedCreditSpendingOpensUpcomingDatesOncePerEpisode() throws {
+    _ = NSApplication.shared
+    let suite = "CreditChartTests.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let model = PaceViewModel(snapshot: creditReading(), now: alertFixtureDate, pollingEnabled: false,
+                              defaults: defaults, creditConsumptionAlert: {})
+    let host = NSHostingView(rootView: PaceMenuView(model: model, fixedHistory: WeeklyUsageHistory(readings: [])))
+    let panel = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                        styleMask: [.borderless], backing: .buffered, defer: false)
+    panel.isReleasedWhenClosed = false
+    defer { panel.close() }
+    panel.contentView = host
+    panel.orderFront(nil)
+    func settle() {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+        panel.setContentSize(host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+    }
+    func record(_ balance: String, _ offset: Double) {
+        let reading = creditReading(balance: balance, offset: offset)
+        model.applyFreshSnapshot(reading, now: reading.fetchedAt)
+        settle()
+    }
+    settle()
+    let barsHeight = host.fittingSize.height
+    let datesHeight = NSHostingView(rootView: PaceMenuView(model: model, initialComparison: .upcomingDates))
+        .fittingSize.height
+    #expect(datesHeight > barsHeight)
+    record("99", 15)
+    #expect(host.fittingSize.height == datesHeight)
+
+    // Send the click directly to this synthetic panel's chart.
+    let point = NSPoint(x: host.bounds.midX, y: datesHeight - 110)
+    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        let event = try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+            context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        panel.sendEvent(event)
+    }
+    settle()
+    #expect(host.fittingSize.height == barsHeight)
+    record("98", 30)
+    #expect(host.fittingSize.height == barsHeight)
+    record("110", 45)
+    record("109", 60)
+    #expect(host.fittingSize.height == datesHeight)
+}

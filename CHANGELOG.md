@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.11.0 — 2026-12-04
+
+- Detected Codex credit spending opens Upcoming Dates and shows the recent credits per second and estimated time until the balance reaches zero.
+
 ## 2.10.1 — 2026-12-04
 
 - History uses a compact percent-per-hour glyph for Recent, Remaining, and the precise Recent rate on hover. A small lowercase h replaces the lower ring of the percent sign.

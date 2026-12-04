@@ -32,7 +32,13 @@ before the pacing deadline. It shows a countdown and timestamp.
 weekly usage stopped increasing, followed by the date and time when usage could
 resume. The row is hidden when the recent rate can last to the deadline or when
 its timestamp matches **Reset at**. At 0% usage remaining, the pace label says
-**Stopped**.
+**Stopped** until Pace detects Codex credit spending.
+
+When included usage is exhausted and the reported Codex balance drops, Pace opens
+**Upcoming Dates**. The left metric shows credits spent per second from up to five
+minutes of balance readings. **Credits last** estimates how long the balance will
+last at that rate and counts down between refreshes. The estimate is independent of
+the saved expiration date. You can still click through the charts while spending.
 
 Click the comparison chart to cycle through **Bars → Timeline → History → Upcoming Dates → Bars**.
 History plots weekly allowance readings from this Mac’s Codex session logs as dots.

@@ -1,5 +1,11 @@
 # Current task — 2026-12-04
 
+Codex Pace 2.11.0 opens Upcoming Dates when recent readings first confirm Codex credit spending. The header shows credits per second and a countdown to balance exhaustion using up to five minutes of same-account, same-window readings. Manual chart selection continues to work during spending.
+
+All 144 Swift tests and eight Python tests passed. A native panel test exercised automatic switching, manual cycling and renewed spending. Standard and double-size native previews used synthetic balances. The project-owned `.build/credit-spending-standard.png`, `.build/credit-spending-double.png` and `.build/credit-spending-suite.log` retain the visual and test evidence (about 420 KB). Verified locally.
+
+## Previous task — 2026-12-04
+
 Codex Pace 2.10.1 uses the system percent sign’s upper ring and slash with a proportionally scaled lowercase h in the History rate labels and Recent hover. Native previews verified the labels at both display sizes. All 142 Swift tests and eight Python tests passed. The project-owned `.build` directory holds the glyph previews and release test logs.
 
 ## Previous task — 2026-12-04

@@ -36,7 +36,8 @@ public struct PaceMenuView: View {
     ) {
         self.model = model
         self._isLargeDisplay = isLargeDisplay ?? .constant(false)
-        self._comparisonMode = State(initialValue: initialComparison ?? (showsWeeklyTimelineInitially ? .timeline : .bars))
+        let initialMode = initialComparison ?? (showsWeeklyTimelineInitially ? .timeline : .bars)
+        self._comparisonMode = State(initialValue: model.creditsPerSecond == nil ? initialMode : .upcomingDates)
         self._history = State(initialValue: fixedHistory)
         self.usesSessionLogs = fixedHistory == nil
         self.showsDisplaySizeControl = isLargeDisplay != nil
@@ -52,6 +53,9 @@ public struct PaceMenuView: View {
                 GeometryReader { geometry in
                     Color.clear.preference(key: PaceContentSizeKey.self, value: geometry.size)
                 }
+            }
+            .onChange(of: model.creditsPerSecond != nil) { spending in
+                if spending { comparisonMode = .upcomingDates }
             }
             .task(id: comparisonMode) {
                 guard usesSessionLogs, comparisonMode == .history else { return }
@@ -241,20 +245,41 @@ public struct PaceMenuView: View {
 
     private func metrics(_ snapshot: PaceSnapshot) -> some View {
         let weeklyWindow = model.effectiveWeeklyWindow ?? snapshot.weeklyWindow
+        let rate = model.creditsPerSecond
         return PaceColumns {
-            MetricView(label: "Usage left", value: percent(weeklyWindow.usageRemainingPercent, places: 0),
-                       color: PaceColors.usage)
+            if let rate {
+                let style = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...3))
+                let value = rate.formatted(rate < 0.001 || rate >= 10_000 ? style.notation(.scientific) : style)
+                MetricView(label: "Credits / sec", value: value, color: PaceColors.usage, valueWidth: PaceMenuLayout.labelWidth)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(value) Codex credits per second")
+                    .help("Average Codex credits spent per second over the last five minutes of available readings")
+            } else {
+                MetricView(label: "Usage left", value: percent(weeklyWindow.usageRemainingPercent, places: 0),
+                           color: PaceColors.usage)
+            }
         } middle: {
             MetricView(label: model.timeRemainingLabel,
                        value: model.timeRemainingPercentageText,
                        color: PaceColors.time)
                 .overlay(alignment: .leading) { metricDivider }
         } trailing: {
-            MetricView(label: model.paceMetricLabel, value: model.paceMetricValue ?? "—", color: headerColor)
-                .contentShape(Rectangle())
-                .accessibilityElement(children: .combine)
-                .help(model.paceBadgeHelp)
-                .overlay(alignment: .leading) { metricDivider }
+            Group {
+                if rate != nil {
+                    let duration = model.creditRunwayFields.map(DurationDisplay.init)
+                    MetricView(label: "Credits last", value: duration?.compactText ?? "—",
+                               color: PaceColors.warning, valueWidth: PaceMenuLayout.dateWidth)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Estimated credit time remaining, \(duration?.accessibilityLabel ?? "unavailable")")
+                        .help("Estimated time until the Codex credit balance reaches zero at the recent spending rate")
+                } else {
+                    MetricView(label: model.paceMetricLabel, value: model.paceMetricValue ?? "—", color: headerColor)
+                        .accessibilityElement(children: .combine)
+                        .help(model.paceBadgeHelp)
+                }
+            }
+            .contentShape(Rectangle())
+            .overlay(alignment: .leading) { metricDivider }
         }
     }
 
@@ -836,17 +861,29 @@ private struct MetricView: View {
     let label: String
     let value: String
     let color: Color
+    var valueWidth: CGFloat? = nil
 
     var body: some View {
         let numberBaseline = PaceTypography.metricLineMetrics.top * scale
         VStack(spacing: PaceMenuLayout.pairGap * scale) {
             HStack(spacing: 3 * scale) {
-                let hasPointUnit = value.hasSuffix(" pt")
-                PaceInkText(value: hasPointUnit ? String(value.dropLast(3)) : value,
-                            font: PaceTypography.metricNativeFont(size: 34), tracking: 0.5,
-                            lineReference: PaceTypography.metricLineReference)
-                if hasPointUnit {
-                    PaceInkText(value: "pt", font: PaceTypography.metricNativeFont(size: 20), lineReference: "pt")
+                if let valueWidth {
+                    let font = PaceTypography.metricNativeFont(size: 34)
+                    // Reserve the widest digit positions so ticking seconds keep a stable size.
+                    let sample = String(value.map { $0.isNumber ? "8" : $0 })
+                    let width = (sample as NSString).size(withAttributes: [.font: font]).width
+                    let size = font.pointSize * min(1, (valueWidth - 2) / max(1, width))
+                    PaceInkText(value: value, font: PaceTypography.metricNativeFont(size: size),
+                                lineReference: PaceTypography.metricLineReference)
+                        .frame(height: PaceTypography.metricLineMetrics.height * scale, alignment: .bottom)
+                } else {
+                    let hasPointUnit = value.hasSuffix(" pt")
+                    PaceInkText(value: hasPointUnit ? String(value.dropLast(3)) : value,
+                                font: PaceTypography.metricNativeFont(size: 34), tracking: 0.5,
+                                lineReference: PaceTypography.metricLineReference)
+                    if hasPointUnit {
+                        PaceInkText(value: "pt", font: PaceTypography.metricNativeFont(size: 20), lineReference: "pt")
+                    }
                 }
             }
             .foregroundStyle(color)
