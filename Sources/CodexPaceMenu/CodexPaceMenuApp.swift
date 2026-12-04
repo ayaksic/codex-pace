@@ -21,10 +21,11 @@ struct CodexPaceMenuApp: App {
         MenuBarExtra {
             MenuBarContent(model: model)
         } label: {
-            Text(model.menuBarText)
+            let label = model.menuBarLabel
+            Text(label.text)
                 .font(PaceTypography.font(size: 13, weight: .medium))
                 .monospacedDigit()
-                .accessibilityLabel("Usage left, then time remaining: \(model.menuBarText)")
+                .accessibilityLabel(label.accessibilityLabel)
         }
         .menuBarExtraStyle(.window)
     }

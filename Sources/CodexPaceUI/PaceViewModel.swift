@@ -108,6 +108,7 @@ public final class PaceViewModel: ObservableObject {
     private static let importedResetEditKey = "importedManualResetEditTime"
     private static let manualResetAtKey = "manualResetAt"
     private static let lastWeeklyUsageRemainingPercentKey = "lastWeeklyUsageRemainingPercent"
+    private static let recentCreditKey = "recentCodexCreditBalances"
     private static let recentUsageKey = "recentWeeklyUsage"
 
     private static let apiCreditKey = "manualAPICreditRecord"
@@ -134,7 +135,7 @@ public final class PaceViewModel: ObservableObject {
     private var timer: Timer?
     private var lastAttempt: Date?
     private var lastWeeklyUsageRemainingPercent: Double?
-    private var recentCreditConsumption = RecentCreditConsumption()
+    private var recentCreditConsumption: RecentCreditConsumption
     private var recentUsage: RecentUsage?
     private var lastUpdateCheckAttempt: Date?
     private let snapshotProvider: @Sendable () async throws -> PaceSnapshot
@@ -191,6 +192,9 @@ public final class PaceViewModel: ObservableObject {
         self.lastWeeklyUsageRemainingPercent = defaults.object(
             forKey: Self.lastWeeklyUsageRemainingPercentKey
         ) as? Double
+        recentCreditConsumption = defaults.data(forKey: Self.recentCreditKey)
+            .flatMap { try? JSONDecoder().decode(RecentCreditConsumption.self, from: $0) } ?? RecentCreditConsumption()
+        if let snapshot { recentCreditConsumption.record(snapshot) }
         self.recentUsage = defaults.data(forKey: Self.recentUsageKey)
             .flatMap { try? JSONDecoder().decode(RecentUsage.self, from: $0) }
         if let snapshot {
@@ -269,8 +273,14 @@ public final class PaceViewModel: ObservableObject {
     }
 
     var creditsPerSecond: Double? {
-        guard hasCurrentUsageReading, let snapshot, snapshot.weeklyWindow.resetsAt > now else { return nil }
+        guard hasCurrentUsageReading, let snapshot, snapshot.weeklyWindow.resetsAt > now,
+              recentCreditConsumption.includes(snapshot) else { return nil }
         return recentCreditConsumption.creditsPerSecond
+    }
+
+    var creditRateBasis: String {
+        let span = durationFields(totalSeconds: Int(recentCreditConsumption.measuredSpan))
+        return "Average over \(DurationDisplay(fields: span).compactText) from \(recentCreditConsumption.readingCount) balance readings"
     }
 
     var creditRunwayFields: DurationFields? {
@@ -365,14 +375,20 @@ public final class PaceViewModel: ObservableObject {
         }
     }
 
-    public var menuBarText: String {
-        guard let weeklyWindow = effectiveWeeklyWindow else { return "— / —" }
+    public var menuBarText: String { menuBarLabel.text }
+
+    public var menuBarLabel: (text: String, accessibilityLabel: String) {
+        if creditsPerSecond != nil, let balance = compactUsageCreditBalanceText {
+            return (balance, "\(balance) Codex credits remaining")
+        }
+        guard let weeklyWindow = effectiveWeeklyWindow else { return ("— / —", "Usage and time remaining unavailable") }
         let usage = weeklyWindow.usageRemainingPercent.formatted(
             .number
                 .precision(.fractionLength(0))
                 .locale(Locale(identifier: "en_US_POSIX"))
         )
-        return "\(usage)% / \(timeRemainingPercentageText)"
+        let text = "\(usage)% / \(timeRemainingPercentageText)"
+        return (text, "Usage left, then time remaining: \(text)")
     }
 
     public var timeRemainingPercentageText: String {
@@ -856,7 +872,13 @@ public final class PaceViewModel: ObservableObject {
             defaults.removeObject(forKey: Self.importedResetEditKey)
         }
         let creditInterval = CreditBalanceInterval(previous: snapshot, current: freshSnapshot)
-        recentCreditConsumption.record(creditInterval)
+        let hadCreditReadings = recentCreditConsumption.hasReadings
+        recentCreditConsumption.record(freshSnapshot, interval: creditInterval)
+        if recentCreditConsumption.hasReadings, let data = try? JSONEncoder().encode(recentCreditConsumption) {
+            defaults.set(data, forKey: Self.recentCreditKey)
+        } else if hadCreditReadings {
+            defaults.removeObject(forKey: Self.recentCreditKey)
+        }
         let shouldAlert = shouldAlertForCreditConsumption(freshSnapshot, interval: creditInterval, now: now)
         let didResetUsage = shouldAlertForUsageReset(freshSnapshot)
         if didResetUsage || ((snapshot?.weeklyWindow.usedPercent ?? 0) > 0 && freshSnapshot.weeklyWindow.usedPercent == 0) {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.11.1 — 2026-12-04
+
+- Credits per second and Credits last use available balance readings immediately and smooth over a rolling ten minutes. Hover over either to see the measured span and reading count. Recent readings survive a relaunch.
+- The menu bar shows the remaining Codex credit balance during spending. Credits last shows seconds for estimates under one hour.
+
 ## 2.11.0 — 2026-12-04
 
 - Detected Codex credit spending opens Upcoming Dates and shows the recent credits per second and estimated time until the balance reaches zero.

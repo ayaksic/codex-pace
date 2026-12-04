@@ -3,7 +3,7 @@ import Foundation
 
 /// Comparable Codex balances, using the same evidence for the alert and the estimate.
 struct CreditBalanceInterval {
-    struct Reading {
+    struct Reading: Codable {
         let date: Date
         let balance: Decimal
 
@@ -33,26 +33,72 @@ struct CreditBalanceInterval {
     }
 }
 
-struct RecentCreditConsumption {
-    static let lookback: TimeInterval = 5 * 60
+struct RecentCreditConsumption: Codable {
+    static let lookback: TimeInterval = 10 * 60
+    private var accountID: String?
+    private var resetsAt: Date?
     private var readings: [CreditBalanceInterval.Reading] = []
 
-    mutating func record(_ interval: CreditBalanceInterval?) {
-        guard let interval, interval.end.balance <= interval.start.balance else {
-            readings.removeAll()
+    var hasReadings: Bool { !readings.isEmpty }
+
+    mutating func record(_ current: PaceSnapshot, interval: CreditBalanceInterval? = nil) {
+        guard let account = current.accountID, !account.isEmpty,
+              current.ordinaryUsageAllowed != true,
+              current.weeklyWindow.usageRemainingPercent == 0,
+              current.weeklyWindow.resetsAt > current.fetchedAt else {
+            self = Self()
             return
         }
-        if readings.isEmpty { readings.append(interval.start) }
-        readings.append(interval.end)
-        let cutoff = interval.end.date.addingTimeInterval(-Self.lookback)
-        readings.removeAll { $0.date < cutoff }
+        // Codex can round the same weekly reset to adjacent seconds.
+        if accountID != account || abs((resetsAt ?? .distantPast).timeIntervalSince(current.weeklyWindow.resetsAt)) > 1 {
+            readings.removeAll()
+        }
+        accountID = account
+        resetsAt = current.weeklyWindow.resetsAt
+        let cutoff = current.fetchedAt.addingTimeInterval(-Self.lookback)
+        if let last = readings.last, last.date < cutoff || last.date > current.fetchedAt {
+            readings.removeAll()
+        }
+
+        // A missing reading contributes neither a zero balance nor a new timestamp.
+        guard current.ordinaryUsageAllowed == false, let reading = CreditBalanceInterval.Reading(current) else { return }
+        if readings.isEmpty, let interval, interval.start.date >= cutoff {
+            readings.append(interval.start)
+        }
+        if let last = readings.last, reading.balance > last.balance {
+            readings.removeAll() // The added credits start a new basis.
+        }
+        if readings.last?.date == reading.date { readings.removeLast() }
+        readings.append(reading)
+        // Keep the one interval that straddles the moving left edge.
+        if let index = readings.lastIndex(where: { $0.date <= cutoff }) {
+            readings.removeFirst(index)
+        }
     }
 
+    func includes(_ snapshot: PaceSnapshot) -> Bool {
+        snapshot.ordinaryUsageAllowed == false && snapshot.accountID == accountID
+            && readings.last?.date == snapshot.fetchedAt && CreditBalanceInterval.Reading(snapshot) != nil
+    }
+
+    var measuredSpan: TimeInterval {
+        guard let first = readings.first, let last = readings.last else { return 0 }
+        return min(Self.lookback, last.date.timeIntervalSince(first.date))
+    }
+
+    var readingCount: Int { readings.count }
+
     var creditsPerSecond: Double? {
-        guard let first = readings.first, let last = readings.last,
-              last.balance < first.balance else { return nil }
-        let used = NSDecimalNumber(decimal: first.balance - last.balance).doubleValue
-        let rate = used / last.date.timeIntervalSince(first.date)
+        guard readings.count >= 2, let first = readings.first, let last = readings.last,
+              last.balance < first.balance, measuredSpan > 0 else { return nil }
+        let second = readings[1]
+        let cutoff = last.date.addingTimeInterval(-measuredSpan)
+        // Weight only the observed fraction of the oldest interval. Subtract
+        // balances as Decimals before converting the small differences to Double.
+        let fraction = second.date.timeIntervalSince(cutoff) / second.date.timeIntervalSince(first.date)
+        let oldestDrop = NSDecimalNumber(decimal: first.balance - second.balance).doubleValue
+        let subsequentDrop = NSDecimalNumber(decimal: second.balance - last.balance).doubleValue
+        let rate = (oldestDrop * fraction + subsequentDrop) / measuredSpan
         return rate.isFinite && rate > 0 ? rate : nil
     }
 

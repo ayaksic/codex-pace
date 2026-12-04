@@ -1,5 +1,11 @@
 # Current task — 2026-12-04
 
+Codex Pace 2.11.1 shows credit estimates immediately and uses up to ten minutes of locally retained balance readings. Both estimates report their measured span and reading count on hover. Credits last omits seconds for estimates of one hour or more. During credit spending the menu bar displays the remaining balance.
+
+All 147 Swift tests and eight Python tests passed. A temporary native menu-bar fixture verified the credit balance using the application’s MenuBarExtra scene. Standard and double-size native renders verified the countdown. The project-owned `.build/rolling-credit-*.png`, `.build/rolling-credit-*.log` and `.build/credit-menu-focused.log` hold about 372 KB of local verification evidence.
+
+## Previous task — 2026-12-04
+
 Codex Pace 2.11.0 opens Upcoming Dates when recent readings first confirm Codex credit spending. The header shows credits per second and a countdown to balance exhaustion using up to five minutes of same-account, same-window readings. Manual chart selection continues to work during spending.
 
 All 144 Swift tests and eight Python tests passed. A native panel test exercised automatic switching, manual cycling and renewed spending. Standard and double-size native previews used synthetic balances. The project-owned `.build/credit-spending-standard.png`, `.build/credit-spending-double.png` and `.build/credit-spending-suite.log` retain the visual and test evidence (about 420 KB). Verified locally.

@@ -208,7 +208,7 @@ private func creditReading(
     record("100.065", after: 60)
     #expect(model.creditsPerSecond == 0.001)
     record("100.065", after: 330)
-    #expect(model.creditsPerSecond == nil)
+    #expect(model.creditsPerSecond == 0.060 / 330)
 
     record("110", after: 345)
     #expect(model.creditRunwayFields == nil)
@@ -224,7 +224,7 @@ private func creditReading(
     #expect(model.creditsPerSecond == nil)
     record("98", after: 435, age: 31)
     #expect(model.creditsPerSecond == nil)
-    record("97", after: 900)
+    record("97", after: 1_050)
     #expect(model.creditsPerSecond == nil)
 }
 
@@ -276,4 +276,84 @@ private func creditReading(
     record("110", 45)
     record("109", 60)
     #expect(host.fittingSize.height == datesHeight)
+}
+
+@MainActor
+@Test func rollingCreditRateWeightsIrregularIntervalsAndSurvivesRelaunch() throws {
+    let suite = "CreditBasisTests.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var model = PaceViewModel(snapshot: creditReading(balance: "1000"), now: alertFixtureDate,
+                              pollingEnabled: false, defaults: defaults, creditConsumptionAlert: {})
+    func record(_ balance: String?, _ offset: Double, reset: Double = 3600, account: String = "fixture-account") {
+        let snapshot = creditReading(balance: balance, account: account, offset: offset, resetOffset: reset)
+        model.applyFreshSnapshot(snapshot, now: snapshot.fetchedAt)
+    }
+
+    record("970", 15)
+    #expect(model.creditsPerSecond == 2)
+    record("970", 90, reset: 3601)
+    record(nil, 120)
+    #expect(model.creditsPerSecond == nil)
+    record("970", 300)
+    #expect(model.creditsPerSecond == 0.1)
+    record("940", 600)
+    #expect(model.creditsPerSecond == 0.1)
+    #expect(model.creditRunwayFields == .init(hours: 2, minutes: 36, seconds: 40))
+    model = PaceViewModel(pollingEnabled: false, defaults: defaults, creditConsumptionAlert: {})
+    #expect(model.creditsPerSecond == nil) // A live reading must confirm the cached account.
+    record("940", 605)
+    // Five seconds of the original 30-credit, 15-second burst have left the window.
+    #expect(model.creditsPerSecond == 50.0 / 600)
+    #expect(model.creditRateBasis == "Average over 10m 0s from 6 balance readings")
+    record("940", 615)
+    #expect(model.creditsPerSecond == 30.0 / 600)
+    record("940", 900)
+    record("940", 1200)
+    #expect(model.creditsPerSecond == nil)
+    record("900", 1215)
+    #expect(model.creditsPerSecond == 40.0 / 600)
+    record("800", 1230, account: "another-account")
+    #expect(model.creditsPerSecond == nil)
+    record("785", 1245, account: "another-account")
+    #expect(model.creditsPerSecond == 1)
+    record("700", 1260, reset: 7200, account: "another-account")
+    #expect(model.creditsPerSecond == nil)
+}
+
+@Test func creditRunwayOmitsSecondsOnlyWhenHoursOrDaysAreShown() {
+    for (fields, expected) in [
+        (DurationFields(days: 2, hours: 0, minutes: 4, seconds: 37), "2d 0h 4m"),
+        (DurationFields(hours: 1, minutes: 0, seconds: 0), "1h 0m"),
+        (DurationFields(hours: 0, minutes: 59, seconds: 59), "59m 59s"),
+        (DurationFields(hours: 0, minutes: 0, seconds: 14), "14s"),
+        (DurationFields(hours: 0, minutes: 0, seconds: 0), "0s")
+    ] {
+        let display = DurationDisplay(fields: fields, omitSecondsWithHours: true)
+        #expect(display.compactText == expected)
+        #expect(display.accessibilityLabel.contains("seconds") == (fields.hours == 0 && fields.days == 0))
+    }
+}
+
+@MainActor
+@Test func menuIndicatorShowsTheCurrentCreditBalanceOnlyWhileSpending() throws {
+    let suite = "CreditMenuTests.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let model = PaceViewModel(snapshot: creditReading(balance: "48090"), now: alertFixtureDate,
+                              pollingEnabled: false, defaults: defaults, creditConsumptionAlert: {})
+    #expect(model.menuBarText.hasPrefix("0% / "))
+    func record(_ balance: String, _ offset: Double, allowed: Bool = false, used: Double = 100) {
+        let reading = creditReading(balance: balance, allowed: allowed, used: used, offset: offset)
+        model.applyFreshSnapshot(reading, now: reading.fetchedAt)
+    }
+    record("48087.25", 15)
+    #expect(model.menuBarText == "48,087")
+    #expect(model.menuBarLabel.accessibilityLabel == "48,087 Codex credits remaining")
+    record("48086.499", 30)
+    #expect(model.menuBarText == "48,086")
+    record("48086.499", 45)
+    #expect(model.menuBarText == "48,086")
+    record("48086.499", 60, allowed: true, used: 5)
+    #expect(model.menuBarText.hasPrefix("95% / "))
 }

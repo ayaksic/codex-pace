@@ -253,7 +253,7 @@ public struct PaceMenuView: View {
                 MetricView(label: "Credits / sec", value: value, color: PaceColors.usage, valueWidth: PaceMenuLayout.labelWidth)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(value) Codex credits per second")
-                    .help("Average Codex credits spent per second over the last five minutes of available readings")
+                    .help(model.creditRateBasis)
             } else {
                 MetricView(label: "Usage left", value: percent(weeklyWindow.usageRemainingPercent, places: 0),
                            color: PaceColors.usage)
@@ -266,12 +266,12 @@ public struct PaceMenuView: View {
         } trailing: {
             Group {
                 if rate != nil {
-                    let duration = model.creditRunwayFields.map(DurationDisplay.init)
+                    let duration = model.creditRunwayFields.map { DurationDisplay(fields: $0, omitSecondsWithHours: true) }
                     MetricView(label: "Credits last", value: duration?.compactText ?? "—",
                                color: PaceColors.warning, valueWidth: PaceMenuLayout.dateWidth)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Estimated credit time remaining, \(duration?.accessibilityLabel ?? "unavailable")")
-                        .help("Estimated time until the Codex credit balance reaches zero at the recent spending rate")
+                        .help("Estimated time until the Codex credit balance reaches zero at the recent spending rate. \(model.creditRateBasis)")
                 } else {
                     MetricView(label: model.paceMetricLabel, value: model.paceMetricValue ?? "—", color: headerColor)
                         .accessibilityElement(children: .combine)
@@ -757,20 +757,20 @@ struct DurationDisplay {
     let days: String?
     let hours: String?
     let minutes: String?
-    let seconds: String
+    let seconds: String?
     let accessibilityLabel: String
 
     var compactText: String {
         [days, hours, minutes, seconds].compactMap { $0 }.joined(separator: " ")
     }
 
-    init(fields: DurationFields) {
+    init(fields: DurationFields, omitSecondsWithHours: Bool = false) {
         days = fields.days > 0 ? "\(fields.days)d" : nil
         hours = fields.days > 0 || fields.hours > 0 ? "\(fields.hours)h" : nil
         minutes = fields.days > 0 || fields.hours > 0 || fields.minutes > 0
             ? "\(fields.minutes)m"
             : nil
-        seconds = "\(fields.seconds)s"
+        seconds = omitSecondsWithHours && hours != nil ? nil : "\(fields.seconds)s"
 
         let dayText = fields.days > 0 ? "\(fields.days) days" : nil
         let hourText = fields.days > 0 || fields.hours > 0
@@ -783,7 +783,7 @@ struct DurationDisplay {
             dayText,
             hourText,
             minuteText,
-            "\(fields.seconds) seconds",
+            seconds.map { _ in "\(fields.seconds) seconds" },
         ]
         .compactMap { $0 }
         .joined(separator: ", ")
