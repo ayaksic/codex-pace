@@ -237,7 +237,7 @@ struct WeeklyHistoryChart: View {
         if let hourlyRates {
             let rates = HStack(spacing: 6 * scale) {
                 RecentRateLegend(rates: hourlyRates, scale: scale)
-                Text("Remaining \(hourlyRates.remainingPercent)/h")
+                HourlyRateLabel(title: "Remaining", percent: hourlyRates.remainingPercent, scale: scale)
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6 * scale) {
@@ -279,11 +279,11 @@ private struct RecentRateLegend: View {
     @State private var hovering = false
 
     var body: some View {
-        Text("Recent \(rates.recentLegendPercent)/h")
+        HourlyRateLabel(title: "Recent", percent: rates.recentLegendPercent, scale: scale)
             .onHover { hovering = $0 }
             .overlay(alignment: .top) {
                 if hovering {
-                    Text("\(rates.recentPercent)/h")
+                    HourlyRateLabel(percent: rates.recentPercent, scale: scale)
                         .fixedSize()
                         .padding(4 * scale)
                         .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 4 * scale))

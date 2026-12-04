@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.10.1 — 2026-12-04
+
+- History uses a compact percent-per-hour glyph for Recent, Remaining, and the precise Recent rate on hover. A small lowercase h replaces the lower ring of the percent sign.
+
 ## 2.10.0 — 2026-12-04
 
 - History plots Run out at and Stop until. Hover over a projection for its timestamp and countdown, or the current dot for both. History rounds the Recent legend and shows the precise rate on hover.
