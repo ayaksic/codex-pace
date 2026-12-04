@@ -1,0 +1,70 @@
+import SwiftUI
+
+struct HistoryProjection: Equatable {
+    enum Kind { case runout, stop }
+    let kind: Kind
+    let date: Date
+
+    func description(at now: Date) -> String {
+        let title = kind == .runout ? "Run out at" : "Stop until"
+        let stamp = date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+        let remaining = Duration.seconds(max(0, floor(date.timeIntervalSince(now))))
+        let countdown = remaining.formatted(.units(allowed: [.days, .hours, .minutes, .seconds], width: .narrow))
+        return "\(title)  \(stamp)  (\(countdown))"
+    }
+}
+
+struct HistoryProjectionTrack {
+    let projection: HistoryProjection
+    let origin: CGPoint
+    let endpoint: CGPoint
+
+    // On a shortened pacing window the seven-day Stop until date can fall
+    // off the horizontal intersection. Mark its actual time on the pink line.
+    var bend: CGPoint {
+        projection.kind == .stop ? CGPoint(x: endpoint.x, y: origin.y) : endpoint
+    }
+
+    static func hovered(at point: CGPoint, tracks: [Self], scale: CGFloat) -> [HistoryProjection] {
+        guard let origin = tracks.first?.origin else { return [] }
+        if hypot(point.x - origin.x, point.y - origin.y) <= 4 * scale {
+            return tracks.map(\.projection)
+        }
+        let nearest = tracks.map { track in
+            (projection: track.projection, distance: min(
+                distance(from: point, to: track.origin, track.bend),
+                distance(from: point, to: track.bend, track.endpoint)))
+        }.min { $0.distance < $1.distance }
+        guard let nearest, nearest.distance <= 5 * scale else { return [] }
+        return [nearest.projection]
+    }
+
+    private static func distance(from point: CGPoint, to start: CGPoint, _ end: CGPoint) -> CGFloat {
+        let dx = end.x - start.x
+        let dy = end.y - start.y
+        let squaredLength = dx * dx + dy * dy
+        guard squaredLength > 0 else { return hypot(point.x - start.x, point.y - start.y) }
+        let fraction = ((point.x - start.x) * dx + (point.y - start.y) * dy) / squaredLength
+        let t = min(1, max(0, fraction))
+        return hypot(point.x - start.x - t * dx, point.y - start.y - t * dy)
+    }
+}
+
+/// Keep pointer movement independent of the potentially large history canvas.
+struct HistoryHoverLayer: View {
+    let draw: (GraphicsContext, CGSize, CGPoint) -> Void
+    @State private var location: CGPoint?
+
+    var body: some View {
+        Canvas { context, size in
+            if let location { draw(context, size, location) }
+        }
+        .contentShape(Rectangle())
+        .onContinuousHover { phase in
+            switch phase {
+            case .active(let point): location = point
+            case .ended: location = nil
+            }
+        }
+    }
+}

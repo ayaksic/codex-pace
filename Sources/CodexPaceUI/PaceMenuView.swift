@@ -289,7 +289,9 @@ public struct PaceMenuView: View {
         )
         let chart = WeeklyHistoryChart(history: history, snapshot: snapshot,
                                      stoppingTime: model.plannedStoppingTime ?? snapshot.weeklyWindow.resetsAt,
-                                     now: model.now, scale: displayScale, hourlyRates: model.hourlyRates)
+                                     now: model.now, scale: displayScale, hourlyRates: model.hourlyRates,
+                                     runoutAt: model.projectedRunoutAt,
+                                     stopUntil: showsStopUntil ? model.stoppageEndsAt : nil)
         let nextHelp = switch comparisonMode.next {
         case .bars: "Show remaining usage and time bars"
         case .timeline: model.timelineDescription
@@ -322,7 +324,7 @@ public struct PaceMenuView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, PaceMenuLayout.barInset * displayScale)
-        .help(nextHelp)
+        .help(comparisonMode == .history ? "" : nextHelp)
         .accessibilityLabel(comparisonMode == .history ? "Weekly usage history" :
             comparisonMode == .timeline ? model.timelineDescription : "Usage and time remaining")
         .accessibilityValue(comparisonMode == .history ? chart.accessibilitySummary :
@@ -362,8 +364,13 @@ public struct PaceMenuView: View {
         }
     }
 
+    private var showsStopUntil: Bool {
+        model.visiblePaceTimeLabel == "Stoppage time" && model.plannedIdleSeconds == 0
+    }
+
     @ViewBuilder private var paceTimeRow: some View {
-        if let label = model.visiblePaceTimeLabel, let fields = model.paceTimeFields {
+        if (comparisonMode.showsProjectionRows || !showsStopUntil),
+           let label = model.visiblePaceTimeLabel, let fields = model.paceTimeFields {
             PaceColumns {
                 detailLabel(label == "Stoppage time"
                     ? (model.plannedIdleSeconds > 0 ? "Extra pause" : "Stop until") : label)
@@ -375,7 +382,8 @@ public struct PaceMenuView: View {
     }
 
     @ViewBuilder private var runoutRow: some View {
-        if let date = model.projectedRunoutAt, let fields = model.projectedRunoutCountdownFields {
+        if comparisonMode.showsProjectionRows,
+           let date = model.projectedRunoutAt, let fields = model.projectedRunoutCountdownFields {
             PaceColumns { detailLabel("Run out at") } middle: {
                 durationValue(fields)
             } trailing: { detailTimestamp(date) }

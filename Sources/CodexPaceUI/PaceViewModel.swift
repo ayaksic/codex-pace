@@ -2,8 +2,20 @@ import CodexPaceCore
 import Foundation
 
 struct PaceHourlyRates {
-    let recentPercent: String
-    let remainingPercent: String
+    let recentPerHour: Double
+    let remainingPerHour: Double
+
+    private func percent(_ value: Double) -> String {
+        "\(value.formatted(.number.precision(.significantDigits(1...3))))%"
+    }
+
+    var recentPercent: String { percent(recentPerHour) }
+    var remainingPercent: String { percent(remainingPerHour) }
+
+    var recentLegendPercent: String {
+        if recentPerHour > 0 && recentPerHour < 1 { return "<1%" }
+        return "\(recentPerHour.formatted(.number.precision(.fractionLength(0))))%"
+    }
 
     var summary: String {
         "Recent usage rate: \(recentPercent)/hour\nRemaining rate: \(remainingPercent)/hour"
@@ -402,11 +414,8 @@ public final class PaceViewModel: ObservableObject {
 
     var hourlyRates: PaceHourlyRates? {
         guard let estimate = paceEstimate else { return nil }
-        func percent(_ value: Double) -> String {
-            "\(value.formatted(.number.precision(.significantDigits(1...3))))%"
-        }
-        return PaceHourlyRates(recentPercent: percent(estimate.percentUsedPerSecond * 3_600),
-                               remainingPercent: percent(estimate.affordableRate * 3_600))
+        return PaceHourlyRates(recentPerHour: estimate.percentUsedPerSecond * 3_600,
+                               remainingPerHour: estimate.affordableRate * 3_600)
     }
 
     var paceMetricHelp: String {

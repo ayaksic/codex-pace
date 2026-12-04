@@ -413,3 +413,38 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     #expect(duringIdle.plannedStoppingTime == stop)
     #expect(duringIdle.activeTimeRemainingSeconds == 0)
 }
+
+@Test func historyAndUpcomingDatesOmitTheTwoProjectionRows() {
+    #expect(PaceComparisonMode.bars.showsProjectionRows)
+    #expect(PaceComparisonMode.timeline.showsProjectionRows)
+    #expect(!PaceComparisonMode.history.showsProjectionRows)
+    #expect(!PaceComparisonMode.upcomingDates.showsProjectionRows)
+}
+
+@Test func historyRoundsOnlyTheRecentLegend() {
+    for (rate, legend) in [(0.0, "0%"), (0.003, "<1%"), (0.9999, "<1%"), (1, "1%"), (4.01114, "4%"), (4.8, "5%")] {
+        let rates = PaceHourlyRates(recentPerHour: rate, remainingPerHour: 0.136)
+        #expect(rates.recentLegendPercent == legend)
+        #expect(rates.remainingPercent == "0.136%")
+    }
+    #expect(PaceHourlyRates(recentPerHour: 4.01114, remainingPerHour: 0.136).recentPercent == "4.01%")
+}
+
+@Test func historyProjectionHoverIncludesPathsMarkersAndSharedOrigin() {
+    let now = Date(timeIntervalSince1970: 2_000_000_000)
+    let runout = HistoryProjection(kind: .runout, date: now.addingTimeInterval(4 * 3_600))
+    let stop = HistoryProjection(kind: .stop, date: now.addingTimeInterval(4 * 86_400))
+    let origin = CGPoint(x: 30, y: 50)
+    let tracks = [HistoryProjectionTrack(projection: runout, origin: origin, endpoint: CGPoint(x: 45, y: 70)),
+                  HistoryProjectionTrack(projection: stop, origin: origin, endpoint: CGPoint(x: 200, y: 35))]
+    func hit(_ x: CGFloat, _ y: CGFloat) -> [HistoryProjection] {
+        HistoryProjectionTrack.hovered(at: CGPoint(x: x, y: y), tracks: tracks, scale: 1)
+    }
+    #expect(hit(30, 50) == [runout, stop])
+    #expect(hit(40, 60) == [runout])
+    #expect(hit(45, 72) == [runout])
+    #expect(hit(110, 48) == [stop])
+    #expect(hit(202, 42) == [stop])
+    #expect(hit(202, 35) == [stop])
+    #expect(hit(110, 30).isEmpty)
+}

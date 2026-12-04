@@ -39,6 +39,9 @@ History plots weekly allowance readings from this Mac’s Codex session logs as 
 Blue dots match the current reported reset time, and gray squares show other local
 windows. The larger blue dot marks the latest app reading. The dashed Even pace line shows how much allowance would remain with steady use.
 It starts at 100% when the current window opens and reaches 0% at the pacing deadline minus planned idle time.
+The dashed blue projection reaches zero at **Run out at**. The horizontal blue projection shows a pause at the current allowance. A pink-ringed dot marks **Stop until** on the even-pace line.
+Hover over either path for its timestamp and countdown, or the current blue dot for both. The Recent legend rounds to a whole percent per hour and uses **<1%/h** for positive rates below one. Hover over Recent for the more precise rate.
+The separate **Run out at** and **Stop until** rows appear only in Bars and Timeline.
 The header shows active time remaining as a percentage of a full seven-day week.
 Gaps indicate missing observations. Session logs do not identify the account for
 each reading, so the chart groups readings by reset time. Active and archived session logs are read locally

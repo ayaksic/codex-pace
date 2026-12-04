@@ -4,6 +4,8 @@ import SwiftUI
 public enum PaceComparisonMode {
     case bars, timeline, history, upcomingDates
 
+    var showsProjectionRows: Bool { self == .bars || self == .timeline }
+
     var next: Self {
         switch self {
         case .bars: .timeline
@@ -21,6 +23,13 @@ struct WeeklyHistoryChart: View {
     let now: Date
     let scale: CGFloat
     let hourlyRates: PaceHourlyRates?
+    var runoutAt: Date?
+    var stopUntil: Date?
+
+    private var projections: [HistoryProjection] {
+        [runoutAt.map { HistoryProjection(kind: .runout, date: $0) },
+         stopUntil.map { HistoryProjection(kind: .stop, date: $0) }].compactMap { $0 }
+    }
 
     func evenPacePercent(at date: Date) -> Double {
         snapshot.weeklyWindow.evenPacePercent(at: date, stoppingAt: stoppingTime)
@@ -30,7 +39,9 @@ struct WeeklyHistoryChart: View {
         UsageWindow.formattedTimeRemainingPercent(evenPacePercent(at: now))
     }
 
-    private var end: Date { max(stoppingTime, snapshot.fetchedAt, now) }
+    private var end: Date {
+        max(stoppingTime, snapshot.fetchedAt, now, runoutAt ?? stoppingTime)
+    }
     private var start: Date {
         let fullWeekStart = end.addingTimeInterval(-Double(snapshot.weeklyWindow.durationMinutes) * 60)
         return min(fullWeekStart, history?.readings.first?.date ?? end, snapshot.weeklyWindow.startedAt)
@@ -56,21 +67,15 @@ struct WeeklyHistoryChart: View {
     var body: some View {
         let points = readings
         let start = self.start
+        let duration = max(1, end.timeIntervalSince(start))
         let windowStart = snapshot.weeklyWindow.startedAt
         VStack(alignment: .leading, spacing: PaceMenuLayout.pairGap * scale) {
-            legend
+            legend.zIndex(1)
             Canvas { context, size in
                 let tickFont = Font.system(size: 10 * scale)
-                let widestTick = context.resolve(Text("100%").font(tickFont))
-                let tickWidth = widestTick.measure(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity)).width
-                let leftInset = ceil(tickWidth) + 5 * scale
-                let chart = CGRect(x: leftInset, y: 12 * scale,
-                    width: size.width - leftInset - 39 * scale, height: size.height - 27 * scale)
-                let duration = max(1, end.timeIntervalSince(start))
-                func x(_ date: Date) -> CGFloat {
-                    chart.minX + date.timeIntervalSince(start) / duration * chart.width
-                }
-                func y(_ value: Double) -> CGFloat { chart.maxY - value / 100 * chart.height }
+                let chart = plotBounds(in: context, size: size)
+                let x = { (date: Date) in chart.minX + date.timeIntervalSince(start) / duration * chart.width }
+                let y = { (value: Double) in chart.maxY - value / 100 * chart.height }
                 func line(_ a: CGPoint, _ b: CGPoint, _ color: Color, dashed: Bool = false) {
                     var path = Path()
                     path.move(to: a)
@@ -135,6 +140,20 @@ struct WeeklyHistoryChart: View {
                                   anchor: .leading, color: PaceColors.time)
                         }
                     }
+                    let tracks = projectionTracks(in: chart, start: start, duration: duration)
+                    for track in tracks {
+                        line(track.origin, track.bend, PaceColors.usage, dashed: true)
+                        if track.bend != track.endpoint {
+                            line(track.bend, track.endpoint, PaceColors.time, dashed: true)
+                        }
+                        let radius = 2 * scale
+                        let dot = Path(ellipseIn: CGRect(x: track.endpoint.x - radius, y: track.endpoint.y - radius,
+                                                        width: 2 * radius, height: 2 * radius))
+                        context.fill(dot, with: .color(PaceColors.usage))
+                        if track.projection.kind == .stop {
+                            context.stroke(dot, with: .color(PaceColors.time), lineWidth: scale)
+                        }
+                    }
                     let endpoint = CGRect(x: x(snapshot.fetchedAt) - 2.5 * scale, y: y(percent) - 2.5 * scale,
                                           width: 5 * scale, height: 5 * scale)
                     context.fill(Path(ellipseIn: endpoint), with: .color(PaceColors.usage))
@@ -143,11 +162,57 @@ struct WeeklyHistoryChart: View {
                 }
             }
             .frame(height: 90 * scale)
+            .overlay {
+                if !projections.isEmpty {
+                    HistoryHoverLayer { context, size, point in
+                        let chart = plotBounds(in: context, size: size)
+                        let tracks = projectionTracks(in: chart, start: start, duration: duration)
+                        let hits = HistoryProjectionTrack.hovered(at: point, tracks: tracks, scale: scale)
+                        if !hits.isEmpty { drawHover(hits, at: point, in: chart, context: context) }
+                    }
+                }
+            }
             if let message = status(hasReadings: !points.isEmpty) {
                 Text(message).foregroundStyle(.secondary)
             }
         }
         .font(.system(size: 10 * scale))
+    }
+
+    private func plotBounds(in context: GraphicsContext, size: CGSize) -> CGRect {
+        let tick = context.resolve(Text("100%").font(.system(size: 10 * scale)))
+        let tickWidth = tick.measure(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity)).width
+        let left = ceil(tickWidth) + 5 * scale
+        return CGRect(x: left, y: 12 * scale, width: size.width - left - 39 * scale, height: size.height - 27 * scale)
+    }
+
+    private func projectionTracks(in chart: CGRect, start: Date, duration: TimeInterval) -> [HistoryProjectionTrack] {
+        func point(_ date: Date, _ percent: Double) -> CGPoint {
+            CGPoint(x: chart.minX + date.timeIntervalSince(start) / duration * chart.width,
+                    y: chart.maxY - percent / 100 * chart.height)
+        }
+        let origin = point(snapshot.fetchedAt, snapshot.weeklyWindow.usageRemainingPercent)
+        return projections.map { projection in
+            let percent = projection.kind == .runout ? 0 : evenPacePercent(at: projection.date)
+            return HistoryProjectionTrack(projection: projection, origin: origin, endpoint: point(projection.date, percent))
+        }
+    }
+
+    private func drawHover(_ projections: [HistoryProjection], at pointer: CGPoint, in chart: CGRect,
+                           context: GraphicsContext) {
+        let text = projections.map { $0.description(at: now) }.joined(separator: "\n")
+        let label = context.resolve(Text(text).font(.system(size: 10 * scale)).foregroundColor(.primary))
+        let size = label.measure(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity))
+        let inset = 4 * scale
+        let width = size.width + 2 * inset
+        let height = size.height + 2 * inset
+        let left = max(chart.minX, min(pointer.x - width / 2, chart.maxX - width))
+        let top = pointer.y > chart.midY ? chart.minY : chart.maxY - height
+        let rect = CGRect(x: left, y: top, width: width, height: height)
+        let box = Path(roundedRect: rect, cornerRadius: inset)
+        context.fill(box, with: .color(Color(nsColor: .windowBackgroundColor)))
+        context.stroke(box, with: .color(.secondary), lineWidth: 0.5 * scale)
+        context.draw(label, at: CGPoint(x: left + inset, y: top + inset), anchor: .topLeading)
     }
 
     private func legendKey(_ title: String, symbol: String, color: Color) -> some View {
@@ -165,12 +230,13 @@ struct WeeklyHistoryChart: View {
             legendKey("Current", symbol: "circle.fill", color: PaceColors.usage)
             legendKey("Even pace \(evenPaceText)", symbol: "line.diagonal", color: PaceColors.time)
         }
+        .help("Show Upcoming Dates")
     }
 
     @ViewBuilder private var legend: some View {
         if let hourlyRates {
             let rates = HStack(spacing: 6 * scale) {
-                Text("Recent \(hourlyRates.recentPercent)/h")
+                RecentRateLegend(rates: hourlyRates, scale: scale)
                 Text("Remaining \(hourlyRates.remainingPercent)/h")
             }
             ViewThatFits(in: .horizontal) {
@@ -202,6 +268,30 @@ struct WeeklyHistoryChart: View {
             description += " Even pace: \(evenPaceText)."
         }
         if let hourlyRates { description += " " + hourlyRates.summary }
+        for projection in projections { description += "\n" + projection.description(at: now) }
         return description
+    }
+}
+
+private struct RecentRateLegend: View {
+    let rates: PaceHourlyRates
+    let scale: CGFloat
+    @State private var hovering = false
+
+    var body: some View {
+        Text("Recent \(rates.recentLegendPercent)/h")
+            .onHover { hovering = $0 }
+            .overlay(alignment: .top) {
+                if hovering {
+                    Text("\(rates.recentPercent)/h")
+                        .fixedSize()
+                        .padding(4 * scale)
+                        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 4 * scale))
+                        .overlay { RoundedRectangle(cornerRadius: 4 * scale).stroke(.secondary, lineWidth: 0.5 * scale) }
+                        .offset(y: 15 * scale)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
     }
 }

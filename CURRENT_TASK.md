@@ -1,4 +1,10 @@
-# Current task — 2026-12-03
+# Current task — 2026-12-04
+
+Codex Pace 2.10.0 moves the Run out at and Stop until rows into hoverable projections in History and hides those two rows in Upcoming Dates. Bars and Timeline retain their rows. Recent rounds in the History legend and shows the detailed rate on hover.
+
+Native macOS previews with isolated readings verified all four views, each projection hover, the combined hover on the current dot, the precise-rate hover, and click-through to Upcoming Dates. The existing project-owned `.build` holds the native verification harness, preview images (`projection-*.png`, about 1 MB), and test logs. All 142 Swift tests and eight Python tests passed.
+
+## Previous task — 2026-12-03
 
 Codex Pace 2.9.1 fixes Return in the API credits editor. The first submission
 saves the full amount shown in the field. Native editor tests with isolated

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.10.0 — 2026-12-04
+
+- History plots Run out at and Stop until. Hover over a projection for its timestamp and countdown, or the current dot for both. History rounds the Recent legend and shows the precise rate on hover.
+- History and Upcoming Dates omit the separate Run out at and Stop until rows.
+
 ## 2.9.1 — 2026-12-03
 
 - Pressing Return in the API credits editor now saves the full amount on the first try, including the last cent entered.
