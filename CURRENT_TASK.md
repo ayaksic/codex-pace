@@ -1,5 +1,11 @@
 # Current task — 2026-12-04
 
+Codex Pace 2.11.2 is verified locally. After ten minutes of observed flat balance, the next spend starts a fresh average at the previous reading. Shorter pauses count normally. Credits last shows “early” while the estimate uses one observed drop.
+
+All 148 Swift tests and eight Python tests passed. Standard and double-size native previews verified the early label. The existing project-owned `.build` holds `idle-credit-early-standard.png`, `idle-credit-early-double.png` and `idle-credit-suite.log` (372 KB of retained verification evidence).
+
+## Previous task — 2026-12-04
+
 Codex Pace 2.11.1 shows credit estimates immediately and uses up to ten minutes of locally retained balance readings. Both estimates report their measured span and reading count on hover. Credits last omits seconds for estimates of one hour or more. During credit spending the menu bar displays the remaining balance.
 
 All 147 Swift tests and eight Python tests passed. A temporary native menu-bar fixture verified the credit balance using the application’s MenuBarExtra scene. Standard and double-size native renders verified the countdown. The project-owned `.build/rolling-credit-*.png`, `.build/rolling-credit-*.log` and `.build/credit-menu-focused.log` hold about 372 KB of local verification evidence.

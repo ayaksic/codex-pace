@@ -37,7 +37,9 @@ its timestamp matches **Reset at**. At 0% usage remaining, the pace label says
 When included usage is exhausted and the reported Codex balance drops, Pace opens
 **Upcoming Dates** and the menu bar shows the remaining Codex credit balance. The first measured drop gives an immediate credits-per-second estimate.
 Each refresh averages the credits spent over the elapsed time observed, including
-periods with an unchanged balance, up to a rolling ten minutes. Hover over either
+short pauses, up to a rolling ten minutes. After ten minutes of unchanged readings,
+the next drop starts a fresh average at the last unchanged reading. **Credits last · early**
+marks an estimate based on a single observed balance drop. Hover over either
 metric to see the measured span and reading count. Recent readings carry across a
 relaunch on this Mac for the same account and weekly window.
 **Credits last** projects the balance at that same rate. It shows seconds below one

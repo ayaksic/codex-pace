@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.11.2 — 2026-12-04
+
+- After ten minutes of unchanged Codex credit readings, the next balance drop starts a fresh pace average. Credits last marks estimates based on one observed drop as early.
+
 ## 2.11.1 — 2026-12-04
 
 - Credits per second and Credits last use available balance readings immediately and smooth over a rolling ten minutes. Hover over either to see the measured span and reading count. Recent readings survive a relaunch.

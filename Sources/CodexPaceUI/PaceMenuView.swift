@@ -267,11 +267,13 @@ public struct PaceMenuView: View {
             Group {
                 if rate != nil {
                     let duration = model.creditRunwayFields.map { DurationDisplay(fields: $0, omitSecondsWithHours: true) }
-                    MetricView(label: "Credits last", value: duration?.compactText ?? "—",
+                    let early = model.creditRunwayIsEarly
+                    let explanation = early ? "Early estimate from one observed balance drop. " : ""
+                    MetricView(label: early ? "Credits last · early" : "Credits last", value: duration?.compactText ?? "—",
                                color: PaceColors.warning, valueWidth: PaceMenuLayout.dateWidth)
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Estimated credit time remaining, \(duration?.accessibilityLabel ?? "unavailable")")
-                        .help("Estimated time until the Codex credit balance reaches zero at the recent spending rate. \(model.creditRateBasis)")
+                        .accessibilityLabel("\(explanation)Estimated credit time remaining, \(duration?.accessibilityLabel ?? "unavailable")")
+                        .help("\(explanation)Estimated time until the Codex credit balance reaches zero at the recent spending rate. \(model.creditRateBasis)")
                 } else {
                     MetricView(label: model.paceMetricLabel, value: model.paceMetricValue ?? "—", color: headerColor)
                         .accessibilityElement(children: .combine)

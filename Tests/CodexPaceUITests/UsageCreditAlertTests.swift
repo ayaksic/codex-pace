@@ -312,13 +312,49 @@ private func creditReading(
     record("940", 1200)
     #expect(model.creditsPerSecond == nil)
     record("900", 1215)
-    #expect(model.creditsPerSecond == 40.0 / 600)
+    #expect(model.creditsPerSecond == 40.0 / 15)
+    #expect(model.creditRunwayIsEarly)
+    #expect(model.creditRateBasis == "Average over 15s from 2 balance readings")
     record("800", 1230, account: "another-account")
     #expect(model.creditsPerSecond == nil)
     record("785", 1245, account: "another-account")
     #expect(model.creditsPerSecond == 1)
     record("700", 1260, reset: 7200, account: "another-account")
     #expect(model.creditsPerSecond == nil)
+}
+
+@MainActor
+@Test func creditPaceRestartsOnlyAfterAFullObservedIdleWindow() throws {
+    let suite = "IdleCreditTests.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var model = PaceViewModel(snapshot: creditReading(), now: alertFixtureDate,
+                              pollingEnabled: false, defaults: defaults, creditConsumptionAlert: {})
+    func record(_ balance: String, _ offset: Double) {
+        let reading = creditReading(balance: balance, offset: offset)
+        model.applyFreshSnapshot(reading, now: reading.fetchedAt)
+    }
+
+    record("100", 599)
+    record("80", 619)
+    #expect(model.creditsPerSecond == 20.0 / 600)
+    record("80", 920)
+    record("80", 1220)
+    model = PaceViewModel(pollingEnabled: false, defaults: defaults, creditConsumptionAlert: {})
+    record("65", 1235)
+    #expect(model.creditsPerSecond == 1)
+    #expect(model.creditRunwayFields == .init(hours: 0, minutes: 1, seconds: 5))
+    #expect(model.creditRunwayIsEarly)
+    record("65", 1250)
+    #expect(model.creditsPerSecond == 0.5)
+    #expect(model.creditRunwayIsEarly)
+    record("50", 1280)
+    #expect(model.creditsPerSecond == 0.5)
+    #expect(!model.creditRunwayIsEarly)
+    record("35", 1900)
+    #expect(model.creditsPerSecond == nil)
+    record("20", 1915)
+    #expect(model.creditsPerSecond == 1)
 }
 
 @Test func creditRunwayOmitsSecondsOnlyWhenHoursOrDaysAreShown() {

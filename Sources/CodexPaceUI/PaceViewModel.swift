@@ -283,6 +283,8 @@ public final class PaceViewModel: ObservableObject {
         return "Average over \(DurationDisplay(fields: span).compactText) from \(recentCreditConsumption.readingCount) balance readings"
     }
 
+    var creditRunwayIsEarly: Bool { recentCreditConsumption.observedDropCount == 1 }
+
     var creditRunwayFields: DurationFields? {
         guard let rate = creditsPerSecond,
               let seconds = recentCreditConsumption.remainingSeconds(rate: rate, at: now) else { return nil }

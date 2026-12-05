@@ -69,6 +69,11 @@ struct RecentCreditConsumption: Codable {
             readings.removeAll() // The added credits start a new basis.
         }
         if readings.last?.date == reading.date { readings.removeLast() }
+        // Only the flat time confirmed before this drop counts toward the idle threshold.
+        if let last = readings.last, reading.balance < last.balance,
+           readings.first?.balance == last.balance, measuredSpan >= Self.lookback {
+            readings = [last]
+        }
         readings.append(reading)
         // Keep the one interval that straddles the moving left edge.
         if let index = readings.lastIndex(where: { $0.date <= cutoff }) {
@@ -87,6 +92,10 @@ struct RecentCreditConsumption: Codable {
     }
 
     var readingCount: Int { readings.count }
+
+    var observedDropCount: Int {
+        zip(readings, readings.dropFirst()).count { $0.0.balance > $0.1.balance }
+    }
 
     var creditsPerSecond: Double? {
         guard readings.count >= 2, let first = readings.first, let last = readings.last,
