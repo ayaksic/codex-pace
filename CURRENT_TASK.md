@@ -1,4 +1,10 @@
-# Current task — 2026-12-04
+# Current task — 2026-12-05
+
+Codex Pace 2.11.3 shows the gap from the History even-pace line on the first fresh weekly reading. With 99% usage left after 14 minutes it shows 0.9 pt below pace. At 15 minutes of readings the badge switches to recent-rate guidance.
+
+All 149 Swift tests and eight Python tests passed. Standard and double-size native previews verified the header. The existing project-owned `.build` holds `weekly-position-standard.png`, `weekly-position-double.png`, `weekly-position-focused.log` and `weekly-position-suite.log` (308 KB of local verification evidence).
+
+## Previous task — 2026-12-04
 
 Codex Pace 2.11.2 is verified locally. After ten minutes of observed flat balance, the next spend starts a fresh average at the previous reading. Shorter pauses count normally. Credits last shows “early” while the estimate uses one observed drop.
 

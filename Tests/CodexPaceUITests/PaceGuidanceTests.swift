@@ -15,6 +15,29 @@ import Testing
     #expect(PaceGuidance(position: 3, rateRatio: 1) == .onPace)
 }
 
+@Test @MainActor func showsWeeklyPositionFromResetUntilTheFirstMeasuredRate() throws {
+    let suite = "PaceGuidanceTests.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let start = Date(timeIntervalSince1970: 2_000_000_000)
+    let model = PaceViewModel(now: start, pollingEnabled: false, defaults: defaults)
+    func update(minute: Int, used: Double) {
+        let date = start.addingTimeInterval(Double(minute) * 60)
+        let window = UsageWindow(usedPercent: used, durationMinutes: 10_080,
+                                 resetsAt: start.addingTimeInterval(7 * 86_400))
+        model.applyFreshSnapshot(PaceSnapshot(weeklyWindow: window, fetchedAt: date), now: date)
+    }
+    update(minute: 0, used: 0)
+    #expect(model.paceText == "Even pace (0 pt)")
+    update(minute: 14, used: 1)
+    #expect(model.paceText == "Below pace (0.9 pt)")
+    #expect(model.paceBadgeHelp.contains("percentage points"))
+    #expect(model.projectedRunoutAt == nil)
+    update(minute: 15, used: 1)
+    #expect(model.paceMetricLabel == "Slow down")
+    #expect(model.projectedRunoutAt != nil)
+}
+
 @Test @MainActor func screenshotShowsCatchingUpAtZeroOrSustainableRecentUsage() throws {
     let suite = "PaceGuidanceTests.\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))

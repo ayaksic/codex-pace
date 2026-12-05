@@ -58,7 +58,7 @@ func bankedDeadlineDrivesPercentPaceTimingAndBothBarInputsTogether() throws {
     #expect(model.timelineLabel == "Expiry")
     #expect(model.timelineDescription.contains("banked reset expiration"))
     #expect(abs(try #require(model.currentPaceDelta) - (100 - expectedTime)) < 0.0001)
-    #expect(model.paceText == "Measuring pace")
+    #expect(model.paceText == "Even pace (0 pt)")
     #expect(model.paceTimeFields == DurationFields(hours: 22, minutes: 43, seconds: 20))
     let timeline = WeeklyTimelineProgress(window: window, at: model.now)
     #expect(abs(timeline.elapsedFraction - (1 - expectedTime / 100)) < 0.0001)

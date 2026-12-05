@@ -23,7 +23,7 @@ alone, or an edited pacing deadline can set the badge immediately. The chart rat
 continue to use the latest reading.
 
 Codex Pace measures up to an hour of its own readings in the current allowance
-window. It shows **Measuring pace** until it has at least 15 minutes of readings.
+window. From the first fresh reading, the badge shows how many percentage points the remaining allowance sits above or below the History chart’s even-pace line. After 15 minutes of readings, it switches to rate-based guidance.
 It keeps recent readings for the same identified account across relaunches.
 
 **Run out at** appears when that same recent rate would exhaust the allowance

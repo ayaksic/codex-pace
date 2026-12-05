@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.11.3 — 2026-12-05
+
+- The pace badge shows the gap above or below even pace from the first fresh weekly reading. After 15 minutes of readings, it switches to recent-rate guidance.
+
 ## 2.11.2 — 2026-12-04
 
 - After ten minutes of unchanged Codex credit readings, the next balance drop starts a fresh pace average. Credits last marks estimates based on one observed drop as early.

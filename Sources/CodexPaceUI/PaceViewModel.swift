@@ -406,12 +406,17 @@ public final class PaceViewModel: ObservableObject {
     public var paceMetricLabel: String {
         if snapshot?.weeklyWindow.usageRemainingPercent == 0 { return "Stopped" }
         if plannedIdleSeconds > 0 && activeTimeRemainingSeconds == 0 { return "No active time" }
-        guard hasCurrentUsageReading, activeTimeRemainingSeconds > 0 else { return "Unavailable" }
-        return paceGuidance?.rawValue ?? "Measuring pace"
+        if let paceGuidance { return paceGuidance.rawValue }
+        guard let position = weeklyPositionPoints else { return "Unavailable" }
+        if position < 0 { return "Below pace" }
+        if position > 0 { return "Above pace" }
+        return "Even pace"
     }
 
     public var paceMetricValue: String? {
-        guard let guidance = displayedGuidance else { return nil }
+        guard let guidance = displayedGuidance else {
+            return weeklyPositionPoints.map { "\(abs($0).formatted(.number.precision(.fractionLength(0...1)))) pt" }
+        }
         switch guidance.state {
         case .slowDown:
             let reduction = (1 - 1 / guidance.rateRatio) * 100
@@ -420,6 +425,15 @@ public final class PaceViewModel: ObservableObject {
         case .catchingUp, .speedUp:
             return "\(abs(guidance.position).formatted(.number.precision(.fractionLength(0...1)))) pt"
         }
+    }
+
+    // Use the History line while the recent hourly rate is still warming up.
+    private var weeklyPositionPoints: Double? {
+        guard hasCurrentUsageReading, activeTimeRemainingSeconds > 0,
+              let window = snapshot?.weeklyWindow, window.usageRemainingPercent > 0,
+              let deadline = plannedStoppingTime else { return nil }
+        let position = window.usageRemainingPercent - window.evenPacePercent(at: now, stoppingAt: deadline)
+        return (position * 10).rounded() / 10
     }
 
     private var displayedGuidance: PaceGuidanceHistory? {
@@ -453,7 +467,7 @@ public final class PaceViewModel: ObservableObject {
         if snapshot?.weeklyWindow.usageRemainingPercent == 0 { return "Weekly usage left: 0%" }
         if plannedIdleSeconds > 0 && activeTimeRemainingSeconds == 0 { return "Active time left: 0h" }
         guard hasCurrentUsageReading, activeTimeRemainingSeconds > 0 else { return "Rate unavailable" }
-        return "Measuring pace (15 min minimum)"
+        return "Gap from the History chart’s even-pace line, in percentage points. Rate guidance starts after 15 minutes of readings."
     }
 
     public var zeroUsageCatchUpText: String? {
