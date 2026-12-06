@@ -17,7 +17,7 @@ the History chart’s even-pace line and your recent hourly usage with the hourl
 - **Speed up** means the allowance is at least 3 points above even pace and recent usage is at least 10% below budget.
 - **On pace** covers the other sustainable rates and shows 0% reduction.
 
-Catching up and Speed up show the size of the gap in percentage points. A change driven by the recent
+Catching up and Speed up show a signed gap. For example, `-13.6%` means your remaining allowance is 13.6 percentage points below even pace. A change driven by the recent
 rate needs 10 minutes of confirming readings. The first usable estimate, a change in weekly position
 alone, or an edited pacing deadline can set the badge immediately. The chart rates and runout projection
 continue to use the latest reading.

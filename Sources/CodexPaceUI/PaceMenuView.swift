@@ -879,13 +879,9 @@ private struct MetricView: View {
                                 lineReference: PaceTypography.metricLineReference)
                         .frame(height: PaceTypography.metricLineMetrics.height * scale, alignment: .bottom)
                 } else {
-                    let hasPointUnit = value.hasSuffix(" pt")
-                    PaceInkText(value: hasPointUnit ? String(value.dropLast(3)) : value,
+                    PaceInkText(value: value,
                                 font: PaceTypography.metricNativeFont(size: 34), tracking: 0.5,
                                 lineReference: PaceTypography.metricLineReference)
-                    if hasPointUnit {
-                        PaceInkText(value: "pt", font: PaceTypography.metricNativeFont(size: 20), lineReference: "pt")
-                    }
                 }
             }
             .foregroundStyle(color)

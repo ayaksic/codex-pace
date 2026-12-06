@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.11.4 — 2026-12-05
+
+- The pace badge shows a signed percentage for the gap from even pace, such as `-13.6%` below pace or `+13.6%` above it.
+
 ## 2.11.3 — 2026-12-05
 
 - The pace badge shows the gap above or below even pace from the first fresh weekly reading. After 15 minutes of readings, it switches to recent-rate guidance.

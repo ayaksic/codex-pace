@@ -413,9 +413,15 @@ public final class PaceViewModel: ObservableObject {
         return "Even pace"
     }
 
+    private static func signedPaceGap(_ position: Double) -> String {
+        let rounded = (position * 10).rounded() / 10
+        guard rounded != 0 else { return "0%" }
+        return rounded.formatted(.percent.scale(1).precision(.fractionLength(0...1)).sign(strategy: .always()))
+    }
+
     public var paceMetricValue: String? {
         guard let guidance = displayedGuidance else {
-            return weeklyPositionPoints.map { "\(abs($0).formatted(.number.precision(.fractionLength(0...1)))) pt" }
+            return weeklyPositionPoints.map(Self.signedPaceGap)
         }
         switch guidance.state {
         case .slowDown:
@@ -423,7 +429,7 @@ public final class PaceViewModel: ObservableObject {
             return "\(Int(reduction.rounded(.up)))%"
         case .onPace: return "0%"
         case .catchingUp, .speedUp:
-            return "\(abs(guidance.position).formatted(.number.precision(.fractionLength(0...1)))) pt"
+            return Self.signedPaceGap(guidance.position)
         }
     }
 

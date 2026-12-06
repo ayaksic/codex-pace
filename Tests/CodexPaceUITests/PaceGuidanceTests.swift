@@ -28,9 +28,9 @@ import Testing
         model.applyFreshSnapshot(PaceSnapshot(weeklyWindow: window, fetchedAt: date), now: date)
     }
     update(minute: 0, used: 0)
-    #expect(model.paceText == "Even pace (0 pt)")
+    #expect(model.paceText == "Even pace (0%)")
     update(minute: 14, used: 1)
-    #expect(model.paceText == "Below pace (0.9 pt)")
+    #expect(model.paceText == "Below pace (-0.9%)")
     #expect(model.paceBadgeHelp.contains("percentage points"))
     #expect(model.projectedRunoutAt == nil)
     update(minute: 15, used: 1)
@@ -55,7 +55,7 @@ import Testing
         #expect(model.hourlyRates?.recentPercent == (rate == 0 ? "0%" : "0.4%"))
         #expect(model.hourlyRates?.remainingPercent == "0.471%")
         #expect(model.paceMetricLabel == "Catching up")
-        #expect(model.paceMetricValue == "19.5 pt")
+        #expect(model.paceMetricValue == "-19.5%")
         #expect(model.projectedRunoutAt == nil)
         #expect(model.visiblePaceTimeLabel == nil)
     }
