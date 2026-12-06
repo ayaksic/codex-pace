@@ -399,8 +399,9 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     model.setPlannedIdleHours(2)
     let stoppingTime = try #require(model.plannedStoppingTime)
     #expect(stoppingTime == stop)
-    let chart = WeeklyHistoryChart(history: nil, snapshot: snapshot, stoppingTime: stoppingTime, now: now, scale: 1,
-                                   hourlyRates: model.hourlyRates)
+    let chart = WeeklyHistoryChart(history: nil, snapshot: snapshot, model: model, scale: 1)
+    #expect(chart.idlePeriod == DateInterval(start: stop, end: estimate))
+    #expect(chart.reset == ResetCountdownTarget(date: estimate, kind: .manualEstimate))
     #expect(chart.evenPacePercent(at: start) == 100)
     #expect(chart.evenPacePercent(at: start.addingTimeInterval(48 * hour)) == 50)
     #expect(chart.evenPacePercent(at: stop) == 0)

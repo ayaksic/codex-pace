@@ -22,7 +22,7 @@ struct PlannedIdleEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Planned idle time").font(.headline)
-            Text("Subtract time you expect Codex to sit idle before the current reset or expiration target.")
+            Text("Reserve the final hours before the current reset or expiration for time away from Codex.")
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 TextField("Idle hours remaining", text: $hoursText)
@@ -46,10 +46,10 @@ struct PlannedIdleEditor: View {
                 Text("Enter 0 to \((model.remainingTargetSeconds / 3_600).formatted(.number.precision(.fractionLength(2)).rounded(rule: .down))) hours.")
                     .foregroundStyle(.orange)
             }
-            Text("Your allowance and reset date stay the same. Pace and bars exclude these hours. Runout assumes this idle time happens before you run out.")
+            Text("History shades this final period. Runout appears when your recent rate would exhaust the allowance before the period begins.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("This is a manual estimate of idle time still ahead. Reduce or clear it after your break. Refreshing preserves it; a detected usage reset clears it automatically.")
+            Text("You can edit or clear the plan. The remaining idle time counts down once the final period begins. A detected usage reset clears the plan.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {

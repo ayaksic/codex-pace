@@ -51,7 +51,7 @@ History plots weekly allowance readings from this Mac’s Codex session logs as 
 Blue dots match the current reported reset time, and gray squares show other local
 windows. The larger blue dot marks the latest app reading. The dashed Even pace line shows how much allowance would remain with steady use.
 It starts at 100% when the current window opens and reaches 0% at the pacing deadline minus planned idle time.
-The dashed blue projection reaches zero at **Run out at**. The horizontal blue projection shows a pause at the current allowance. A pink-ringed dot marks **Stop until** on the even-pace line.
+History extends to the reported or estimated reset. It shades the final idle period before the pacing deadline and labels runout and reset on the date axis. An earlier banked reset expiration is marked separately. The dashed blue projection reaches zero at **Run out at**. The horizontal blue projection shows a pause at the current allowance. A pink-ringed dot marks **Stop until** on the even-pace line.
 Hover over either path for its timestamp and countdown, or the current blue dot for both. Recent and Remaining use a percent sign with a small **h** in place of its lower ring for percent per hour. Recent rounds to a whole number and shows **<1** with that symbol for positive rates below one. Hover over Recent for the more precise rate.
 The separate **Run out at** and **Stop until** rows appear only in Bars and Timeline.
 The header shows active time remaining as a percentage of a full seven-day week.
@@ -71,7 +71,7 @@ displaying leading zeroes. The next-update countdown appears in the toolbar;
 its exact timestamp is available in its help text. Build details and the update
 check open from the compact version and status icon in the toolbar. The status icon retains update status without a separate Latest label or information icon.
 
-The projected runout calculation uses the fixed **Next update** timestamp as its
+The projected runout calculation uses the latest usage reading’s timestamp as its
 observation point. Its timestamp therefore stays put between refreshes while the
 countdown ticks, then recalculates after the next usage reading. Refreshes happen
 every 60 seconds at a displayed 2% or higher weekly usage remaining, and every
@@ -116,19 +116,18 @@ measurements preserve the chosen size without snapping back during a drag.
 On launch, the window fits once after its first usage reading arrives, unless it
 has already been manually resized while waiting.
 
-Use the moon button to set **Planned idle time**: hours you still expect to spend
-away from Codex before the current pacing target. Fractional hours are supported,
+Use the moon button to set **Planned idle time**: the final hours you expect to spend
+away from Codex immediately before the current pacing target. Fractional hours are supported,
 with 2h, 4h, and 8h shortcuts. **Active time left** subtracts those hours from the
 remaining time; percentages keep the seven-day scale. The allowance and actual
 reset timestamp do not change. Both bar views, menu-bar percentage, slowdown estimate,
 pace margin, and extra pause guidance use the adjusted active time. **Run out at**
-adds the idle hours to the recent-rate projection, assuming all planned idle time
-happens before exhaustion. The recent rate measures usage over elapsed time,
+projects from the latest reading at the recent rate. It appears only if the
+allowance would run out before the final idle period begins. The recent rate measures usage over elapsed time,
 including any breaks in the observation period.
 
 The main window shows the deducted idle time and remaining active hours. Use the
-moon button to edit or clear the estimate. It is a manual estimate of
-idle time **still ahead**: reduce or clear it after a break. It survives relaunches
+moon button to edit or clear the estimate. The remaining idle time counts down once the final block begins. It survives relaunches
 through ordinary refreshes, deadline corrections, and pacing-target changes.
 It clears on a detected usage reset, a completed weekly rollover, or a confirmed
 account switch. Missing account information does not erase it. A detected usage reset also clears any unsaved idle

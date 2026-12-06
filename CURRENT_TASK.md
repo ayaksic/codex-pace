@@ -1,5 +1,11 @@
 # Current task — 2026-12-05
 
+## History and final planned idle
+
+History shades the final idle block, marks runout and the weekly reset on the same calendar axis, and distinguishes an earlier banked reset expiry. The chart and countdown use the same recent-rate projection. Runout appears only when the allowance would be exhausted before the block begins.
+
+Local verification passed 150 Swift tests, eight Python tests and the version sync check. Standard and double-size native previews used isolated sample readings. A third preview covered an earlier banked expiry. The existing project-owned `.build/final-idle-*.png` and `.build/final-idle-*.log` retain the previews and test results (about 560 KB).
+
 Codex Pace 2.11.3 shows the gap from the History even-pace line on the first fresh weekly reading. With 99% usage left after 14 minutes it shows 0.9 pt below pace. At 15 minutes of readings the badge switches to recent-rate guidance.
 
 All 149 Swift tests and eight Python tests passed. Standard and double-size native previews verified the header. The existing project-owned `.build` holds `weekly-position-standard.png`, `weekly-position-double.png`, `weekly-position-focused.log` and `weekly-position-suite.log` (308 KB of local verification evidence).

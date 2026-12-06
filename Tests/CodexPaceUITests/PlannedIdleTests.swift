@@ -84,7 +84,7 @@ import CodexPaceCore
     #expect(model.timeRemainingLabel == "Week left")
 }
 
-@Test @MainActor func idleMovesRunoutByPlannedBreakAndReducesExtraPause() throws {
+@Test @MainActor func finalIdleLeavesEarlyRunoutInPlaceAndReducesExtraPause() throws {
     let h = IdleHarness(); defer { h.cleanUp() }
     let model = h.model(h.snapshot(used: 81, fetchedSeconds: -3_600))
     model.applyFreshSnapshot(h.snapshot(), now: h.now)
@@ -94,12 +94,42 @@ import CodexPaceCore
     model.setPlannedIdleHours(2.5)
     #expect(model.paceMetricValue == "95%")
     #expect(model.paceMetricHelp == "Recent usage rate: 10%/hour\nRemaining rate: 0.545%/hour")
-    #expect(model.projectedRunoutAt == originalRunout.addingTimeInterval(2.5 * 3_600))
+    #expect(model.projectedRunoutAt == originalRunout)
     #expect(model.stoppageEndsAt == originalStoppage.addingTimeInterval(-2.5 * 3_600))
     model.setPlannedIdleHours(8)
     #expect(model.paceTimeLabel == "Time ahead")
     #expect(model.paceMetricLabel == "Slow down")
     #expect(model.visiblePaceTimeLabel == nil)
+}
+
+@Test @MainActor func historyAndCountdownUseTheSameRunoutBeforeTheFinalIdlePeriod() throws {
+    let h = IdleHarness(); defer { h.cleanUp() }
+    let model = h.model(h.snapshot(used: 12, resetHours: 164, fetchedSeconds: -3_600))
+    let latest = h.snapshot(used: 16, resetHours: 164)
+    model.applyFreshSnapshot(latest, now: h.now)
+    model.setPlannedIdleHours(24)
+
+    func historyChart() -> WeeklyHistoryChart {
+        WeeklyHistoryChart(history: nil, snapshot: latest, model: model, scale: 1)
+    }
+    let expected = h.now.addingTimeInterval(21 * 3_600) // 84% at four points per hour.
+    let reset = latest.weeklyWindow.resetsAt
+    let chart = historyChart()
+    #expect(chart.idlePeriod == DateInterval(start: reset.addingTimeInterval(-86_400), end: reset))
+    #expect(chart.reset.date == reset)
+    #expect(chart.runoutAt == expected)
+    #expect(model.projectedRunoutCountdownFields == model.remainingTimeFields(until: expected))
+
+    // Exactly enough active time, then less active time: neither forecast runs out early.
+    for activeHours in [21, 20, 0] {
+        model.setPlannedIdleHours(Double(164 - activeHours))
+        #expect(model.projectedRunoutAt == nil)
+        #expect(model.projectedRunoutCountdownFields == nil)
+        #expect(historyChart().runoutAt == nil)
+    }
+    model.clearPlannedIdleTime()
+    #expect(historyChart().idlePeriod == nil)
+    #expect(historyChart().runoutAt == expected)
 }
 
 @Test @MainActor func idlePersistsButClearsForNewWindowAccountOrReset() {
@@ -176,6 +206,10 @@ import CodexPaceCore
     model.setPlannedIdleHours(8)
     #expect(model.activeTimeRemainingSeconds == 2 * 3_600)
     #expect(model.resetCountdownTarget?.kind == .bankedResetExpiry)
+    let chart = WeeklyHistoryChart(history: nil, snapshot: h.snapshot(bankedHours: 10), model: model, scale: 1)
+    #expect(chart.idlePeriod == DateInterval(start: h.now.addingTimeInterval(2 * 3_600),
+                                            end: h.now.addingTimeInterval(10 * 3_600)))
+    #expect(chart.reset.date == h.snapshot().weeklyWindow.resetsAt)
     model.applyFreshSnapshot(h.snapshot(fetchedSeconds: 60), now: h.now)
     #expect(model.plannedIdleSeconds == 8 * 3_600)
 }

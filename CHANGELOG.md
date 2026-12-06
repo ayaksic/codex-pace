@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.12.0 — 2026-12-05
+
+- History shades the final planned idle period and marks runout and reset on the date axis. The runout forecast uses the recent rate through the start of that period.
+
 ## 2.11.4 — 2026-12-05
 
 - The pace badge shows a signed percentage for the gap from even pace, such as `-13.6%` below pace or `+13.6%` above it.

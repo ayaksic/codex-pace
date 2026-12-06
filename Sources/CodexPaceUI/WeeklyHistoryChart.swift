@@ -23,8 +23,42 @@ struct WeeklyHistoryChart: View {
     let now: Date
     let scale: CGFloat
     let hourlyRates: PaceHourlyRates?
-    var runoutAt: Date?
-    var stopUntil: Date?
+    let runoutAt: Date?
+    let stopUntil: Date?
+    let reset: ResetCountdownTarget
+    let pacingTarget: ResetCountdownTarget
+
+    init(history: WeeklyUsageHistory?, snapshot: PaceSnapshot, model: PaceViewModel, scale: CGFloat,
+         stopUntil: Date? = nil) {
+        self.history = history
+        self.snapshot = snapshot
+        self.scale = scale
+        self.stopUntil = stopUntil
+        now = model.now
+        hourlyRates = model.hourlyRates
+        runoutAt = model.projectedRunoutAt
+        reset = model.weeklyResetTarget ?? ResetCountdownTarget(date: snapshot.weeklyWindow.resetsAt, kind: .natural)
+        pacingTarget = model.resetCountdownTarget ?? reset
+        stoppingTime = model.plannedStoppingTime ?? pacingTarget.date
+    }
+
+    var idlePeriod: DateInterval? {
+        guard stoppingTime < pacingTarget.date else { return nil }
+        return DateInterval(start: stoppingTime, end: pacingTarget.date)
+    }
+
+    private var axisMarkers: [(date: Date, title: String, color: Color)] {
+        var markers = [(reset.date, reset.kind == .manualEstimate ? "Est. reset" : "Reset", Color.primary)]
+        if let runoutAt { markers.append((runoutAt, "Runout", PaceColors.usage)) }
+        if pacingTarget.kind == .bankedResetExpiry {
+            markers.append((pacingTarget.date, "Banked expiry", Color.secondary))
+        }
+        return markers
+    }
+
+    private func timestamp(_ date: Date) -> String {
+        date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+    }
 
     private var projections: [HistoryProjection] {
         [runoutAt.map { HistoryProjection(kind: .runout, date: $0) },
@@ -40,7 +74,7 @@ struct WeeklyHistoryChart: View {
     }
 
     private var end: Date {
-        max(stoppingTime, snapshot.fetchedAt, now, runoutAt ?? stoppingTime)
+        max(reset.date, snapshot.fetchedAt, now)
     }
     private var start: Date {
         let fullWeekStart = end.addingTimeInterval(-Double(snapshot.weeklyWindow.durationMinutes) * 60)
@@ -74,7 +108,7 @@ struct WeeklyHistoryChart: View {
             Canvas { context, size in
                 let tickFont = Font.system(size: 10 * scale)
                 let chart = plotBounds(in: context, size: size)
-                let x = { (date: Date) in chart.minX + date.timeIntervalSince(start) / duration * chart.width }
+                let x = { (date: Date) in chart.minX + CGFloat(date.timeIntervalSince(start) / duration) * chart.width }
                 let y = { (value: Double) in chart.maxY - value / 100 * chart.height }
                 func line(_ a: CGPoint, _ b: CGPoint, _ color: Color, dashed: Bool = false) {
                     var path = Path()
@@ -87,26 +121,34 @@ struct WeeklyHistoryChart: View {
                     context.draw(Text(text).font(tickFont).foregroundColor(color),
                                  at: point, anchor: anchor)
                 }
-                for value in [0.0, 50, 100] {
+                if let idlePeriod {
+                    let from = max(chart.minX, x(idlePeriod.start))
+                    let to = x(idlePeriod.end)
+                    if to > from {
+                        let band = CGRect(x: from, y: chart.minY, width: to - from, height: chart.height)
+                        context.fill(Path(band), with: .color(.secondary.opacity(0.18)))
+                        line(CGPoint(x: from, y: chart.minY), CGPoint(x: from, y: chart.maxY), .secondary, dashed: true)
+                        line(CGPoint(x: from, y: chart.minY - 2 * scale), CGPoint(x: to, y: chart.minY - 2 * scale), .secondary)
+                        let duration = Duration.seconds(idlePeriod.duration).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+                        let caption = "Planned idle · \(duration) from \(timestamp(idlePeriod.start))"
+                        let text = context.resolve(Text(caption).font(tickFont).foregroundColor(.secondary))
+                        let width = text.measure(in: size).width
+                        let center = min(size.width - width / 2, max(width / 2, band.midX))
+                        context.draw(text, at: CGPoint(x: center, y: chart.minY - 4 * scale), anchor: .bottom)
+                    }
+                }
+                for value in [0.0, 50.0, 100.0] {
                     line(CGPoint(x: chart.minX, y: y(value)), CGPoint(x: chart.maxX, y: y(value)), .secondary.opacity(0.25))
                     label("\(Int(value))%", CGPoint(x: chart.minX - 3 * scale, y: y(value)), anchor: .trailing)
                 }
-                for day in Self.dayTicks(from: start, through: end, calendar: .current) {
-                    let tick = x(day.date)
-                    line(CGPoint(x: tick, y: chart.maxY), CGPoint(x: tick, y: chart.maxY + 3 * scale),
-                         .secondary.opacity(0.6))
-                    if day.isLabeled {
-                        label(day.date.formatted(.dateTime.month(.abbreviated).day()),
-                              CGPoint(x: tick, y: chart.maxY + 4 * scale), anchor: .top)
-                    }
-                }
+                drawDateAxis(in: context, chart: chart, canvasWidth: size.width, start: start, x: x)
                 if windowStart <= end {
                     let marker = x(windowStart)
                     let deadline = max(windowStart, stoppingTime)
                     line(CGPoint(x: marker, y: y(evenPacePercent(at: windowStart))),
                          CGPoint(x: x(deadline), y: y(0)), PaceColors.time, dashed: true)
-                    if deadline < end {
-                        line(CGPoint(x: x(deadline), y: y(0)), CGPoint(x: x(end), y: y(0)),
+                    if deadline < pacingTarget.date {
+                        line(CGPoint(x: x(deadline), y: y(0)), CGPoint(x: x(pacingTarget.date), y: y(0)),
                              PaceColors.time, dashed: true)
                     }
                     if marker > chart.minX + 3 * scale {
@@ -161,7 +203,7 @@ struct WeeklyHistoryChart: View {
                           anchor: .leading, color: PaceColors.usage)
                 }
             }
-            .frame(height: 90 * scale)
+            .frame(height: (75 + axisHeight + topInset) * scale)
             .overlay {
                 if !projections.isEmpty {
                     HistoryHoverLayer { context, size, point in
@@ -179,11 +221,54 @@ struct WeeklyHistoryChart: View {
         .font(.system(size: 10 * scale))
     }
 
+    private var topInset: CGFloat { idlePeriod == nil ? 12 : 20 }
+
+    // Each event has a row available if its timestamp collides with another event.
+    private var axisHeight: CGFloat { 5 + CGFloat(axisMarkers.count) * 13 }
+
+    private func drawDateAxis(in context: GraphicsContext, chart: CGRect, canvasWidth: CGFloat,
+                              start: Date, x: (Date) -> CGFloat) {
+        let font = Font.system(size: 10 * scale)
+        var occupied: [CGRect] = []
+        func tick(_ x: CGFloat, from: CGFloat, to: CGFloat, color: Color) {
+            var path = Path()
+            path.move(to: CGPoint(x: x, y: from))
+            path.addLine(to: CGPoint(x: x, y: to))
+            context.stroke(path, with: .color(color), lineWidth: scale)
+        }
+        func draw(_ title: String, at position: CGFloat, color: Color, required: Bool) {
+            let text = context.resolve(Text(title).font(font).foregroundColor(color))
+            let size = text.measure(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity))
+            var rect = CGRect(x: min(canvasWidth - size.width, max(0, position - size.width / 2)),
+                              y: chart.maxY + 5 * scale, width: size.width, height: size.height)
+            while occupied.contains(where: { $0.intersects(rect.insetBy(dx: -3 * scale, dy: 0)) }) {
+                guard required else { return }
+                rect.origin.y += 13 * scale
+            }
+            occupied.append(rect)
+            context.draw(text, at: rect.origin, anchor: .topLeading)
+        }
+        for marker in axisMarkers {
+            let position = x(marker.date)
+            let top = marker.date == runoutAt ? chart.maxY : chart.minY
+            tick(position, from: top, to: chart.maxY + 4 * scale, color: marker.color.opacity(0.7))
+            draw("\(marker.title) · \(timestamp(marker.date))", at: position, color: marker.color, required: true)
+        }
+        for day in Self.dayTicks(from: start, through: end, calendar: .current) {
+            let position = x(day.date)
+            tick(position, from: chart.maxY, to: chart.maxY + 3 * scale, color: .secondary.opacity(0.6))
+            if day.isLabeled {
+                draw(day.date.formatted(.dateTime.month(.abbreviated).day()), at: position, color: .secondary, required: false)
+            }
+        }
+    }
+
     private func plotBounds(in context: GraphicsContext, size: CGSize) -> CGRect {
         let tick = context.resolve(Text("100%").font(.system(size: 10 * scale)))
         let tickWidth = tick.measure(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity)).width
         let left = ceil(tickWidth) + 5 * scale
-        return CGRect(x: left, y: 12 * scale, width: size.width - left - 39 * scale, height: size.height - 27 * scale)
+        return CGRect(x: left, y: topInset * scale, width: size.width - left - 39 * scale,
+                      height: size.height - (topInset + axisHeight) * scale)
     }
 
     private func projectionTracks(in chart: CGRect, start: Date, duration: TimeInterval) -> [HistoryProjectionTrack] {
@@ -266,6 +351,12 @@ struct WeeklyHistoryChart: View {
         var description = "\(summary) \(Int(snapshot.weeklyWindow.usageRemainingPercent.rounded()))% remaining at the latest refresh."
         if now >= snapshot.weeklyWindow.startedAt {
             description += " Even pace: \(evenPaceText)."
+        }
+        if let idlePeriod {
+            description += " Planned idle from \(timestamp(idlePeriod.start)) to \(timestamp(idlePeriod.end))."
+        }
+        for marker in axisMarkers where marker.date != runoutAt {
+            description += " \(marker.title): \(timestamp(marker.date))."
         }
         if let hourlyRates { description += " " + hourlyRates.summary }
         for projection in projections { description += "\n" + projection.description(at: now) }

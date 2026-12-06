@@ -538,9 +538,9 @@ public final class PaceViewModel: ObservableObject {
     }
 
     public var projectedRunoutAt: Date? {
-        guard paceMetricState == .behind,
-              let snapshot, let estimate = paceEstimate else { return nil }
-        return snapshot.fetchedAt.addingTimeInterval(estimate.runoutInterval + plannedIdleSeconds)
+        guard let snapshot, let estimate = paceEstimate,
+              estimate.runoutInterval < estimate.activeSeconds else { return nil }
+        return snapshot.fetchedAt.addingTimeInterval(estimate.runoutInterval)
     }
 
     public var projectedRunoutCountdownFields: DurationFields? {

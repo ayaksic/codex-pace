@@ -315,9 +315,7 @@ public struct PaceMenuView: View {
             at: model.now
         )
         let chart = WeeklyHistoryChart(history: history, snapshot: snapshot,
-                                     stoppingTime: model.plannedStoppingTime ?? snapshot.weeklyWindow.resetsAt,
-                                     now: model.now, scale: displayScale, hourlyRates: model.hourlyRates,
-                                     runoutAt: model.projectedRunoutAt,
+                                     model: model, scale: displayScale,
                                      stopUntil: showsStopUntil ? model.stoppageEndsAt : nil)
         let nextHelp = switch comparisonMode.next {
         case .bars: "Show remaining usage and time bars"
@@ -415,7 +413,7 @@ public struct PaceMenuView: View {
                 durationValue(fields)
             } trailing: { detailTimestamp(date) }
                 .help(model.plannedIdleSeconds > 0
-                    ? "Projected at the recent usage rate, assuming all planned idle time occurs before usage runs out"
+                    ? "Projected at the recent usage rate before the final planned idle period begins"
                     : "Projected at the recent usage rate")
         }
     }
