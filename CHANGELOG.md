@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.14.2 — 2026-12-08
+
+- Center the content vertically in the four credit-consumption cards.
+
 ## 2.14.1 — 2026-12-08
 
 - The 1m credit gauge comes first, followed by the 10m rate. Each arc runs from green at zero to red at its observed peak. Peak labels have enough room below their digits at both display sizes.

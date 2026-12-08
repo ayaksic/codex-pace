@@ -65,6 +65,7 @@ struct CreditDial: View {
                 let hub = CGRect(x: center.x - 3 * scale, y: center.y - 3 * scale, width: 6 * scale, height: 6 * scale)
                 context.fill(Path(ellipseIn: hub), with: .color(color))
             }
+            .frame(height: 31 * scale)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label), \(window) window, \(value), observed peak \(peak)")
@@ -72,23 +73,26 @@ struct CreditDial: View {
     }
 }
 
-/// Both types of credit card reserve the same space for context and for the numeric reading.
+/// Center each card's context and reading together within the shared row height.
 struct CreditMetricCard<Context: View>: View {
     @Environment(\.paceContentScale) private var scale
     let value: String
+    var spacing: CGFloat = 2
+    var opticalOffset: CGFloat = 1
     @ViewBuilder let context: () -> Context
 
     var body: some View {
-        VStack(spacing: 2 * scale) {
+        VStack(spacing: spacing * scale) {
             context()
                 .frame(maxWidth: .infinity)
-                .frame(height: 31 * scale, alignment: .bottom)
             Text(value)
                 .font(.system(size: 18 * scale, weight: .semibold).monospacedDigit())
                 .lineLimit(1).minimumScaleFactor(0.60)
                 .frame(height: 22 * scale)
         }
+        // Balance the visible marks within their SwiftUI layout bounds.
+        .offset(y: opticalOffset * scale)
         .padding(.horizontal, 3 * scale)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 55 * scale, maxHeight: 55 * scale)
     }
 }

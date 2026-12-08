@@ -304,13 +304,13 @@ public struct PaceMenuView: View {
     }
 
     private func creditNumberCard(label: String, value: String, color: Color) -> some View {
-        CreditMetricCard(value: value) {
+        CreditMetricCard(value: value, spacing: 2.25, opticalOffset: 0.875) {
             Text(label)
                 .font(.system(size: 11 * displayScale, weight: .medium))
                 .foregroundStyle(color)
                 .lineLimit(1).minimumScaleFactor(0.75)
         }
-            .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .combine)
     }
 
     private var metricDivider: some View {
