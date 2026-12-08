@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.16.0 — 2026-12-08
+
+- Credit consumption opens with a 15s gauge for the latest collection period, with its observed peak, change, and projected runway.
+- Week left shows three decimal places in the credit-consumption cards. The chart drops its header and shrinks its time labels.
+
 ## 2.15.1 — 2026-12-08
 
 - Center the pace, change, and runway together within each credit gauge card.

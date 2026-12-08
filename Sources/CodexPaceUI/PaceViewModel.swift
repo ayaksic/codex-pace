@@ -303,6 +303,10 @@ public final class PaceViewModel: ObservableObject {
         return creditRunwayFields(atRate: NSDecimalNumber(decimal: minute).doubleValue / 60)
     }
 
+    func lastCollectionCreditRunwayFields(spent: Decimal) -> DurationFields? {
+        creditRunwayFields(atRate: NSDecimalNumber(decimal: spent).doubleValue / CreditConsumptionSlots.period)
+    }
+
     private func creditRunwayFields(atRate rate: Double) -> DurationFields? {
         guard rate.isFinite, rate > 0,
               let seconds = recentCreditConsumption.remainingSeconds(rate: rate, at: now) else { return nil }
@@ -413,6 +417,14 @@ public final class PaceViewModel: ObservableObject {
 
     public var timeRemainingPercentageText: String {
         effectiveWeeklyWindow?.timeRemainingPercentageText(at: now) ?? "—"
+    }
+
+    var creditCardTimeRemainingPercentageText: String {
+        guard plannedIdleSeconds == 0, resetCountdownTarget?.kind == .natural,
+              let weeklyWindow = effectiveWeeklyWindow else { return timeRemainingPercentageText }
+        return weeklyWindow.timeRemainingPercent(at: now).formatted(
+            .number.precision(.fractionLength(3)).locale(Locale(identifier: "en_US_POSIX"))
+        ) + "%"
     }
 
     public var paceText: String {

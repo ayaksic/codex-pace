@@ -289,8 +289,8 @@ private func creditReading(
 }
 
 @Test func creditComparisonUsesTheDisplayedPrecision() {
-    #expect(CreditGaugeChange.minute(20.003, from: 20.001) == nil)
-    #expect(CreditGaugeChange.minute(20.016, from: 20.004)?.difference == Decimal(string: "0.02"))
+    #expect(CreditGaugeChange.amount(20.003, from: 20.001) == nil)
+    #expect(CreditGaugeChange.amount(20.016, from: 20.004)?.difference == Decimal(string: "0.02"))
     #expect(CreditGaugeChange.rate(12.341, from: 12.251) == nil)
     #expect(CreditGaugeChange.rate(12.31, from: 12.42)?.difference == Decimal(string: "-0.1"))
     #expect(CreditGaugeChange.rate(0.00012, from: 0.00011)?.difference == Decimal(string: "0.00001"))
@@ -302,7 +302,11 @@ private func creditReading(
     for (offset, balance) in [(0.0, "100"), (15.0, "98"), (30.0, "98"), (75.0, "95"), (90.0, "94")] {
         consumption.record(creditReading(balance: balance, offset: offset))
     }
-    let slots = consumption.consumptionSlots.amounts
+    let measurements = consumption.consumptionSlots
+    #expect(measurements.latest == 1)
+    #expect(measurements.previous == nil)
+    #expect(measurements.peak == 2)
+    let slots = measurements.amounts
     #expect(slots.count == 40)
     #expect(Array(slots.suffix(6)) == [2, 0, nil, nil, nil, 1])
     #expect(slots.dropLast(6).allSatisfy { $0 == nil })
@@ -333,7 +337,11 @@ private func creditReading(
     #expect(model.currentCreditGauges?.minute == 30)
     #expect(model.lastMinuteCreditRunwayFields == .init(hours: 0, minutes: 32, seconds: 20))
     #expect(model.creditRunwayFields == .init(hours: 0, minutes: 8, seconds: 5))
+    #expect(model.creditConsumptionSlots.latest == 30)
+    #expect(model.lastCollectionCreditRunwayFields(spent: 30) == .init(hours: 0, minutes: 8, seconds: 5))
+    #expect(model.lastCollectionCreditRunwayFields(spent: 0) == nil)
     record("970", 90, reset: 3601)
+    #expect(model.creditConsumptionSlots.latest == nil)
     #expect(model.currentCreditGauges?.minute == 0)
     #expect(model.lastMinuteCreditRunwayFields == nil)
     #expect(model.creditRunwayFields != nil)
@@ -429,18 +437,27 @@ private func creditReading(
     defer { defaults.removePersistentDomain(forName: suite) }
     let model = PaceViewModel(snapshot: creditReading(balance: "48090"), now: alertFixtureDate,
                               pollingEnabled: false, defaults: defaults, creditConsumptionAlert: {})
-    #expect(model.menuBarText.hasPrefix("0% / "))
+    #expect(model.menuBarText == "0% / 0.60%")
     func record(_ balance: String, _ offset: Double, allowed: Bool = false, used: Double = 100) {
         let reading = creditReading(balance: balance, allowed: allowed, used: used, offset: offset)
         model.applyFreshSnapshot(reading, now: reading.fetchedAt)
     }
     record("48087.25", 15)
     #expect(model.menuBarText == "48,087")
+    #expect(model.timeRemainingLabel == "Week left")
+    #expect(model.creditCardTimeRemainingPercentageText == "0.593%")
+    #expect(model.timeRemainingPercentageText == "0.59%")
     #expect(model.menuBarLabel.accessibilityLabel == "48,087 Codex credits remaining")
     record("48086.499", 30)
     #expect(model.menuBarText == "48,086")
     record("48086.499", 45)
     #expect(model.menuBarText == "48,086")
+    #expect(model.creditConsumptionSlots.latest == 0)
+    #expect(model.creditConsumptionSlots.previous == Decimal(string: "0.751"))
+    #expect(model.creditConsumptionSlots.peak == Decimal(string: "2.75"))
+    model.setManualResetAt(alertFixtureDate.addingTimeInterval(1_800))
+    #expect(model.timeRemainingLabel == "Early reset")
+    #expect(model.creditCardTimeRemainingPercentageText == model.timeRemainingPercentageText)
     record("48086.499", 60, allowed: true, used: 5)
     #expect(model.menuBarText.hasPrefix("95% / "))
 }

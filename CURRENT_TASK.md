@@ -1,5 +1,18 @@
 # Current task — 2026-12-08
 
+Codex Pace 2.16.0 adds the 15s gauge before the 1m and 10m gauges. It uses
+the credit chart's latest measured slot and observed peak. Week left shows
+three decimal places in the credit card. The chart header is removed and
+the two time labels use 55% of their previous font size.
+
+All 152 Swift tests and eight Python tests passed. Native standard and double
+previews verified the gauge order, chart labels and percentage precision.
+The non-credit preview verified the existing percentage precision.
+The project-owned .build directory retains the credit-collection-2.16.0
+previews and test logs (about 376 KB).
+
+# Previous task — 2026-12-08
+
 Codex Pace 2.15.1 centers the primary pace, change, and runway as one group
 within each gauge card. All 152 Swift tests and eight Python tests passed.
 Native 1× light and 2× dark previews verified the placement. The existing

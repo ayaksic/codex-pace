@@ -10,6 +10,10 @@ struct CreditConsumptionSlots {
     static let period: TimeInterval = 15
     static let count = 40
     var amounts = [Decimal?](repeating: nil, count: count)
+
+    var latest: Decimal? { amounts[Self.count - 1] }
+    var previous: Decimal? { amounts[Self.count - 2] }
+    var peak: Decimal? { amounts.compactMap { $0 }.max() }
 }
 
 /// Comparable Codex balances, using the same evidence for the alert and the estimate.

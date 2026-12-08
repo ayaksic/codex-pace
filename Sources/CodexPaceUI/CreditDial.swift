@@ -3,16 +3,16 @@ import CoreText
 import SwiftUI
 
 struct CreditGaugeChange {
-    static let minuteStyle = Decimal.FormatStyle.number.precision(.fractionLength(2))
+    static let amountStyle = Decimal.FormatStyle.number.precision(.fractionLength(2))
 
     static func rateStyle(_ rate: Double) -> FloatingPointFormatStyle<Double> {
         let style = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...3))
         return rate < 0.001 || rate >= 10_000 ? style.notation(.scientific) : style
     }
 
-    static func minute(_ current: Decimal, from previous: Decimal?) -> Self? {
+    static func amount(_ current: Decimal, from previous: Decimal?) -> Self? {
         func displayed(_ value: Decimal) -> Decimal? {
-            try? minuteStyle.parseStrategy.parse(value.formatted(minuteStyle))
+            try? amountStyle.parseStrategy.parse(value.formatted(amountStyle))
         }
         return Self(current: displayed(current), previous: previous.flatMap(displayed))
     }
@@ -54,7 +54,7 @@ struct CreditDial: View {
     let runway: DurationDisplay?
     var runwayIsEarly = false
     let peak: String
-    let current: Double
+    let current: Double?
     let maximum: Double
     let color: Color
     let detail: String
@@ -84,7 +84,6 @@ struct CreditDial: View {
                     tick.addLine(to: point(fraction, radius: radius - (index.isMultiple(of: 3) ? 6 : 5) * scale))
                     context.stroke(tick, with: .color(.secondary), lineWidth: scale)
                 }
-                let fraction = maximum > 0 ? min(1, max(0, current / maximum)) : 0
                 let watermarkCenter = CGPoint(x: center.x, y: center.y - 10 * scale)
                 let labelX = end.x + 3 * scale
                 let peakLabel = context.resolve(Text(peak).font(.system(size: 7 * scale).monospacedDigit())
@@ -96,16 +95,21 @@ struct CreditDial: View {
                 labelContext.translateBy(x: labelX, y: labelY)
                 labelContext.scaleBy(x: fit, y: fit)
                 labelContext.draw(peakLabel, at: .zero, anchor: .leading)
-                var needle = Path()
-                needle.move(to: center)
-                needle.addLine(to: point(fraction, radius: radius - 3 * scale))
-                let needleStyle = StrokeStyle(lineWidth: 2 * scale, lineCap: .round)
-                context.stroke(needle, with: .color(.primary), style: needleStyle)
                 let windowLabel = windowPath(centeredAt: watermarkCenter)
-                if needle.strokedPath(needleStyle).cgPath.intersects(windowLabel.cgPath) {
-                    context.stroke(windowLabel, with: .color(.white),
-                                   style: StrokeStyle(lineWidth: 0.8 * scale, lineJoin: .round))
-                    context.fill(windowLabel, with: .color(Color(white: 0.15)))
+                if let current {
+                    let fraction = maximum > 0 ? min(1, max(0, current / maximum)) : 0
+                    var needle = Path()
+                    needle.move(to: center)
+                    needle.addLine(to: point(fraction, radius: radius - 3 * scale))
+                    let needleStyle = StrokeStyle(lineWidth: 2 * scale, lineCap: .round)
+                    context.stroke(needle, with: .color(.primary), style: needleStyle)
+                    if needle.strokedPath(needleStyle).cgPath.intersects(windowLabel.cgPath) {
+                        context.stroke(windowLabel, with: .color(.white),
+                                       style: StrokeStyle(lineWidth: 0.8 * scale, lineJoin: .round))
+                        context.fill(windowLabel, with: .color(Color(white: 0.15)))
+                    } else {
+                        context.fill(windowLabel, with: .color(.secondary))
+                    }
                 } else {
                     context.fill(windowLabel, with: .color(.secondary))
                 }

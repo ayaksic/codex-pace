@@ -13,20 +13,11 @@ struct CreditConsumptionChart: View {
     }
 
     var body: some View {
-        let peak = slots.amounts.compactMap { $0 }.max()
-        let peakText = peak.map { "Peak \($0.formatted()) · " } ?? ""
-        return Button(action: advance) {
+        Button(action: advance) {
             VStack(spacing: 4 * scale) {
-                HStack {
-                    Text("Credits used")
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    Text(peakText + "15s per slot")
-                }
                 Canvas { context, size in
                     let amounts = slots.amounts.map { $0.map { NSDecimalNumber(decimal: $0).doubleValue } }
-                    let maximum = peak.map { NSDecimalNumber(decimal: $0).doubleValue } ?? 0
+                    let maximum = slots.peak.map { NSDecimalNumber(decimal: $0).doubleValue } ?? 0
                     let step = size.width / CGFloat(CreditConsumptionSlots.count)
                     let gap = min(2 * scale, step / 3)
                     for (index, amount) in amounts.enumerated() {
@@ -52,7 +43,7 @@ struct CreditConsumptionChart: View {
                     Text("Latest")
                 }
             }
-            .font(.system(size: 10 * scale))
+            .font(.system(size: 5.5 * scale))
             .foregroundStyle(.secondary)
             .contentShape(Rectangle())
         }
