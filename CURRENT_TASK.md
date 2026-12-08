@@ -1,5 +1,13 @@
 # Current task — 2026-12-08
 
+Codex Pace 2.15.1 centers the primary pace, change, and runway as one group
+within each gauge card. All 152 Swift tests and eight Python tests passed.
+Native 1× light and 2× dark previews verified the placement. The existing
+`.build` directory retains the two `credit-centering-2.15.1-*.png` previews
+and the Swift and Python logs (about 308 KB).
+
+# Previous task — 2026-12-08
+
 Codex Pace 2.15.0 is verified locally. Both primary credit readings are
 centered beneath their dials. Their change indicators and orange runway
 estimates appear to the right. Each estimate uses its own pace. A white glyph

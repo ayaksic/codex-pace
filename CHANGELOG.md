@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.15.1 — 2026-12-08
+
+- Center the pace, change, and runway together within each credit gauge card.
+
 ## 2.15.0 — 2026-12-08
 
 - The credit dials keep the pace centered under each gauge and show its change and projected credit runway to the right. The orange runway uses each dial's own pace. A window label gains a white outline when the needle crosses its lettering.

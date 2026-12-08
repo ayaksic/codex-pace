@@ -164,8 +164,9 @@ struct CreditMetricCard<Context: View>: View {
                 .frame(maxWidth: .infinity)
             Group {
                 if let runway {
-                    CreditDialReadingLayout(gap: 4 * scale) {
+                    HStack(spacing: 4 * scale) {
                         primaryValue
+                            .layoutPriority(1)
                         VStack(alignment: .leading, spacing: scale) {
                             Text(change?.text ?? " ")
                                 .foregroundStyle(changeColor(increased: change?.increased == true))
@@ -195,28 +196,5 @@ struct CreditMetricCard<Context: View>: View {
         if colorScheme == .dark { return increased ? .red : .green }
         return increased ? Color(red: 0.76, green: 0.12, blue: 0.13)
             : Color(red: 0.06, green: 0.47, blue: 0.19)
-    }
-}
-
-/// Place the primary reading on the dial's centerline regardless of the side readings.
-private struct CreditDialReadingLayout: Layout {
-    let gap: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let primary = subviews[0].sizeThatFits(.unspecified)
-        let side = subviews[1].sizeThatFits(.unspecified)
-        return CGSize(width: proposal.width ?? primary.width + 2 * (gap + side.width),
-                      height: max(primary.height, side.height))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let minimumSideWidth = min(subviews[1].sizeThatFits(.unspecified).width, bounds.width / 4)
-        let primaryProposal = ProposedViewSize(width: max(0, bounds.width - 2 * (gap + minimumSideWidth)), height: nil)
-        let primaryWidth = subviews[0].sizeThatFits(primaryProposal).width
-        subviews[0].place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: primaryProposal)
-
-        let sideX = bounds.midX + primaryWidth / 2 + gap
-        subviews[1].place(at: CGPoint(x: sideX, y: bounds.midY), anchor: .leading,
-                          proposal: ProposedViewSize(width: max(0, bounds.maxX - sideX), height: nil))
     }
 }
