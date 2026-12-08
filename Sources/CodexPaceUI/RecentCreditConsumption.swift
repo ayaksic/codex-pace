@@ -6,6 +6,12 @@ struct CreditGaugeReading: Codable {
     let minute: Decimal
 }
 
+struct CreditConsumptionSlots {
+    static let period: TimeInterval = 15
+    static let count = 40
+    var amounts = [Decimal?](repeating: nil, count: count)
+}
+
 /// Comparable Codex balances, using the same evidence for the alert and the estimate.
 struct CreditBalanceInterval {
     struct Reading: Codable {
@@ -97,6 +103,26 @@ struct RecentCreditConsumption: Codable {
     }
 
     var currentGauges: CreditGaugeReading? { readings.last?.gauges }
+
+    var previousGauges: CreditGaugeReading? {
+        readings.dropLast().last { $0.gauges != nil }?.gauges
+    }
+
+    var consumptionSlots: CreditConsumptionSlots {
+        var slots = CreditConsumptionSlots()
+        guard let latest = readings.last?.date else { return slots }
+        let period = CreditConsumptionSlots.period
+        for (previous, current) in zip(readings, readings.dropFirst()) {
+            // Allow ordinary polling jitter, but leave gaps when a balance
+            // change spans too long to assign to an individual period.
+            guard current.date.timeIntervalSince(previous.date) < period * 1.5 else { continue }
+            let periodsAgo = Int((latest.timeIntervalSince(current.date) / period).rounded())
+            let index = CreditConsumptionSlots.count - 1 - periodsAgo
+            guard slots.amounts.indices.contains(index) else { continue }
+            slots.amounts[index] = (slots.amounts[index] ?? 0) + max(0, previous.balance - current.balance)
+        }
+        return slots
+    }
 
     var gaugeHistory: [CreditGaugeReading] {
         guard let latest = readings.last?.date else { return [] }

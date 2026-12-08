@@ -140,7 +140,7 @@ struct UpcomingDatesChart: View {
                     .frame(maxWidth: .infinity).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Show remaining usage and time bars")
+            .accessibilityHint("Show credit consumption")
         } else {
             let markers = placeMarkers()
             let lanes = (markers.map(\.lane).max() ?? 0) + 1
@@ -182,8 +182,8 @@ struct UpcomingDatesChart: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Upcoming Dates")
                 .accessibilityValue(schedule.summary)
-                .accessibilityHint("Show remaining usage and time bars")
-                .help("Show remaining usage and time bars")
+                .accessibilityHint("Show credit consumption")
+                .help("Show credit consumption")
                 if let marker = markers.first(where: { $0.event.kind == .apiCredits }) {
                     let edge = marker.lane.isMultiple(of: 2) ? top : top + band
                     Button(action: editAPICredits) {

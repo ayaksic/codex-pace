@@ -229,7 +229,7 @@ private func creditReading(
 }
 
 @MainActor
-@Test func detectedCreditSpendingOpensUpcomingDatesOncePerEpisode() throws {
+@Test func detectedCreditSpendingOpensCreditChartOncePerEpisode() throws {
     _ = NSApplication.shared
     let suite = "CreditChartTests.\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
@@ -253,8 +253,8 @@ private func creditReading(
         model.applyFreshSnapshot(reading, now: reading.fetchedAt)
         settle()
     }
-    func referenceDatesHeight() -> CGFloat {
-        let reference = NSHostingView(rootView: PaceMenuView(model: model, initialComparison: .upcomingDates,
+    func referenceHeight(_ mode: PaceComparisonMode? = nil) -> CGFloat {
+        let reference = NSHostingView(rootView: PaceMenuView(model: model, initialComparison: mode,
                                                              fixedHistory: WeeklyUsageHistory(readings: [])))
         // Attach to the same window so both native layouts round at the same backing scale.
         host.addSubview(reference)
@@ -263,18 +263,16 @@ private func creditReading(
         return reference.fittingSize.height
     }
     settle()
-    let barsHeight = host.fittingSize.height
-    let datesHeight = referenceDatesHeight()
-    #expect(datesHeight > barsHeight)
+    #expect(host.fittingSize.height == referenceHeight(.bars))
     record("99", 15)
-    // Credit mode uses a taller gauge row. Measure its dates layout independently,
-    // then apply the observed chart-height difference to the bars expectation.
-    let creditDatesHeight = referenceDatesHeight()
-    let creditBarsHeight = creditDatesHeight - (datesHeight - barsHeight)
-    #expect(host.fittingSize.height == creditDatesHeight)
+    let creditChartHeight = referenceHeight(.creditConsumption)
+    let creditBarsHeight = referenceHeight(.bars)
+    #expect(creditChartHeight != creditBarsHeight)
+    #expect(referenceHeight() == creditChartHeight)
+    #expect(host.fittingSize.height == creditChartHeight)
 
     // Send the click directly to this synthetic panel's chart.
-    let point = NSPoint(x: host.bounds.midX, y: datesHeight - 110)
+    let point = NSPoint(x: host.bounds.midX, y: creditChartHeight - 135)
     for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
         let event = try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
@@ -287,7 +285,33 @@ private func creditReading(
     #expect(host.fittingSize.height == creditBarsHeight)
     record("110", 45)
     record("109", 60)
-    #expect(host.fittingSize.height == creditDatesHeight)
+    #expect(host.fittingSize.height == creditChartHeight)
+}
+
+@Test func creditComparisonUsesTheDisplayedPrecision() {
+    #expect(CreditGaugeChange.minute(20.003, from: 20.001) == nil)
+    #expect(CreditGaugeChange.minute(20.016, from: 20.004)?.difference == Decimal(string: "0.02"))
+    #expect(CreditGaugeChange.rate(12.341, from: 12.251) == nil)
+    #expect(CreditGaugeChange.rate(12.31, from: 12.42)?.difference == Decimal(string: "-0.1"))
+    #expect(CreditGaugeChange.rate(0.00012, from: 0.00011)?.difference == Decimal(string: "0.00001"))
+    #expect(CreditGaugeChange.rate(12.31, from: nil) == nil)
+}
+
+@Test func creditChartSeparatesDropsFlatMeasurementsAndMissingPeriods() {
+    var consumption = RecentCreditConsumption()
+    for (offset, balance) in [(0.0, "100"), (15.0, "98"), (30.0, "98"), (75.0, "95"), (90.0, "94")] {
+        consumption.record(creditReading(balance: balance, offset: offset))
+    }
+    let slots = consumption.consumptionSlots.amounts
+    #expect(slots.count == 40)
+    #expect(Array(slots.suffix(6)) == [2, 0, nil, nil, nil, 1])
+    #expect(slots.dropLast(6).allSatisfy { $0 == nil })
+    #expect(consumption.previousGauges?.minute == 3)
+    #expect(consumption.currentGauges?.minute == 4)
+
+    consumption.record(creditReading(balance: "110", offset: 105))
+    #expect(consumption.previousGauges == nil)
+    #expect(consumption.consumptionSlots.amounts.allSatisfy { $0 == nil })
 }
 
 @MainActor
@@ -307,8 +331,12 @@ private func creditReading(
     #expect(model.creditGaugeHistory.map(\.rate) == [120])
     #expect(model.currentCreditGauges?.rate == 120)
     #expect(model.currentCreditGauges?.minute == 30)
+    #expect(model.lastMinuteCreditRunwayFields == .init(hours: 0, minutes: 32, seconds: 20))
+    #expect(model.creditRunwayFields == .init(hours: 0, minutes: 8, seconds: 5))
     record("970", 90, reset: 3601)
     #expect(model.currentCreditGauges?.minute == 0)
+    #expect(model.lastMinuteCreditRunwayFields == nil)
+    #expect(model.creditRunwayFields != nil)
     record(nil, 120)
     #expect(model.creditsPerSecond == nil)
     record("970", 300)

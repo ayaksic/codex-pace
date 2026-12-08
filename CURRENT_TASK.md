@@ -1,5 +1,22 @@
 # Current task — 2026-12-08
 
+Codex Pace 2.15.0 is verified locally. Both primary credit readings are
+centered beneath their dials. Their change indicators and orange runway
+estimates appear to the right. Each estimate uses its own pace. A white glyph
+outline appears when a needle crosses a window label.
+
+Detected credit spending opens the 40-slot credit chart. The newest
+15-second measurement is on the right. Upcoming Dates advances to the
+credit chart, which advances to Bars.
+
+All 152 Swift tests and eight Python tests passed. Native 1× light and 2× dark
+previews verified centering, both change directions, both runway projections,
+and a crossing and non-crossing needle. The task reused the project’s
+`.build` directory for the two `credit-consumption-*.png` previews and the
+focused, suite, and Python logs (about 312 KB of retained evidence).
+
+# Previous task — 2026-12-08
+
 Codex Pace 2.14.0 is verified locally. The four-column credit row aligns its numeric readings below two compact dials and two time labels. The 10m and 1m watermarks identify the credit measures. Both peaks use the latest ten minutes of recorded gauge readings. Time remaining and runway use numeric cards.
 
 All 150 Swift tests passed. After final dial geometry adjustments the native chart-switching test passed again. Standard and double-size fixture previews are in the project-owned `.build/credit-dial-standard.png` and `.build/credit-dial-double.png`.

@@ -284,6 +284,8 @@ public final class PaceViewModel: ObservableObject {
     }
 
     var creditGaugeHistory: [CreditGaugeReading] { recentCreditConsumption.gaugeHistory }
+    var previousCreditGauges: CreditGaugeReading? { recentCreditConsumption.previousGauges }
+    var creditConsumptionSlots: CreditConsumptionSlots { recentCreditConsumption.consumptionSlots }
 
     var creditRateBasis: String {
         let span = durationFields(totalSeconds: Int(recentCreditConsumption.measuredSpan))
@@ -293,7 +295,16 @@ public final class PaceViewModel: ObservableObject {
     var creditRunwayIsEarly: Bool { recentCreditConsumption.observedDropCount == 1 }
 
     var creditRunwayFields: DurationFields? {
-        guard let rate = creditsPerSecond,
+        creditsPerSecond.flatMap(creditRunwayFields(atRate:))
+    }
+
+    var lastMinuteCreditRunwayFields: DurationFields? {
+        guard let minute = currentCreditGauges?.minute else { return nil }
+        return creditRunwayFields(atRate: NSDecimalNumber(decimal: minute).doubleValue / 60)
+    }
+
+    private func creditRunwayFields(atRate rate: Double) -> DurationFields? {
+        guard rate.isFinite, rate > 0,
               let seconds = recentCreditConsumption.remainingSeconds(rate: rate, at: now) else { return nil }
         return durationFields(totalSeconds: seconds)
     }
@@ -649,7 +660,7 @@ public final class PaceViewModel: ObservableObject {
     public var autoRefreshInterval: TimeInterval {
         guard let remaining = snapshot?.weeklyWindow.usageRemainingPercent else { return 60 }
         // Match the whole-percent menu display, including fractional protocol readings.
-        return remaining.rounded(.toNearestOrEven) < 2 ? 15 : 60
+        return remaining.rounded(.toNearestOrEven) < 2 ? CreditConsumptionSlots.period : 60
     }
 
     func isAutoRefreshDue(at date: Date) -> Bool {

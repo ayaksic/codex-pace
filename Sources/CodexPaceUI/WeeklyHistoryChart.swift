@@ -2,7 +2,7 @@ import CodexPaceCore
 import SwiftUI
 
 public enum PaceComparisonMode {
-    case bars, timeline, history, upcomingDates
+    case bars, timeline, history, upcomingDates, creditConsumption
 
     var showsProjectionRows: Bool { self == .bars || self == .timeline }
 
@@ -11,7 +11,8 @@ public enum PaceComparisonMode {
         case .bars: .timeline
         case .timeline: .history
         case .history: .upcomingDates
-        case .upcomingDates: .bars
+        case .upcomingDates: .creditConsumption
+        case .creditConsumption: .bars
         }
     }
 }

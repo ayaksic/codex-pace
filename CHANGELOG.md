@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.15.0 — 2026-12-08
+
+- The credit dials keep the pace centered under each gauge and show its change and projected credit runway to the right. The orange runway uses each dial's own pace. A window label gains a white outline when the needle crosses its lettering.
+- Detected credit spending opens a ten-minute chart with 40 fifteen-second slots. The newest measured balance drop appears at the right. Click through from Upcoming Dates to open the chart manually.
+
 ## 2.14.2 — 2026-12-08
 
 - Center the content vertically in the four credit-consumption cards.

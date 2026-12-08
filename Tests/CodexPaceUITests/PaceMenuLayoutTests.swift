@@ -359,11 +359,12 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     }
 }
 
-@Test func comparisonCyclesThroughAllFourViews() {
+@Test func comparisonCyclesThroughAllFiveViews() {
     #expect(PaceComparisonMode.bars.next == .timeline)
     #expect(PaceComparisonMode.timeline.next == .history)
     #expect(PaceComparisonMode.history.next == .upcomingDates)
-    #expect(PaceComparisonMode.upcomingDates.next == .bars)
+    #expect(PaceComparisonMode.upcomingDates.next == .creditConsumption)
+    #expect(PaceComparisonMode.creditConsumption.next == .bars)
 }
 
 @Test @MainActor func historyLabelsTheFirstMiddleAndLastMidnightTicks() throws {
@@ -420,6 +421,7 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     #expect(PaceComparisonMode.timeline.showsProjectionRows)
     #expect(!PaceComparisonMode.history.showsProjectionRows)
     #expect(!PaceComparisonMode.upcomingDates.showsProjectionRows)
+    #expect(!PaceComparisonMode.creditConsumption.showsProjectionRows)
 }
 
 @Test func historyRoundsOnlyTheRecentLegend() {

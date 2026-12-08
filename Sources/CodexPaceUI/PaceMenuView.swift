@@ -36,8 +36,9 @@ public struct PaceMenuView: View {
     ) {
         self.model = model
         self._isLargeDisplay = isLargeDisplay ?? .constant(false)
-        let initialMode = initialComparison ?? (showsWeeklyTimelineInitially ? .timeline : .bars)
-        self._comparisonMode = State(initialValue: model.creditsPerSecond == nil ? initialMode : .upcomingDates)
+        let initialMode = initialComparison ?? (model.creditsPerSecond != nil
+            ? .creditConsumption : showsWeeklyTimelineInitially ? .timeline : .bars)
+        self._comparisonMode = State(initialValue: initialMode)
         self._history = State(initialValue: fixedHistory)
         self.usesSessionLogs = fixedHistory == nil
         self.showsDisplaySizeControl = isLargeDisplay != nil
@@ -55,7 +56,7 @@ public struct PaceMenuView: View {
                 }
             }
             .onChange(of: model.creditsPerSecond != nil) { spending in
-                if spending { comparisonMode = .upcomingDates }
+                if spending { comparisonMode = .creditConsumption }
             }
             .task(id: comparisonMode) {
                 guard usesSessionLogs, comparisonMode == .history else { return }
@@ -269,28 +270,26 @@ public struct PaceMenuView: View {
         let samples = model.creditGaugeHistory + [current]
         let peakRate = samples.map(\.rate).max() ?? current.rate
         let peakMinute = samples.map(\.minute).max() ?? current.minute
-        func rateText(_ rate: Double) -> String {
-            let style = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...3))
-            return rate.formatted(rate < 0.001 || rate >= 10_000 ? style.notation(.scientific) : style)
-        }
-        let duration = model.creditRunwayFields.map { DurationDisplay(fields: $0, omitSecondsWithHours: true) }
+        let previous = model.previousCreditGauges
+        let minuteRunway = model.lastMinuteCreditRunwayFields.map { DurationDisplay(fields: $0, omitSecondsWithHours: true) }
+        let rollingRunway = model.creditRunwayFields.map { DurationDisplay(fields: $0, omitSecondsWithHours: true) }
         return HStack(spacing: 0) {
-            CreditDial(label: "Credits last min", window: "1m", value: current.minute.formatted(.number.precision(.fractionLength(2))),
+            CreditDial(label: "Credits last min", window: "1m", value: current.minute.formatted(CreditGaugeChange.minuteStyle),
+                       change: .minute(current.minute, from: previous?.minute),
+                       runway: minuteRunway,
                        peak: peakMinute.formatted(.number.precision(.fractionLength(0...2))),
                        current: NSDecimalNumber(decimal: current.minute).doubleValue,
                        maximum: NSDecimalNumber(decimal: peakMinute).doubleValue, color: PaceColors.usage,
                        detail: "Credits in balance drops recorded in the latest 60 seconds.")
             creditColumnDivider
-            CreditDial(label: "Credits/min", window: "10m", value: rateText(current.rate), peak: rateText(peakRate),
+            CreditDial(label: "Credits/min", window: "10m", value: current.rate.formatted(CreditGaugeChange.rateStyle(current.rate)),
+                       change: .rate(current.rate, from: previous?.rate),
+                       runway: rollingRunway, runwayIsEarly: model.creditRunwayIsEarly,
+                       peak: peakRate.formatted(CreditGaugeChange.rateStyle(peakRate)),
                        current: current.rate, maximum: peakRate, color: PaceColors.usage, detail: model.creditRateBasis)
             creditColumnDivider
             creditNumberCard(label: model.timeRemainingLabel, value: model.timeRemainingPercentageText,
                              color: PaceColors.time)
-            creditColumnDivider
-            creditNumberCard(label: model.creditRunwayIsEarly ? "Credits last · early" : "Credits last",
-                             value: duration?.compactText ?? "—", color: PaceColors.warning)
-                .accessibilityLabel("Estimated credit time remaining, \(duration?.accessibilityLabel ?? "unavailable")")
-                .help("Estimated time until the credit balance reaches zero. " + model.creditRateBasis)
         }
         .padding(.vertical, 5 * displayScale)
         .background(RoundedRectangle(cornerRadius: 8 * displayScale).fill(Color.primary.opacity(0.035)))
@@ -325,6 +324,9 @@ public struct PaceMenuView: View {
                 APICreditPanel.shared.show(model: model)
             }
             .padding(.horizontal, PaceMenuLayout.barInset * displayScale)
+        } else if comparisonMode == .creditConsumption {
+            CreditConsumptionChart(slots: model.creditConsumptionSlots, scale: displayScale, advance: advanceComparison)
+                .padding(.horizontal, PaceMenuLayout.barInset * displayScale)
         } else {
             usageComparison(snapshot)
         }
@@ -350,6 +352,7 @@ public struct PaceMenuView: View {
         case .timeline: model.timelineDescription
         case .history: "Show weekly usage history"
         case .upcomingDates: "Show Upcoming Dates"
+        case .creditConsumption: "Show credit consumption"
         }
         return Button(action: advanceComparison) {
             Group {

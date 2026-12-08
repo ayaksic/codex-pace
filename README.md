@@ -35,18 +35,24 @@ its timestamp matches **Reset at**. At 0% usage remaining, the pace label says
 **Stopped** until Pace detects Codex credit spending.
 
 When included usage is exhausted and the reported Codex balance drops, Pace opens
-**Upcoming Dates** and the menu bar shows the remaining Codex credit balance. The first measured drop gives an immediate credits-per-minute estimate. The first card shows credits used in the last recorded minute. The second shows the rolling credits-per-minute rate. Each dial shows the current number and points to it on a scale from zero to its observed peak over the latest ten minutes. The next two cards show time remaining and estimated credit runway.
+**Credit Consumption** and the menu bar shows the remaining Codex credit balance.
+The first dial shows credits used in the last recorded minute. The second shows
+the rolling credits-per-minute rate. Both show the change from the previous
+displayed value above the orange runway estimate at that dial's pace. Each dial
+is scaled to its observed peak over the latest ten minutes. The third card shows
+time remaining in the usage window.
 Each refresh averages the credits spent over the elapsed time observed, including
 short pauses, up to a rolling ten minutes. After ten minutes of unchanged readings,
-the next drop starts a fresh average at the last unchanged reading. **Credits last · early**
-marks an estimate based on a single observed balance drop. Hover over either
-metric to see the measured span and reading count. Recent readings carry across a
+the next drop starts a fresh average at the last unchanged reading. The rolling
+dial's tooltip shows the measured span and reading count and marks estimates based
+on a single observed balance drop as early. Recent readings carry across a
 relaunch on this Mac for the same account and weekly window.
-**Credits last** projects the balance at that same rate. It shows seconds below one
-hour and minutes for longer estimates. The estimate is independent of
-the saved expiration date. You can still click through the charts while spending.
+Runway is the time until the balance reaches zero at the corresponding pace.
+It shows seconds below one hour and minutes for longer estimates. A dash appears
+when the last minute has no measured spending.
 
-Click the comparison chart to cycle through **Bars → Timeline → History → Upcoming Dates → Bars**.
+Click the comparison chart to cycle through **Bars → Timeline → History → Upcoming Dates → Credit Consumption → Bars**.
+Credit Consumption shows 40 fifteen-second slots with the latest measurement on the right.
 History plots weekly allowance readings from this Mac’s Codex session logs as dots.
 Blue dots match the current reported reset time, and gray squares show other local
 windows. The larger blue dot marks the latest app reading. The dashed Even pace line shows how much allowance would remain with steady use.
