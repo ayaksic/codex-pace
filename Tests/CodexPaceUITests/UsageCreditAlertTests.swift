@@ -253,13 +253,25 @@ private func creditReading(
         model.applyFreshSnapshot(reading, now: reading.fetchedAt)
         settle()
     }
+    func referenceDatesHeight() -> CGFloat {
+        let reference = NSHostingView(rootView: PaceMenuView(model: model, initialComparison: .upcomingDates,
+                                                             fixedHistory: WeeklyUsageHistory(readings: [])))
+        // Attach to the same window so both native layouts round at the same backing scale.
+        host.addSubview(reference)
+        defer { reference.removeFromSuperview() }
+        reference.layoutSubtreeIfNeeded()
+        return reference.fittingSize.height
+    }
     settle()
     let barsHeight = host.fittingSize.height
-    let datesHeight = NSHostingView(rootView: PaceMenuView(model: model, initialComparison: .upcomingDates))
-        .fittingSize.height
+    let datesHeight = referenceDatesHeight()
     #expect(datesHeight > barsHeight)
     record("99", 15)
-    #expect(host.fittingSize.height == datesHeight)
+    // Credit mode uses a taller gauge row. Measure its dates layout independently,
+    // then apply the observed chart-height difference to the bars expectation.
+    let creditDatesHeight = referenceDatesHeight()
+    let creditBarsHeight = creditDatesHeight - (datesHeight - barsHeight)
+    #expect(host.fittingSize.height == creditDatesHeight)
 
     // Send the click directly to this synthetic panel's chart.
     let point = NSPoint(x: host.bounds.midX, y: datesHeight - 110)
@@ -270,12 +282,12 @@ private func creditReading(
         panel.sendEvent(event)
     }
     settle()
-    #expect(host.fittingSize.height == barsHeight)
+    #expect(host.fittingSize.height == creditBarsHeight)
     record("98", 30)
-    #expect(host.fittingSize.height == barsHeight)
+    #expect(host.fittingSize.height == creditBarsHeight)
     record("110", 45)
     record("109", 60)
-    #expect(host.fittingSize.height == datesHeight)
+    #expect(host.fittingSize.height == creditDatesHeight)
 }
 
 @MainActor
@@ -292,10 +304,11 @@ private func creditReading(
 
     record("970", 15)
     #expect(model.creditsPerSecond == 2)
-    #expect(model.creditsPerMinute == 120)
-    #expect(model.creditsRecordedLastMinute == 30)
+    #expect(model.creditGaugeHistory.map(\.rate) == [120])
+    #expect(model.currentCreditGauges?.rate == 120)
+    #expect(model.currentCreditGauges?.minute == 30)
     record("970", 90, reset: 3601)
-    #expect(model.creditsRecordedLastMinute == 0)
+    #expect(model.currentCreditGauges?.minute == 0)
     record(nil, 120)
     #expect(model.creditsPerSecond == nil)
     record("970", 300)
@@ -307,12 +320,17 @@ private func creditReading(
     #expect(model.creditsPerSecond == nil) // A live reading must confirm the cached account.
     record("940", 605)
     // Five seconds of the original 30-credit, 15-second burst have left the window.
-    #expect(model.creditsRecordedLastMinute == 30)
+    #expect(model.currentCreditGauges?.minute == 30)
+    // The 15-second sample is still inside the ten-minute window after relaunch.
+    #expect(model.creditGaugeHistory.map(\.rate).max() == 120)
+    #expect(model.creditGaugeHistory.map(\.minute).max() == 30)
     #expect(model.creditsPerSecond == 50.0 / 600)
     #expect(model.creditRateBasis == "Average over 10m 0s from 6 balance readings")
     record("940", 615)
     #expect(model.creditsPerSecond == 30.0 / 600)
+    #expect(model.creditGaugeHistory.map(\.rate).max() == 120) // Peak exactly at the cutoff.
     record("940", 900)
+    #expect(model.creditGaugeHistory.map(\.rate).max() == 6)
     record("940", 1200)
     #expect(model.creditsPerSecond == nil)
     record("900", 1215)
@@ -321,6 +339,7 @@ private func creditReading(
     #expect(model.creditRateBasis == "Average over 15s from 2 balance readings")
     record("800", 1230, account: "another-account")
     #expect(model.creditsPerSecond == nil)
+    #expect(model.creditGaugeHistory.isEmpty)
     record("785", 1245, account: "another-account")
     #expect(model.creditsPerSecond == 1)
     record("700", 1260, reset: 7200, account: "another-account")

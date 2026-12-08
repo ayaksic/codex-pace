@@ -102,8 +102,10 @@ struct CodexPacePreview {
         defer { defaults.removePersistentDomain(forName: defaultsSuiteName) }
         let recentBurnRate = arguments.first { $0.hasPrefix("--recent-burn-per-hour=") }
             .flatMap { Double($0.dropFirst("--recent-burn-per-hour=".count)) }
+        let showsGaugeHistory = spendsCredits && arguments.contains("--gauge-history")
         let creditBaseline = spendsCredits ? PaceSnapshot(weeklyWindow: snapshot.weeklyWindow,
-            fetchedAt: now.addingTimeInterval(-15), creditBalance: "62503.875",
+            fetchedAt: now.addingTimeInterval(showsGaugeHistory ? -120 : -15),
+            creditBalance: showsGaugeHistory ? "62540.775" : "62503.875",
             ordinaryUsageAllowed: false, accountID: "preview") : nil
         let earlierSnapshot = creditBaseline ?? recentBurnRate.flatMap { rate -> PaceSnapshot? in
             guard (0...usedPercent).contains(rate) else { return nil }
@@ -127,6 +129,13 @@ struct CodexPacePreview {
             usageResetAlert: {},
             bankedResetWarning: { _, _ in }
         )
+        if showsGaugeHistory {
+            for (age, balance) in [(105.0, "62510.775"), (15.0, "62510.775")] {
+                let reading = PaceSnapshot(weeklyWindow: snapshot.weeklyWindow, fetchedAt: now.addingTimeInterval(-age),
+                                           creditBalance: balance, ordinaryUsageAllowed: false, accountID: "preview")
+                model.applyFreshSnapshot(reading, now: reading.fetchedAt)
+            }
+        }
         if earlierSnapshot != nil { model.applyFreshSnapshot(snapshot, now: now) }
         if arguments.contains("--credits") || usesDateFixtures {
             model.setCreditExpirationNote(CreditExpirationNote("2026-12-31")!)

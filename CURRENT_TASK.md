@@ -1,5 +1,11 @@
 # Current task — 2026-12-08
 
+Codex Pace 2.14.0 is verified locally. The four-column credit row aligns its numeric readings below two compact dials and two time labels. The 10m and 1m watermarks identify the credit measures. Both peaks use the latest ten minutes of recorded gauge readings. Time remaining and runway use numeric cards.
+
+All 150 Swift tests passed. After final dial geometry adjustments the native chart-switching test passed again. Standard and double-size fixture previews are in the project-owned `.build/credit-dial-standard.png` and `.build/credit-dial-double.png`.
+
+# Previous task — 2026-12-08
+
 Codex Pace 2.13.0 displays the rolling credit rate per minute and the balance drops recorded in the latest 60 seconds. Both credit alert snoozes survive relaunch and rearm on confirmed spending after expiry.
 
 All 150 Swift tests and eight Python tests passed. The project-owned `.build/credit-minute*` previews and logs retain the native standard, double-size and alert renders and test evidence (416 KB).

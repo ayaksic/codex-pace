@@ -243,47 +243,74 @@ public struct PaceMenuView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func metrics(_ snapshot: PaceSnapshot) -> some View {
-        let weeklyWindow = model.effectiveWeeklyWindow ?? snapshot.weeklyWindow
-        let rate = model.creditsPerMinute
-        return PaceColumns {
-            if let rate {
-                let style = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...3))
-                let value = rate.formatted(rate < 0.001 || rate >= 10_000 ? style.notation(.scientific) : style)
-                let spent = model.creditsRecordedLastMinute?.formatted(.number.precision(.fractionLength(2))) ?? "—"
-                MetricView(label: "Credits/min - \(spent) last min", value: value, color: PaceColors.usage, valueWidth: PaceMenuLayout.labelWidth)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(value) Codex credits per minute, \(spent) recorded in the last minute")
-                    .help("\(model.creditRateBasis). \(spent) credits in balance drops recorded in the latest 60 seconds.")
-            } else {
+    @ViewBuilder private func metrics(_ snapshot: PaceSnapshot) -> some View {
+        if let current = model.currentCreditGauges {
+            creditMetrics(current)
+        } else {
+            let weeklyWindow = model.effectiveWeeklyWindow ?? snapshot.weeklyWindow
+            PaceColumns {
                 MetricView(label: "Usage left", value: percent(weeklyWindow.usageRemainingPercent, places: 0),
                            color: PaceColors.usage)
+            } middle: {
+                MetricView(label: model.timeRemainingLabel, value: model.timeRemainingPercentageText,
+                           color: PaceColors.time)
+                    .overlay(alignment: .leading) { metricDivider }
+            } trailing: {
+                MetricView(label: model.paceMetricLabel, value: model.paceMetricValue ?? "—", color: headerColor)
+                    .accessibilityElement(children: .combine)
+                    .help(model.paceBadgeHelp)
+                    .contentShape(Rectangle())
+                    .overlay(alignment: .leading) { metricDivider }
             }
-        } middle: {
-            MetricView(label: model.timeRemainingLabel,
-                       value: model.timeRemainingPercentageText,
-                       color: PaceColors.time)
-                .overlay(alignment: .leading) { metricDivider }
-        } trailing: {
-            Group {
-                if rate != nil {
-                    let duration = model.creditRunwayFields.map { DurationDisplay(fields: $0, omitSecondsWithHours: true) }
-                    let early = model.creditRunwayIsEarly
-                    let explanation = early ? "Early estimate from one observed balance drop. " : ""
-                    MetricView(label: early ? "Credits last · early" : "Credits last", value: duration?.compactText ?? "—",
-                               color: PaceColors.warning, valueWidth: PaceMenuLayout.dateWidth)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(explanation)Estimated credit time remaining, \(duration?.accessibilityLabel ?? "unavailable")")
-                        .help("\(explanation)Estimated time until the Codex credit balance reaches zero at the recent spending rate. \(model.creditRateBasis)")
-                } else {
-                    MetricView(label: model.paceMetricLabel, value: model.paceMetricValue ?? "—", color: headerColor)
-                        .accessibilityElement(children: .combine)
-                        .help(model.paceBadgeHelp)
-                }
-            }
-            .contentShape(Rectangle())
-            .overlay(alignment: .leading) { metricDivider }
         }
+    }
+
+    private func creditMetrics(_ current: CreditGaugeReading) -> some View {
+        let samples = model.creditGaugeHistory + [current]
+        let peakRate = samples.map(\.rate).max() ?? current.rate
+        let peakMinute = samples.map(\.minute).max() ?? current.minute
+        func rateText(_ rate: Double) -> String {
+            let style = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...3))
+            return rate.formatted(rate < 0.001 || rate >= 10_000 ? style.notation(.scientific) : style)
+        }
+        let duration = model.creditRunwayFields.map { DurationDisplay(fields: $0, omitSecondsWithHours: true) }
+        return HStack(spacing: 0) {
+            CreditDial(label: "Credits/min", window: "10m", value: rateText(current.rate), peak: rateText(peakRate),
+                       current: current.rate, maximum: peakRate, color: PaceColors.usage, detail: model.creditRateBasis)
+            creditColumnDivider
+            CreditDial(label: "Credits last min", window: "1m", value: current.minute.formatted(.number.precision(.fractionLength(2))),
+                       peak: peakMinute.formatted(.number.precision(.fractionLength(0...2))),
+                       current: NSDecimalNumber(decimal: current.minute).doubleValue,
+                       maximum: NSDecimalNumber(decimal: peakMinute).doubleValue, color: PaceColors.usage,
+                       detail: "Credits in balance drops recorded in the latest 60 seconds.")
+            creditColumnDivider
+            creditNumberCard(label: model.timeRemainingLabel, value: model.timeRemainingPercentageText,
+                             color: PaceColors.time)
+            creditColumnDivider
+            creditNumberCard(label: model.creditRunwayIsEarly ? "Credits last · early" : "Credits last",
+                             value: duration?.compactText ?? "—", color: PaceColors.warning)
+                .accessibilityLabel("Estimated credit time remaining, \(duration?.accessibilityLabel ?? "unavailable")")
+                .help("Estimated time until the credit balance reaches zero. " + model.creditRateBasis)
+        }
+        .padding(.vertical, 5 * displayScale)
+        .background(RoundedRectangle(cornerRadius: 8 * displayScale).fill(Color.primary.opacity(0.035)))
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var creditColumnDivider: some View {
+        Rectangle().fill(PaceColors.secondary.opacity(0.18))
+            .frame(width: displayScale, height: 38 * displayScale)
+            .accessibilityHidden(true)
+    }
+
+    private func creditNumberCard(label: String, value: String, color: Color) -> some View {
+        CreditMetricCard(value: value) {
+            Text(label)
+                .font(.system(size: 11 * displayScale, weight: .medium))
+                .foregroundStyle(color)
+                .lineLimit(1).minimumScaleFactor(0.75)
+        }
+            .accessibilityElement(children: .combine)
     }
 
     private var metricDivider: some View {

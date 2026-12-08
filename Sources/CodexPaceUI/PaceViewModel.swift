@@ -278,11 +278,12 @@ public final class PaceViewModel: ObservableObject {
         return recentCreditConsumption.creditsPerSecond
     }
 
-    var creditsPerMinute: Double? { creditsPerSecond.map { $0 * 60 } }
-
-    var creditsRecordedLastMinute: Decimal? {
-        creditsPerSecond == nil ? nil : recentCreditConsumption.creditsRecordedLastMinute
+    var currentCreditGauges: CreditGaugeReading? {
+        guard creditsPerSecond != nil else { return nil }
+        return recentCreditConsumption.currentGauges
     }
+
+    var creditGaugeHistory: [CreditGaugeReading] { recentCreditConsumption.gaugeHistory }
 
     var creditRateBasis: String {
         let span = durationFields(totalSeconds: Int(recentCreditConsumption.measuredSpan))

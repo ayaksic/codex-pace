@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.14.0 — 2026-12-08
+
+- The credit-spending view has four cards. The first two show credits per minute and credits used in the last recorded minute as numeric readings with dials scaled to their individual ten-minute peaks.
+
 ## 2.13.0 — 2026-12-08
 
 - The credit rate shows credits per minute. Its pill shows credits spent in balance drops recorded over the latest minute.

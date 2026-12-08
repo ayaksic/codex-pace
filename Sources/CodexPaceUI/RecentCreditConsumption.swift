@@ -1,11 +1,17 @@
 import CodexPaceCore
 import Foundation
 
+struct CreditGaugeReading: Codable {
+    let rate: Double
+    let minute: Decimal
+}
+
 /// Comparable Codex balances, using the same evidence for the alert and the estimate.
 struct CreditBalanceInterval {
     struct Reading: Codable {
         let date: Date
         let balance: Decimal
+        var gauges: CreditGaugeReading?
 
         init?(_ snapshot: PaceSnapshot) {
             guard let raw = snapshot.creditBalance, UsageCreditBalance.formatted(raw) != nil,
@@ -79,11 +85,23 @@ struct RecentCreditConsumption: Codable {
         if let index = readings.lastIndex(where: { $0.date <= cutoff }) {
             readings.removeFirst(index)
         }
+        if let rate = creditsPerSecond {
+            let gauges = CreditGaugeReading(rate: rate * 60, minute: creditsRecordedLastMinute)
+            readings[readings.count - 1].gauges = gauges
+        }
     }
 
     func includes(_ snapshot: PaceSnapshot) -> Bool {
         snapshot.ordinaryUsageAllowed == false && snapshot.accountID == accountID
             && readings.last?.date == snapshot.fetchedAt && CreditBalanceInterval.Reading(snapshot) != nil
+    }
+
+    var currentGauges: CreditGaugeReading? { readings.last?.gauges }
+
+    var gaugeHistory: [CreditGaugeReading] {
+        guard let latest = readings.last?.date else { return [] }
+        let cutoff = latest.addingTimeInterval(-Self.lookback)
+        return readings.compactMap { $0.date >= cutoff ? $0.gauges : nil }
     }
 
     var measuredSpan: TimeInterval {
