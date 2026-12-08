@@ -35,7 +35,7 @@ its timestamp matches **Reset at**. At 0% usage remaining, the pace label says
 **Stopped** until Pace detects Codex credit spending.
 
 When included usage is exhausted and the reported Codex balance drops, Pace opens
-**Upcoming Dates** and the menu bar shows the remaining Codex credit balance. The first measured drop gives an immediate credits-per-minute estimate. The first two cards show credits per minute and credits used in the last recorded minute. Each dial shows the current number and points to it on a scale from zero to its observed peak over the latest ten minutes. The next two cards show time remaining and estimated credit runway.
+**Upcoming Dates** and the menu bar shows the remaining Codex credit balance. The first measured drop gives an immediate credits-per-minute estimate. The first card shows credits used in the last recorded minute. The second shows the rolling credits-per-minute rate. Each dial shows the current number and points to it on a scale from zero to its observed peak over the latest ten minutes. The next two cards show time remaining and estimated credit runway.
 Each refresh averages the credits spent over the elapsed time observed, including
 short pauses, up to a rolling ten minutes. After ten minutes of unchanged readings,
 the next drop starts a fresh average at the last unchanged reading. **Credits last · early**

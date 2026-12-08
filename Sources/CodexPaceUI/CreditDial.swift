@@ -20,14 +20,15 @@ struct CreditDial: View {
                     let angle = (174 + 192 * fraction) * .pi / 180
                     return CGPoint(x: center.x + radius * cos(angle), y: center.y + radius * sin(angle))
                 }
-                func arc(to fraction: Double) -> Path {
-                    Path { path in
-                        path.addArc(center: center, radius: radius, startAngle: .degrees(174),
-                                    endAngle: .degrees(174 + 192 * fraction), clockwise: false)
-                    }
+                let start = point(0, radius: radius)
+                let end = point(1, radius: radius)
+                let arc = Path { path in
+                    path.addArc(center: center, radius: radius, startAngle: .degrees(174),
+                                endAngle: .degrees(366), clockwise: false)
                 }
-                let stroke = StrokeStyle(lineWidth: 2 * scale, lineCap: .round)
-                context.stroke(arc(to: 1), with: .color(color.opacity(0.18)), style: stroke)
+                let gradient = Gradient(colors: [.green, .orange, .red])
+                context.stroke(arc, with: .linearGradient(gradient, startPoint: start, endPoint: end),
+                               style: StrokeStyle(lineWidth: 2 * scale, lineCap: .round))
                 for index in 0...6 {
                     let fraction = Double(index) / 6
                     var tick = Path()
@@ -36,19 +37,18 @@ struct CreditDial: View {
                     context.stroke(tick, with: .color(.secondary), lineWidth: scale)
                 }
                 let fraction = maximum > 0 ? min(1, max(0, current / maximum)) : 0
-                if fraction > 0 { context.stroke(arc(to: fraction), with: .color(color), style: stroke) }
-                let watermark = Text(window).font(.system(size: 8 * scale, weight: .medium))
+                let watermark = Text(window).font(.system(size: 4.4 * scale, weight: .medium))
                     .foregroundColor(.secondary.opacity(0.7))
                 let watermarkCenter = CGPoint(x: center.x, y: center.y - 10 * scale)
                 context.draw(watermark, at: watermarkCenter)
-                let end = point(1, radius: radius)
                 let labelX = end.x + 3 * scale
                 let peakLabel = context.resolve(Text(peak).font(.system(size: 7 * scale).monospacedDigit())
                     .foregroundColor(.secondary))
-                let width = peakLabel.measure(in: size).width
+                let labelSize = peakLabel.measure(in: size)
                 var labelContext = context
-                labelContext.translateBy(x: labelX, y: end.y)
-                let fit = min(1, (size.width - labelX) / max(1, width))
+                let fit = min(1, (size.width - labelX) / max(1, labelSize.width))
+                let labelY = min(end.y, size.height - labelSize.height * fit / 2 - 2 * scale)
+                labelContext.translateBy(x: labelX, y: labelY)
                 labelContext.scaleBy(x: fit, y: fit)
                 labelContext.draw(peakLabel, at: .zero, anchor: .leading)
                 var needle = Path()

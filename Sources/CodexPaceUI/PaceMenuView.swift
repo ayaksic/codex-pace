@@ -275,14 +275,14 @@ public struct PaceMenuView: View {
         }
         let duration = model.creditRunwayFields.map { DurationDisplay(fields: $0, omitSecondsWithHours: true) }
         return HStack(spacing: 0) {
-            CreditDial(label: "Credits/min", window: "10m", value: rateText(current.rate), peak: rateText(peakRate),
-                       current: current.rate, maximum: peakRate, color: PaceColors.usage, detail: model.creditRateBasis)
-            creditColumnDivider
             CreditDial(label: "Credits last min", window: "1m", value: current.minute.formatted(.number.precision(.fractionLength(2))),
                        peak: peakMinute.formatted(.number.precision(.fractionLength(0...2))),
                        current: NSDecimalNumber(decimal: current.minute).doubleValue,
                        maximum: NSDecimalNumber(decimal: peakMinute).doubleValue, color: PaceColors.usage,
                        detail: "Credits in balance drops recorded in the latest 60 seconds.")
+            creditColumnDivider
+            CreditDial(label: "Credits/min", window: "10m", value: rateText(current.rate), peak: rateText(peakRate),
+                       current: current.rate, maximum: peakRate, color: PaceColors.usage, detail: model.creditRateBasis)
             creditColumnDivider
             creditNumberCard(label: model.timeRemainingLabel, value: model.timeRemainingPercentageText,
                              color: PaceColors.time)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.14.1 — 2026-12-08
+
+- The 1m credit gauge comes first, followed by the 10m rate. Each arc runs from green at zero to red at its observed peak. Peak labels have enough room below their digits at both display sizes.
+
 ## 2.14.0 — 2026-12-08
 
 - The credit-spending view has four cards. The first two show credits per minute and credits used in the last recorded minute as numeric readings with dials scaled to their individual ten-minute peaks.
