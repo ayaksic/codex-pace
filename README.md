@@ -35,7 +35,7 @@ its timestamp matches **Reset at**. At 0% usage remaining, the pace label says
 **Stopped** until Pace detects Codex credit spending.
 
 When included usage is exhausted and the reported Codex balance drops, Pace opens
-**Upcoming Dates** and the menu bar shows the remaining Codex credit balance. The first measured drop gives an immediate credits-per-second estimate.
+**Upcoming Dates** and the menu bar shows the remaining Codex credit balance. The first measured drop gives an immediate credits-per-minute estimate. The pill shows the total balance drops recorded in the 60 seconds ending at the latest reading.
 Each refresh averages the credits spent over the elapsed time observed, including
 short pauses, up to a rolling ten minutes. After ten minutes of unchanged readings,
 the next drop starts a fresh average at the last unchanged reading. **Credits last · early**
@@ -82,7 +82,7 @@ included usage is unavailable, weekly usage remaining is 0%, and the usage-credi
 balance decreases between fresh readings for the same account and weekly window.
 By default, the alert appears once per exhaustion period while Codex Pace is
 running. Relaunching lets the alert appear on a new confirmed credit decrease.
-Choose **Snooze for 30 minutes** to close it and suppress this alert
+Choose **Snooze for 30 minutes** or **Snooze for 6 hours** to close it and suppress this alert
 for the same account. The snooze survives relaunches. After it expires, the
 next confirmed credit decrease can show the alert again. Updates continue while
 the alert is open or snoozed. A displayed 0% alone does not trigger it.

@@ -245,15 +245,16 @@ public struct PaceMenuView: View {
 
     private func metrics(_ snapshot: PaceSnapshot) -> some View {
         let weeklyWindow = model.effectiveWeeklyWindow ?? snapshot.weeklyWindow
-        let rate = model.creditsPerSecond
+        let rate = model.creditsPerMinute
         return PaceColumns {
             if let rate {
                 let style = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...3))
                 let value = rate.formatted(rate < 0.001 || rate >= 10_000 ? style.notation(.scientific) : style)
-                MetricView(label: "Credits / sec", value: value, color: PaceColors.usage, valueWidth: PaceMenuLayout.labelWidth)
+                let spent = model.creditsRecordedLastMinute?.formatted(.number.precision(.fractionLength(2))) ?? "—"
+                MetricView(label: "Credits/min - \(spent) last min", value: value, color: PaceColors.usage, valueWidth: PaceMenuLayout.labelWidth)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(value) Codex credits per second")
-                    .help(model.creditRateBasis)
+                    .accessibilityLabel("\(value) Codex credits per minute, \(spent) recorded in the last minute")
+                    .help("\(model.creditRateBasis). \(spent) credits in balance drops recorded in the latest 60 seconds.")
             } else {
                 MetricView(label: "Usage left", value: percent(weeklyWindow.usageRemainingPercent, places: 0),
                            color: PaceColors.usage)
@@ -887,6 +888,7 @@ private struct MetricView: View {
             .accessibilityLabel(value)
             .alignmentGuide(.firstTextBaseline) { _ in numberBaseline }
             Text(label.lowercased()).font(.system(size: 10 * scale, weight: .medium)).foregroundStyle(color)
+                .lineLimit(1).minimumScaleFactor(0.7)
                 // Keep the preset's original line box as native font leading changes with size.
                 .frame(height: 13 * scale)
                 .padding(.horizontal, 7 * scale).padding(.vertical, 2 * scale)

@@ -278,6 +278,12 @@ public final class PaceViewModel: ObservableObject {
         return recentCreditConsumption.creditsPerSecond
     }
 
+    var creditsPerMinute: Double? { creditsPerSecond.map { $0 * 60 } }
+
+    var creditsRecordedLastMinute: Decimal? {
+        creditsPerSecond == nil ? nil : recentCreditConsumption.creditsRecordedLastMinute
+    }
+
     var creditRateBasis: String {
         let span = durationFields(totalSeconds: Int(recentCreditConsumption.measuredSpan))
         return "Average over \(DurationDisplay(fields: span).compactText) from \(recentCreditConsumption.readingCount) balance readings"
@@ -925,8 +931,8 @@ public final class PaceViewModel: ObservableObject {
             if let creditConsumptionAlert {
                 creditConsumptionAlert()
             } else {
-                UsageCreditAlertPresenter.shared.show { [weak self] in
-                    self?.snoozeCreditConsumptionAlert(for: accountID)
+                UsageCreditAlertPresenter.shared.show { [weak self] duration in
+                    self?.snoozeCreditConsumptionAlert(for: accountID, duration: duration)
                 }
             }
         }
@@ -1008,9 +1014,9 @@ public final class PaceViewModel: ObservableObject {
         return fresh.weeklyWindow.usedPercent == 0 && (baseline?.usedPercent ?? 0) > 0
     }
 
-    func snoozeCreditConsumptionAlert(for accountID: String, at now: Date = Date()) {
+    func snoozeCreditConsumptionAlert(for accountID: String, duration: TimeInterval = 30 * 60, at now: Date = Date()) {
         let snoozeKey = "\(Self.creditConsumptionSnoozeUntilKey).\(accountID)"
-        defaults.set(now.addingTimeInterval(30 * 60), forKey: snoozeKey)
+        defaults.set(now.addingTimeInterval(duration), forKey: snoozeKey)
     }
 
     private func shouldAlertForCreditConsumption(_ fresh: PaceSnapshot, interval: CreditBalanceInterval?, now: Date) -> Bool {

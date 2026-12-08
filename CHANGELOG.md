@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.13.0 — 2026-12-08
+
+- The credit rate shows credits per minute. Its pill shows credits spent in balance drops recorded over the latest minute.
+- The credit-consumption alert can be snoozed for 30 minutes or 6 hours.
+
 ## 2.12.0 — 2026-12-05
 
 - History shades the final planned idle period and marks runout and reset on the date axis. The runout forecast uses the recent rate through the start of that period.

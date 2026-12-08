@@ -97,6 +97,16 @@ struct RecentCreditConsumption: Codable {
         zip(readings, readings.dropFirst()).count { $0.0.balance > $0.1.balance }
     }
 
+    /// Attribute each observed balance drop to the timestamp when it was recorded.
+    var creditsRecordedLastMinute: Decimal {
+        guard let last = readings.last else { return 0 }
+        let cutoff = last.date.addingTimeInterval(-60)
+        return zip(readings, readings.dropFirst()).reduce(Decimal.zero) { total, pair in
+            let (previous, current) = pair
+            return current.date > cutoff ? total + max(0, previous.balance - current.balance) : total
+        }
+    }
+
     var creditsPerSecond: Double? {
         guard readings.count >= 2, let first = readings.first, let last = readings.last,
               last.balance < first.balance, measuredSpan > 0 else { return nil }

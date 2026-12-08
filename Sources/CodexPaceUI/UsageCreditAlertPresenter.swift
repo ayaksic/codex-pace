@@ -7,9 +7,9 @@ import SwiftUI
 final class UsageCreditAlertPresenter {
     static let shared = UsageCreditAlertPresenter()
     private var panel: NSPanel?
-    private var snooze: (() -> Void)?
+    private var snooze: ((TimeInterval) -> Void)?
 
-    func show(snooze: @escaping () -> Void) {
+    func show(snooze: @escaping (TimeInterval) -> Void) {
         self.snooze = snooze
         if panel == nil { panel = makePanel() }
         NSApplication.shared.activate(ignoringOtherApps: true)
@@ -28,8 +28,8 @@ final class UsageCreditAlertPresenter {
         panel.level = .floating
         let content = NSHostingView(rootView: UsageCreditConsumptionAlertView(
             dismiss: { [weak panel] in panel?.close() },
-            snooze: { [weak self, weak panel] in
-                self?.snooze?()
+            snooze: { [weak self, weak panel] duration in
+                self?.snooze?(duration)
                 panel?.close()
             }
         ))
@@ -42,9 +42,9 @@ final class UsageCreditAlertPresenter {
 
 public struct UsageCreditConsumptionAlertView: View {
     private let dismiss: () -> Void
-    private let snooze: () -> Void
+    private let snooze: (TimeInterval) -> Void
 
-    public init(dismiss: @escaping () -> Void, snooze: @escaping () -> Void) {
+    public init(dismiss: @escaping () -> Void, snooze: @escaping (TimeInterval) -> Void) {
         self.dismiss = dismiss
         self.snooze = snooze
     }
@@ -57,7 +57,8 @@ public struct UsageCreditConsumptionAlertView: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Spacer()
-                Button("Snooze for 30 minutes", action: snooze)
+                Button("Snooze for 30 minutes") { snooze(30 * 60) }
+                Button("Snooze for 6 hours") { snooze(6 * 60 * 60) }
                 Button("OK", action: dismiss)
                     .keyboardShortcut(.defaultAction)
             }

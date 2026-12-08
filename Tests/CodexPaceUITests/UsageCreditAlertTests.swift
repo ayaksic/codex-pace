@@ -120,40 +120,40 @@ private func creditReading(
 }
 
 @MainActor
-@Test func creditAlertSnoozeSurvivesRelaunchAndRearmsOnConfirmedConsumption() {
+@Test(arguments: [1800.0, 21600.0]) func creditAlertSnoozeSurvivesRelaunchAndRearmsOnConfirmedConsumption(duration: TimeInterval) {
     let suiteName = "UsageCreditAlertTests.\(UUID())"
     let defaults = UserDefaults(suiteName: suiteName)!
     defer { defaults.removePersistentDomain(forName: suiteName) }
     var alerts = 0
-    let model = PaceViewModel(snapshot: creditReading(), pollingEnabled: false,
+    let model = PaceViewModel(snapshot: creditReading(resetOffset: 30_000), pollingEnabled: false,
                               defaults: defaults, creditConsumptionAlert: { alerts += 1 })
-    model.applyFreshSnapshot(creditReading(balance: "99", offset: 15))
+    model.applyFreshSnapshot(creditReading(balance: "99", offset: 15, resetOffset: 30_000))
     #expect(alerts == 1)
-    model.snoozeCreditConsumptionAlert(for: "fixture-account", at: alertFixtureDate.addingTimeInterval(20))
+    model.snoozeCreditConsumptionAlert(for: "fixture-account", duration: duration, at: alertFixtureDate.addingTimeInterval(20))
 
-    let relaunched = PaceViewModel(snapshot: creditReading(balance: "99", offset: 15),
+    let relaunched = PaceViewModel(snapshot: creditReading(balance: "99", offset: 15, resetOffset: 30_000),
                                    pollingEnabled: false, defaults: defaults,
                                    creditConsumptionAlert: { alerts += 1 })
     // A corrected reset time must not bypass the snooze.
-    relaunched.applyFreshSnapshot(creditReading(balance: "98", offset: 30, resetOffset: 3_601),
+    relaunched.applyFreshSnapshot(creditReading(balance: "98", offset: 30, resetOffset: 30_001),
                                   now: alertFixtureDate.addingTimeInterval(30))
-    relaunched.applyFreshSnapshot(creditReading(balance: "97", offset: 45, resetOffset: 3_601),
+    relaunched.applyFreshSnapshot(creditReading(balance: "97", offset: 45, resetOffset: 30_001),
                                   now: alertFixtureDate.addingTimeInterval(45))
-    relaunched.applyFreshSnapshot(creditReading(balance: "97", offset: 1_800),
-                                  now: alertFixtureDate.addingTimeInterval(1_800))
-    relaunched.applyFreshSnapshot(creditReading(balance: "96", offset: 1_819),
-                                  now: alertFixtureDate.addingTimeInterval(1_819))
+    relaunched.applyFreshSnapshot(creditReading(balance: "97", offset: duration, resetOffset: 30_000),
+                                  now: alertFixtureDate.addingTimeInterval(duration))
+    relaunched.applyFreshSnapshot(creditReading(balance: "96", offset: duration + 19, resetOffset: 30_000),
+                                  now: alertFixtureDate.addingTimeInterval(duration + 19))
     #expect(alerts == 1)
 
     // An unchanged balance at expiry leaves the alert armed for a later decrease.
-    relaunched.applyFreshSnapshot(creditReading(balance: "96", offset: 1_820),
-                                  now: alertFixtureDate.addingTimeInterval(1_820))
+    relaunched.applyFreshSnapshot(creditReading(balance: "96", offset: duration + 20, resetOffset: 30_000),
+                                  now: alertFixtureDate.addingTimeInterval(duration + 20))
     #expect(alerts == 1)
-    relaunched.applyFreshSnapshot(creditReading(balance: "95", offset: 1_835),
-                                  now: alertFixtureDate.addingTimeInterval(1_835))
+    relaunched.applyFreshSnapshot(creditReading(balance: "95", offset: duration + 35, resetOffset: 30_000),
+                                  now: alertFixtureDate.addingTimeInterval(duration + 35))
     #expect(alerts == 2)
-    relaunched.applyFreshSnapshot(creditReading(balance: "94", offset: 1_850),
-                                  now: alertFixtureDate.addingTimeInterval(1_850))
+    relaunched.applyFreshSnapshot(creditReading(balance: "94", offset: duration + 50, resetOffset: 30_000),
+                                  now: alertFixtureDate.addingTimeInterval(duration + 50))
     #expect(alerts == 2)
 }
 
@@ -170,7 +170,7 @@ private func creditReading(
     panel.makeKeyAndOrderFront(nil)
     #expect(panel.isVisible)
     #expect(NSApplication.shared.modalWindow == nil)
-    let renderer = ImageRenderer(content: UsageCreditConsumptionAlertView(dismiss: {}, snooze: {}))
+    let renderer = ImageRenderer(content: UsageCreditConsumptionAlertView(dismiss: {}, snooze: { _ in }))
     let image = try #require(renderer.nsImage)
     #expect(image.size.width == 420)
     #expect(image.size.height == panel.contentView?.frame.height)
@@ -292,7 +292,10 @@ private func creditReading(
 
     record("970", 15)
     #expect(model.creditsPerSecond == 2)
+    #expect(model.creditsPerMinute == 120)
+    #expect(model.creditsRecordedLastMinute == 30)
     record("970", 90, reset: 3601)
+    #expect(model.creditsRecordedLastMinute == 0)
     record(nil, 120)
     #expect(model.creditsPerSecond == nil)
     record("970", 300)
@@ -304,6 +307,7 @@ private func creditReading(
     #expect(model.creditsPerSecond == nil) // A live reading must confirm the cached account.
     record("940", 605)
     // Five seconds of the original 30-credit, 15-second burst have left the window.
+    #expect(model.creditsRecordedLastMinute == 30)
     #expect(model.creditsPerSecond == 50.0 / 600)
     #expect(model.creditRateBasis == "Average over 10m 0s from 6 balance readings")
     record("940", 615)

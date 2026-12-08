@@ -1,4 +1,10 @@
-# Current task — 2026-12-05
+# Current task — 2026-12-08
+
+Codex Pace 2.13.0 displays the rolling credit rate per minute and the balance drops recorded in the latest 60 seconds. Both credit alert snoozes survive relaunch and rearm on confirmed spending after expiry.
+
+All 150 Swift tests and eight Python tests passed. The project-owned `.build/credit-minute*` previews and logs retain the native standard, double-size and alert renders and test evidence (416 KB).
+
+## Previous task — 2026-12-05
 
 ## History and final planned idle
 
