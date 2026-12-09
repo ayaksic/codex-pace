@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.17.4 — 2026-12-09
+
+- Keep the newest 15-second credit count visible below the credit chart. Hover over a slot to see its count, then move off the chart to return to the newest reading.
+
 ## 2.17.3 — 2026-12-09
 
 - In the main window, the gaps around the credit-consumption chart and between summary rows expand to fill the available height. Shorter windows tighten those gaps before scrolling.

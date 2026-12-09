@@ -1,5 +1,16 @@
 # Current task — 2026-12-09
 
+Codex Pace 2.17.4 keeps the newest 15-second credit count visible below the
+chart. Hovering shows the slot under the pointer, including zero usage and
+missing measurements. Leaving the chart restores the newest count.
+
+Native 1× and 2× previews with synthetic readings are retained in the existing
+`.build` directory as `credit-readout-*.png`. Release test logs use the prefix
+`credit-readout-2.17.4-`. The previous signed bundle is available for rollback at
+`.build/Codex Pace rollback 2.17.3.app` (7.3 MB).
+
+# Previous task — 2026-12-09
+
 Codex Pace 2.17.3 distributes spare main-window height around the credit chart
 and between the summary rows. The native regression test uses 932 × 524 points
 as the reference and checks even row spacing and fit at 524 and 500 points,

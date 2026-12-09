@@ -8,9 +8,9 @@ struct CreditConsumptionChart: View {
 
     private var labelRowHeight: CGFloat { 10 * scale }
 
-    private var hoveredReading: String? {
-        guard let hoveredSlot else { return nil }
-        return slots.amounts[hoveredSlot].map { "\($0.formatted()) credits in 15s" } ?? "No 15s measurement"
+    private var reading: String {
+        let amount = if let hoveredSlot { slots.amounts[hoveredSlot] } else { slots.latest }
+        return amount.map { "\($0.formatted()) credits in 15 seconds" } ?? "No 15-second measurement"
     }
 
     var body: some View {
@@ -39,16 +39,14 @@ struct CreditConsumptionChart: View {
                 }
                 .frame(height: labelRowHeight)
                 .overlay {
-                    if let hoveredReading {
-                        Text(hoveredReading)
-                            .font(.system(size: 8 * scale, weight: .medium).monospacedDigit())
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .padding(.horizontal, 5 * scale)
-                            .frame(height: labelRowHeight)
-                            .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4 * scale))
-                            .allowsHitTesting(false)
-                    }
+                    Text(reading)
+                        .font(.system(size: 8 * scale, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 5 * scale)
+                        .frame(height: labelRowHeight)
+                        .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4 * scale))
+                        .allowsHitTesting(false)
                 }
             }
             .font(.system(size: 5.5 * scale))
@@ -57,7 +55,7 @@ struct CreditConsumptionChart: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Credit consumption")
-        .accessibilityValue(hoveredReading ?? "40 fifteen-second periods, oldest to latest")
+        .accessibilityValue(reading)
         .accessibilityHint("Show remaining usage and time bars")
     }
 
