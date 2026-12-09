@@ -1,4 +1,26 @@
-# Current task — 2026-12-08
+# Current task — 2026-12-09
+
+Codex Pace 2.17.1 preserves recent credit measurements across anomalous polls
+and tightens the spacing around the credit chart's time labels.
+
+Pace's credit and weekly-usage histories both restarted at 2:25:18 PM ET.
+Codex session observations showed continued spending in the same weekly
+window. The original Pace poll was unavailable. A transient account or
+weekly-window discrepancy best fits the simultaneous restarts.
+
+Credit history now survives isolated invalid readings and waits for a second
+matching poll before accepting an account or reset change. Confirmed balance
+increases restart the pace estimate while earlier chart bars age out normally.
+The 40-slot chart uses a two-point gap above its ten-point label row at standard size.
+
+155 Swift tests and eight Python tests passed. Native standard and double-size
+previews verified the tighter labels. The existing project-owned `.build`
+directory retains `credit-label-spacing-*.png` and
+`credit-history-resilience-*.log` (about 596 KB).
+Release logs use `.build/credit-history-2.17.1-*.log`. The project keeps the
+previous signed bundle as `.build/Codex Pace rollback 2.17.0.app` (about 7 MB).
+
+# Previous task — 2026-12-08
 
 Codex Pace 2.17.0 displays the 15s gauge in credits per minute and leaves
 unavailable runway estimates blank. Hovering over a chart slot highlights it

@@ -302,7 +302,7 @@ private func creditReading(
     for (offset, balance) in [(0.0, "100"), (15.0, "98"), (30.0, "98"), (75.0, "95"), (90.0, "94")] {
         consumption.record(creditReading(balance: balance, offset: offset))
     }
-    let measurements = consumption.consumptionSlots
+    let measurements = consumption.consumptionSlots()
     #expect(measurements.latest == 1)
     #expect(measurements.previous == nil)
     #expect(measurements.peak == 2)
@@ -314,8 +314,68 @@ private func creditReading(
     #expect(consumption.currentGauges?.minute == 4)
 
     consumption.record(creditReading(balance: "110", offset: 105))
+    #expect(Array(consumption.consumptionSlots().amounts.suffix(6)) == [2, 0, nil, nil, nil, 1])
+    consumption.record(creditReading(balance: "109", offset: 120))
     #expect(consumption.previousGauges == nil)
-    #expect(consumption.consumptionSlots.amounts.allSatisfy { $0 == nil })
+    #expect(consumption.creditsPerSecond == 1.0 / 15)
+    #expect(Array(consumption.consumptionSlots().amounts.suffix(8)) == [2, 0, nil, nil, nil, 1, nil, 1])
+}
+
+@MainActor
+@Test(arguments: [
+    creditReading(balance: "110", offset: 600),
+    creditReading(balance: nil, offset: 600),
+    creditReading(balance: "61", allowed: true, used: 0, offset: 600),
+    creditReading(balance: "61", account: nil, offset: 600),
+    creditReading(balance: "61", account: "different-account", offset: 600),
+    creditReading(balance: "61", offset: 600, resetOffset: 7_200),
+])
+func oneBadCreditReadingPreservesHistoryAcrossRelaunch(outlier: PaceSnapshot) throws {
+    let suite = "CreditOutlierTests.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var model = PaceViewModel(snapshot: creditReading(), now: alertFixtureDate,
+                              pollingEnabled: false, defaults: defaults, creditConsumptionAlert: {})
+    for index in 1...39 {
+        let reading = creditReading(balance: String(100 - index), offset: Double(index * 15))
+        model.applyFreshSnapshot(reading, now: reading.fetchedAt)
+    }
+    model.applyFreshSnapshot(outlier, now: outlier.fetchedAt)
+    #expect(model.creditsPerSecond == nil)
+    #expect(model.creditConsumptionSlots.latest == nil)
+    #expect(model.creditConsumptionSlots.peak == (outlier.accountID == "fixture-account" ? 1 : nil))
+
+    model = PaceViewModel(pollingEnabled: false, defaults: defaults, creditConsumptionAlert: {})
+    let recovered = creditReading(balance: "60", offset: 615)
+    model.applyFreshSnapshot(recovered, now: recovered.fetchedAt)
+    #expect(model.creditsPerSecond == 39.0 / 600)
+    #expect(model.creditRateBasis == "Average over 10m 0s from 40 balance readings")
+    #expect(model.creditConsumptionSlots.amounts == Array(repeating: Decimal?(1), count: 38) + [nil, nil])
+}
+
+@Test func creditBalanceReboundPreservesPaceBeforeAnIsolatedLowReading() {
+    var consumption = RecentCreditConsumption()
+    for (offset, balance) in [(0.0, "100"), (15.0, "99"), (30.0, "0"), (45.0, "98"), (60.0, "97")] {
+        consumption.record(creditReading(balance: balance, offset: offset))
+    }
+    #expect(consumption.creditsPerSecond == 3.0 / 60)
+    #expect(consumption.readingCount == 4)
+    #expect(Array(consumption.consumptionSlots().amounts.suffix(4)) == [1, nil, nil, 1])
+}
+
+@MainActor
+@Test func returningFromOneHighCreditReadingDoesNotAlertForSpending() {
+    let suite = "CreditOutlierAlertTests.\(UUID())"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var alerts = 0
+    let model = PaceViewModel(snapshot: creditReading(), now: alertFixtureDate,
+                              pollingEnabled: false, defaults: defaults, creditConsumptionAlert: { alerts += 1 })
+    for (offset, balance) in [(15.0, "120"), (30.0, "100"), (45.0, "99")] {
+        let reading = creditReading(balance: balance, offset: offset)
+        model.applyFreshSnapshot(reading, now: reading.fetchedAt)
+        #expect(alerts == (offset == 45 ? 1 : 0))
+    }
 }
 
 @MainActor

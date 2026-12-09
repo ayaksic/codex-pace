@@ -6,6 +6,8 @@ struct CreditConsumptionChart: View {
     let scale: CGFloat
     let advance: () -> Void
 
+    private var labelRowHeight: CGFloat { 10 * scale }
+
     private var hoveredReading: String? {
         guard let hoveredSlot else { return nil }
         return slots.amounts[hoveredSlot].map { "\($0.formatted()) credits in 15s" } ?? "No 15s measurement"
@@ -13,7 +15,7 @@ struct CreditConsumptionChart: View {
 
     var body: some View {
         Button(action: advance) {
-            VStack(spacing: 4 * scale) {
+            VStack(spacing: 2 * scale) {
                 GeometryReader { geometry in
                     bars
                         .contentShape(Rectangle())
@@ -35,7 +37,7 @@ struct CreditConsumptionChart: View {
                     Spacer()
                     Text("Latest")
                 }
-                .frame(height: 14 * scale)
+                .frame(height: labelRowHeight)
                 .overlay {
                     if let hoveredReading {
                         Text(hoveredReading)
@@ -43,7 +45,7 @@ struct CreditConsumptionChart: View {
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                             .padding(.horizontal, 5 * scale)
-                            .frame(height: 14 * scale)
+                            .frame(height: labelRowHeight)
                             .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4 * scale))
                             .allowsHitTesting(false)
                     }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.17.1 — 2026-12-09
+
+- Preserve recent credit measurements when a poll reports an anomalous balance or account state.
+- Reduce the vertical spacing around the 40-slot chart's time labels.
+
 ## 2.17.0 — 2026-12-08
 
 - Show the 15s gauge in credits per minute and leave unavailable runway estimates blank.

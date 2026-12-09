@@ -283,9 +283,15 @@ public final class PaceViewModel: ObservableObject {
         return recentCreditConsumption.currentGauges
     }
 
-    var creditGaugeHistory: [CreditGaugeReading] { recentCreditConsumption.gaugeHistory }
+    var creditGaugeHistory: [CreditGaugeReading] {
+        guard let snapshot, recentCreditConsumption.matchesContext(snapshot) else { return [] }
+        return recentCreditConsumption.gaugeHistory
+    }
     var previousCreditGauges: CreditGaugeReading? { recentCreditConsumption.previousGauges }
-    var creditConsumptionSlots: CreditConsumptionSlots { recentCreditConsumption.consumptionSlots }
+    var creditConsumptionSlots: CreditConsumptionSlots {
+        guard let snapshot, recentCreditConsumption.matchesAccount(snapshot) else { return CreditConsumptionSlots() }
+        return recentCreditConsumption.consumptionSlots(asOf: snapshot.fetchedAt)
+    }
 
     var creditRateBasis: String {
         let span = durationFields(totalSeconds: Int(recentCreditConsumption.measuredSpan))
@@ -924,14 +930,12 @@ public final class PaceViewModel: ObservableObject {
             defaults.removeObject(forKey: Self.importedResetEditKey)
         }
         let creditInterval = CreditBalanceInterval(previous: snapshot, current: freshSnapshot)
-        let hadCreditReadings = recentCreditConsumption.hasReadings
+        let alertInterval = recentCreditConsumption.alertInterval(creditInterval, for: freshSnapshot)
         recentCreditConsumption.record(freshSnapshot, interval: creditInterval)
         if recentCreditConsumption.hasReadings, let data = try? JSONEncoder().encode(recentCreditConsumption) {
             defaults.set(data, forKey: Self.recentCreditKey)
-        } else if hadCreditReadings {
-            defaults.removeObject(forKey: Self.recentCreditKey)
         }
-        let shouldAlert = shouldAlertForCreditConsumption(freshSnapshot, interval: creditInterval, now: now)
+        let shouldAlert = shouldAlertForCreditConsumption(freshSnapshot, interval: alertInterval, now: now)
         let didResetUsage = shouldAlertForUsageReset(freshSnapshot)
         if didResetUsage || ((snapshot?.weeklyWindow.usedPercent ?? 0) > 0 && freshSnapshot.weeklyWindow.usedPercent == 0) {
             let matchingAccount = settingsSync == nil || idlePlan?.accountID == nil || idlePlan?.accountID == freshSnapshot.accountID
