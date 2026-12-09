@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.17.2 — 2026-12-09
+
+- Tighten the gaps above and below the credit-consumption chart and between the summary rows so the four-row layout fits without scrolling at double size.
+
 ## 2.17.1 — 2026-12-09
 
 - Preserve recent credit measurements when a poll reports an anomalous balance or account state.

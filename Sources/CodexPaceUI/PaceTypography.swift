@@ -68,9 +68,11 @@ extension EnvironmentValues {
 /// Shared spacing sources keep peer elements equally separated at either scale.
 enum PaceMenuLayout {
     static let width: CGFloat = 466
-    // Tight pairs share one gap; visible group and row edges share the other.
+    // Standard groups use the same gap at their edges and between rows.
     static let pairGap: CGFloat = 4
     static let groupGap: CGFloat = 11
+    static let creditChartGap: CGFloat = 6
+    static let creditRowGap: CGFloat = 5
     static let rowHeight = PaceTypography.rowLineMetrics.height
     static let barHeight: CGFloat = 10
     static let comparisonHeight = 2 * barHeight + pairGap

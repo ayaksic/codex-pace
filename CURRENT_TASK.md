@@ -1,5 +1,15 @@
 # Current task — 2026-12-09
 
+Codex Pace 2.17.2 reduces the vertical gaps around the credit-consumption chart
+and between the summary rows. A native 2× preview with synthetic readings
+showed all four rows without a scrollbar, and a regression test verified that
+the layout fits in a 932 × 500 point window.
+
+All 156 Swift tests and eight Python tests passed. The Swift release test log
+is retained in `.build/credit-window-2.17.2-swift-test.log`.
+
+# Previous task — 2026-12-09
+
 Codex Pace 2.17.1 preserves recent credit measurements across anomalous polls
 and tightens the spacing around the credit chart's time labels.
 

@@ -251,6 +251,68 @@ func nativeHostedContentResizesWhenResetRowsArrive(menuPanel: Bool) throws {
     return view.subviews.lazy.compactMap { findScrollView(in: $0) }.first
 }
 
+@Test @MainActor func creditConsumptionAndFourSummaryRowsFitTheLargeWindow() async throws {
+    let suite = "PaceCreditWindowTests.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let now = Date(timeIntervalSince1970: 1_796_844_000)
+    let week = UsageWindow(usedPercent: 100, durationMinutes: 10_080,
+                           resetsAt: now.addingTimeInterval(3 * 86_400))
+    let bankedReset = RateLimitResetCredit(id: "layout-fixture", resetType: "codexRateLimits",
+        status: "available", grantedAt: now, expiresAt: now.addingTimeInterval(17 * 86_400))
+    func reading(at date: Date, balance: Int) -> PaceSnapshot {
+        PaceSnapshot(weeklyWindow: week, fetchedAt: date, creditBalance: String(balance),
+            rateLimitResetCredits: RateLimitResetCredits(availableCount: 1, credits: [bankedReset]),
+            ordinaryUsageAllowed: false, accountID: "layout-fixture")
+    }
+    let model = PaceViewModel(snapshot: reading(at: now.addingTimeInterval(-600), balance: 25_000),
+        now: now.addingTimeInterval(-600), pollingEnabled: false, defaults: defaults,
+        creditConsumptionAlert: {}, usageResetAlert: {}, bankedResetWarning: { _, _ in })
+    var balance = 25_000
+    for slot in 1...40 {
+        balance -= (slot * slot + 3 * slot + 5) % 11
+        let date = now.addingTimeInterval(Double(slot * 15 - 600))
+        model.applyFreshSnapshot(reading(at: date, balance: balance), now: date)
+    }
+    model.saveAPICredit(balance: 100, expiration: CreditExpirationNote("2026-12-18"), confirmBalance: true)
+    model.setCreditExpirationNote(try #require(CreditExpirationNote("2026-12-31")))
+    try #require(model.currentCreditGauges != nil)
+    try #require(model.visibleResetCountdownTargets.count == 1)
+    try #require(model.visibleExpirationRows.count == 3)
+
+    let size = CGSize(width: PaceMenuLayout.width * 2, height: 500)
+    let window = NSWindow(contentRect: CGRect(origin: .zero, size: size),
+                          styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.appearance = NSAppearance(named: .darkAqua)
+    defer { window.close() }
+    let host = NSHostingView(rootView: PaceMainWindowView(model: model, isLargeDisplay: .constant(true))
+        .environment(\.colorScheme, .dark)
+        .background(Color(nsColor: .windowBackgroundColor)))
+    window.contentView = host
+    func settle() async throws {
+        for _ in 0..<30 {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+    }
+    try await settle()
+    if let directory = ProcessInfo.processInfo.environment["CODEX_PACE_RESIZE_RENDER_DIRECTORY"],
+       let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        try bitmap.representation(using: .png, properties: [:])?.write(to:
+            URL(fileURLWithPath: directory).appendingPathComponent("credit-consumption-2x.png"))
+    }
+
+    window.setContentSize(size)
+    try await settle()
+    #expect(window.contentLayoutRect.size == size)
+    let scroll = try #require(findScrollView(in: host))
+    let document = try #require(scroll.documentView)
+    #expect(document.frame.height <= scroll.contentSize.height)
+    #expect(scroll.verticalScroller?.isEnabled != true)
+}
+
 @Test(arguments: [false, true]) @MainActor
 func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Bool) async throws {
     let suite = "PaceStartupSizingTests.\(UUID())"

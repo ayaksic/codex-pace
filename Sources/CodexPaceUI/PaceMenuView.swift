@@ -106,41 +106,19 @@ public struct PaceMenuView: View {
                     // Native symbol bounds can round up at larger sizes.
                     .frame(height: 16 * displayScale)
             }
-            if let snapshot = model.snapshot {
-                metrics(snapshot)
-                if #available(macOS 15, *) {
-                    comparison(snapshot)
-                        .allowsWindowActivationEvents(false)
-                } else {
-                    comparison(snapshot)
-                }
-            } else {
-                unavailable
-            }
-            VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
-                if !model.syncConflicts.isEmpty {
-                    Button("Choose settings to sync") { isChoosingSyncSettings = true }
-                }
-                if let snapshot = model.snapshot { details(snapshot) }
-                ForEach(model.visibleExpirationRows) { row in
-                    switch row {
-                    case .apiCredits: apiCredits
-                    case .usageCredits: usageCredits
-                    case .bankedReset(let credit): bankedReset(credit)
+            VStack(spacing: comparisonGap * displayScale) {
+                if let snapshot = model.snapshot {
+                    metrics(snapshot)
+                    if #available(macOS 15, *) {
+                        comparison(snapshot)
+                            .allowsWindowActivationEvents(false)
+                    } else {
+                        comparison(snapshot)
                     }
+                } else {
+                    unavailable
                 }
-                if model.bankedResetCountWithoutDetails > 0 {
-                    Text(expirationDetailsUnavailableText)
-                        .font(.system(size: 12 * displayScale)).foregroundStyle(PaceColors.secondary)
-                        .frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
-                }
-                if model.snapshot != nil, let error = model.errorMessage {
-                    Text(error)
-                        .font(.system(size: 12 * displayScale))
-                        .foregroundStyle(PaceColors.warning)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                summaryRows
             }
         }
         .font(.system(size: 13 * displayScale))
@@ -153,6 +131,42 @@ public struct PaceMenuView: View {
             GeometryReader { geometry in
                 Color.clear.preference(key: PaceNaturalContentSizeKey.self,
                     value: PaceNaturalMeasurement(size: geometry.size, hasReading: model.snapshot != nil))
+            }
+        }
+    }
+
+    private var comparisonGap: CGFloat {
+        comparisonMode == .creditConsumption ? PaceMenuLayout.creditChartGap : PaceMenuLayout.groupGap
+    }
+
+    private var summaryRowGap: CGFloat {
+        comparisonMode == .creditConsumption ? PaceMenuLayout.creditRowGap : PaceMenuLayout.groupGap
+    }
+
+    private var summaryRows: some View {
+        VStack(spacing: summaryRowGap * displayScale) {
+            if !model.syncConflicts.isEmpty {
+                Button("Choose settings to sync") { isChoosingSyncSettings = true }
+            }
+            if let snapshot = model.snapshot { details(snapshot) }
+            ForEach(model.visibleExpirationRows) { row in
+                switch row {
+                case .apiCredits: apiCredits
+                case .usageCredits: usageCredits
+                case .bankedReset(let credit): bankedReset(credit)
+                }
+            }
+            if model.bankedResetCountWithoutDetails > 0 {
+                Text(expirationDetailsUnavailableText)
+                    .font(.system(size: 12 * displayScale)).foregroundStyle(PaceColors.secondary)
+                    .frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
+            }
+            if model.snapshot != nil, let error = model.errorMessage {
+                Text(error)
+                    .font(.system(size: 12 * displayScale))
+                    .foregroundStyle(PaceColors.warning)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -416,7 +430,7 @@ public struct PaceMenuView: View {
     }
 
     private func details(_: PaceSnapshot) -> some View {
-        VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
+        VStack(spacing: summaryRowGap * displayScale) {
             if model.plannedIdleSeconds > 0 {
                 PaceColumns { detailLabel("Planned idle") } middle: {
                     durationValue(model.plannedIdleFields)
