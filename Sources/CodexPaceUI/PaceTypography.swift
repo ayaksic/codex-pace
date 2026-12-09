@@ -73,6 +73,7 @@ enum PaceMenuLayout {
     static let groupGap: CGFloat = 11
     static let creditChartGap: CGFloat = 6
     static let creditRowGap: CGFloat = 5
+    static let creditPreferredGapIncrease: CGFloat = 5.5
     static let rowHeight = PaceTypography.rowLineMetrics.height
     static let barHeight: CGFloat = 10
     static let comparisonHeight = 2 * barHeight + pairGap

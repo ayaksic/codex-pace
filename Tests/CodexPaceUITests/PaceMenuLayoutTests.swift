@@ -251,7 +251,7 @@ func nativeHostedContentResizesWhenResetRowsArrive(menuPanel: Bool) throws {
     return view.subviews.lazy.compactMap { findScrollView(in: $0) }.first
 }
 
-@Test @MainActor func creditConsumptionAndFourSummaryRowsFitTheLargeWindow() async throws {
+@Test @MainActor func creditConsumptionSpacingFillsTheWindowAndContractsBeforeScrolling() async throws {
     let suite = "PaceCreditWindowTests.\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -280,8 +280,8 @@ func nativeHostedContentResizesWhenResetRowsArrive(menuPanel: Bool) throws {
     try #require(model.visibleResetCountdownTargets.count == 1)
     try #require(model.visibleExpirationRows.count == 3)
 
-    let size = CGSize(width: PaceMenuLayout.width * 2, height: 500)
-    let window = NSWindow(contentRect: CGRect(origin: .zero, size: size),
+    let referenceSize = CGSize(width: PaceMenuLayout.width * 2, height: 524)
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: referenceSize.width, height: 550),
                           styleMask: [.titled, .resizable], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.appearance = NSAppearance(named: .darkAqua)
@@ -297,20 +297,69 @@ func nativeHostedContentResizesWhenResetRowsArrive(menuPanel: Bool) throws {
         }
     }
     try await settle()
-    if let directory = ProcessInfo.processInfo.environment["CODEX_PACE_RESIZE_RENDER_DIRECTORY"],
-       let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+    #expect(abs(window.contentLayoutRect.height - referenceSize.height) <= 1)
+
+    func render(height: CGFloat) async throws -> NSBitmapImageRep {
+        let size = CGSize(width: referenceSize.width, height: height)
+        window.setContentSize(size)
+        try await settle()
+        #expect(window.contentLayoutRect.size == size)
+        let scroll = try #require(findScrollView(in: host))
+        let document = try #require(scroll.documentView)
+        #expect(abs(document.frame.height - scroll.contentSize.height) <= 0.5)
+        #expect(scroll.verticalScroller?.isEnabled != true)
+        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: bitmap)
-        try bitmap.representation(using: .png, properties: [:])?.write(to:
-            URL(fileURLWithPath: directory).appendingPathComponent("credit-consumption-2x.png"))
+        return bitmap
     }
 
-    window.setContentSize(size)
+    func timestampDotCenters(_ bitmap: NSBitmapImageRep) throws -> [CGFloat] {
+        let scale = CGFloat(bitmap.pixelsWide) / PaceMenuLayout.width
+        let dotStart = Int((PaceMenuLayout.horizontalPadding + PaceMenuLayout.labelWidth
+            + PaceMenuLayout.countdownWidth + 2 * PaceMenuLayout.columnGap
+            + PaceMenuLayout.timestampDateWidth + PaceMenuLayout.timestampGap) * scale)
+        let dotEnd = dotStart + Int(PaceMenuLayout.timestampSeparatorWidth * scale)
+        var bands: [ClosedRange<Int>] = []
+        for y in bitmap.pixelsHigh / 2..<bitmap.pixelsHigh {
+            let hasInk = (dotStart..<dotEnd).contains { x in
+                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { return false }
+                return min(color.redComponent, color.greenComponent, color.blueComponent) > 0.6
+            }
+            if hasInk {
+                if let last = bands.last, last.upperBound + 1 == y {
+                    bands[bands.count - 1] = last.lowerBound...y
+                } else {
+                    bands.append(y...y)
+                }
+            }
+        }
+        try #require(bands.count == 4)
+        return bands.map { CGFloat($0.lowerBound + $0.upperBound) / scale }
+    }
+
+    let reference = try await render(height: referenceSize.height)
+    let shorter = try await render(height: 500)
+    let fullRows = try timestampDotCenters(reference)
+    let shortRows = try timestampDotCenters(shorter)
+    let fullPitches = zip(fullRows.dropFirst(), fullRows).map(-)
+    let shortPitches = zip(shortRows.dropFirst(), shortRows).map(-)
+    #expect(fullPitches.allSatisfy { abs($0 - fullPitches[0]) <= 0.5 })
+    #expect(shortPitches.allSatisfy { abs($0 - shortPitches[0]) <= 0.5 })
+    #expect(fullPitches[0] > shortPitches[0])
+    #expect(fullRows[0] > shortRows[0])
+    #expect(abs((fullRows[3] - shortRows[3]) - 24) <= 0.5)
+
+    if let directory = ProcessInfo.processInfo.environment["CODEX_PACE_RESIZE_RENDER_DIRECTORY"] {
+        try reference.representation(using: .png, properties: [:])?.write(to:
+            URL(fileURLWithPath: directory).appendingPathComponent("credit-consumption-fit-524.png"))
+    }
+
+    window.setContentSize(CGSize(width: referenceSize.width, height: 440))
     try await settle()
-    #expect(window.contentLayoutRect.size == size)
     let scroll = try #require(findScrollView(in: host))
     let document = try #require(scroll.documentView)
-    #expect(document.frame.height <= scroll.contentSize.height)
-    #expect(scroll.verticalScroller?.isEnabled != true)
+    #expect(document.frame.height > scroll.contentSize.height)
+    #expect(scroll.verticalScroller?.isEnabled == true)
 }
 
 @Test(arguments: [false, true]) @MainActor

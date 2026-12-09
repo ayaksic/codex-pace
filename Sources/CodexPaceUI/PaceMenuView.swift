@@ -87,87 +87,112 @@ public struct PaceMenuView: View {
         if maximumHeight.isInfinite {
             scaledContent(presentsBuildDetails: true)
         } else {
-            BoundedContentLayout(maximumHeight: maximumHeight) {
+            BoundedContentLayout(maximumHeight: maximumHeight, fillsHeight: fillsCreditWindow) {
                 // The measurement copy must never share presentation ownership
                 // with the visible copy: dismissing its hidden popover also
                 // dismissed the real popover on the next model/timer update.
                 scaledContent(presentsBuildDetails: false).hidden().accessibilityHidden(true)
                 ScrollView(.vertical) {
-                    scaledContent(presentsBuildDetails: true)
+                    scaledContent(presentsBuildDetails: true, targetHeight: maximumHeight)
                 }
             }
         }
     }
 
-    private func scaledContent(presentsBuildDetails: Bool) -> some View {
-        VStack(spacing: PaceMenuLayout.groupGap * displayScale) {
-            PaceToolbarLayout(opticalInset: 1.25 * displayScale) {
-                header(presentsBuildDetails: presentsBuildDetails)
-                    // Native symbol bounds can round up at larger sizes.
-                    .frame(height: 16 * displayScale)
-            }
-            VStack(spacing: comparisonGap * displayScale) {
-                if let snapshot = model.snapshot {
+    private func scaledContent(presentsBuildDetails: Bool, targetHeight: CGFloat? = nil) -> some View {
+        let margin = PaceMenuLayout.groupGap * displayScale
+        return Group {
+            if fillsCreditWindow, let snapshot = model.snapshot {
+                CreditWindowLayout(scale: displayScale, targetHeight: targetHeight.map { $0 - 2 * margin }) {
+                    toolbar(presentsBuildDetails: presentsBuildDetails)
                     metrics(snapshot)
-                    if #available(macOS 15, *) {
-                        comparison(snapshot)
-                            .allowsWindowActivationEvents(false)
-                    } else {
-                        comparison(snapshot)
-                    }
-                } else {
-                    unavailable
+                    comparisonControl(snapshot)
+                    summaryRows
                 }
-                summaryRows
+            } else {
+                VStack(spacing: margin) {
+                    toolbar(presentsBuildDetails: presentsBuildDetails)
+                    VStack(spacing: comparisonGap * displayScale) {
+                        if let snapshot = model.snapshot {
+                            metrics(snapshot)
+                            comparisonControl(snapshot)
+                        } else {
+                            unavailable
+                        }
+                        VStack(spacing: summaryRowGap * displayScale) {
+                            summaryRows
+                        }
+                    }
+                }
             }
         }
         .font(.system(size: 13 * displayScale))
         .padding(.horizontal, PaceMenuLayout.horizontalPadding * displayScale)
-        .padding(.vertical, PaceMenuLayout.groupGap * displayScale)
+        .padding(.vertical, margin)
         .frame(width: PaceMenuLayout.width * displayScale)
         .environment(\.paceContentScale, displayScale)
         .fixedSize(horizontal: false, vertical: true)
         .background {
-            GeometryReader { geometry in
-                Color.clear.preference(key: PaceNaturalContentSizeKey.self,
-                    value: PaceNaturalMeasurement(size: geometry.size, hasReading: model.snapshot != nil))
+            if !presentsBuildDetails || maximumHeight.isInfinite {
+                GeometryReader { geometry in
+                    Color.clear.preference(key: PaceNaturalContentSizeKey.self,
+                        value: PaceNaturalMeasurement(size: geometry.size, hasReading: model.snapshot != nil))
+                }
             }
         }
     }
 
-    private var comparisonGap: CGFloat {
-        comparisonMode == .creditConsumption ? PaceMenuLayout.creditChartGap : PaceMenuLayout.groupGap
+    private var fillsCreditWindow: Bool {
+        scaleOverride != nil && maximumHeight.isFinite && comparisonMode == .creditConsumption && model.snapshot != nil
+    }
+
+    private func toolbar(presentsBuildDetails: Bool) -> some View {
+        PaceToolbarLayout(opticalInset: 1.25 * displayScale) {
+            header(presentsBuildDetails: presentsBuildDetails)
+                // Native symbol bounds can round up at larger sizes.
+                .frame(height: 16 * displayScale)
+        }
+    }
+
+    @ViewBuilder private func comparisonControl(_ snapshot: PaceSnapshot) -> some View {
+        if #available(macOS 15, *) {
+            comparison(snapshot).allowsWindowActivationEvents(false)
+        } else {
+            comparison(snapshot)
+        }
     }
 
     private var summaryRowGap: CGFloat {
         comparisonMode == .creditConsumption ? PaceMenuLayout.creditRowGap : PaceMenuLayout.groupGap
     }
 
-    private var summaryRows: some View {
-        VStack(spacing: summaryRowGap * displayScale) {
-            if !model.syncConflicts.isEmpty {
-                Button("Choose settings to sync") { isChoosingSyncSettings = true }
+    private var comparisonGap: CGFloat {
+        comparisonMode == .creditConsumption ? PaceMenuLayout.creditChartGap : PaceMenuLayout.groupGap
+    }
+
+    @ViewBuilder private var summaryRows: some View {
+        if !model.syncConflicts.isEmpty {
+            Button("Choose settings to sync") { isChoosingSyncSettings = true }
+        }
+        if let snapshot = model.snapshot { details(snapshot) }
+        ForEach(model.visibleExpirationRows) { row in
+            switch row {
+            case .apiCredits: apiCredits
+            case .usageCredits: usageCredits
+            case .bankedReset(let credit): bankedReset(credit)
             }
-            if let snapshot = model.snapshot { details(snapshot) }
-            ForEach(model.visibleExpirationRows) { row in
-                switch row {
-                case .apiCredits: apiCredits
-                case .usageCredits: usageCredits
-                case .bankedReset(let credit): bankedReset(credit)
-                }
-            }
-            if model.bankedResetCountWithoutDetails > 0 {
-                Text(expirationDetailsUnavailableText)
-                    .font(.system(size: 12 * displayScale)).foregroundStyle(PaceColors.secondary)
-                    .frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
-            }
-            if model.snapshot != nil, let error = model.errorMessage {
-                Text(error)
-                    .font(.system(size: 12 * displayScale))
-                    .foregroundStyle(PaceColors.warning)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        }
+        if model.bankedResetCountWithoutDetails > 0 {
+            Text(expirationDetailsUnavailableText)
+                .font(.system(size: 12 * displayScale)).foregroundStyle(PaceColors.secondary)
+                .frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
+        }
+        if model.snapshot != nil, let error = model.errorMessage {
+            Text(error)
+                .font(.system(size: 12 * displayScale))
+                .foregroundStyle(PaceColors.warning)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -429,28 +454,26 @@ public struct PaceMenuView: View {
         return "\(usageRemaining) usage remaining, \(timeRemaining) time remaining. \(model.timelineDescription)"
     }
 
-    private func details(_: PaceSnapshot) -> some View {
-        VStack(spacing: summaryRowGap * displayScale) {
-            if model.plannedIdleSeconds > 0 {
-                PaceColumns { detailLabel("Planned idle") } middle: {
-                    durationValue(model.plannedIdleFields)
-                } trailing: { EmptyView() }
-                PaceColumns { detailLabel("Active time left") } middle: {
-                    durationValue(model.activeTimeRemainingFields)
-                } trailing: { EmptyView() }
-            }
-            if runoutPrecedesStoppage(runout: model.projectedRunoutAt, stoppage: model.stoppageEndsAt) {
-                runoutRow
-                paceTimeRow
-            } else {
-                paceTimeRow
-                runoutRow
-            }
-            ForEach(model.visibleResetCountdownTargets, id: \.date) { target in
-                PaceColumns { detailLabel(resetLabel(for: target.kind)) } middle: {
-                    durationValue(model.remainingTimeFields(until: target.date))
-                } trailing: { detailTimestamp(target.date) }
-            }
+    @ViewBuilder private func details(_: PaceSnapshot) -> some View {
+        if model.plannedIdleSeconds > 0 {
+            PaceColumns { detailLabel("Planned idle") } middle: {
+                durationValue(model.plannedIdleFields)
+            } trailing: { EmptyView() }
+            PaceColumns { detailLabel("Active time left") } middle: {
+                durationValue(model.activeTimeRemainingFields)
+            } trailing: { EmptyView() }
+        }
+        if runoutPrecedesStoppage(runout: model.projectedRunoutAt, stoppage: model.stoppageEndsAt) {
+            runoutRow
+            paceTimeRow
+        } else {
+            paceTimeRow
+            runoutRow
+        }
+        ForEach(model.visibleResetCountdownTargets, id: \.date) { target in
+            PaceColumns { detailLabel(resetLabel(for: target.kind)) } middle: {
+                durationValue(model.remainingTimeFields(until: target.date))
+            } trailing: { detailTimestamp(target.date) }
         }
     }
 
@@ -805,16 +828,69 @@ struct PaceNaturalContentSizeKey: PreferenceKey {
 // with disclosure rows, then scroll once the display's available height is used.
 private struct BoundedContentLayout: Layout {
     let maximumHeight: CGFloat
+    let fillsHeight: Bool
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let natural = subviews[0].sizeThatFits(.unspecified)
-        return CGSize(width: natural.width, height: min(natural.height, maximumHeight))
+        return CGSize(width: natural.width, height: fillsHeight ? maximumHeight : min(natural.height, maximumHeight))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: .unspecified)
         subviews[1].place(at: bounds.origin, anchor: .topLeading,
                           proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+// The toolbar gap and outer margins stay fixed. Extra room is shared by the
+// two chart gaps and every gap between summary rows.
+private struct CreditWindowLayout: Layout {
+    let scale: CGFloat
+    let targetHeight: CGFloat?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = measure(subviews, width: proposal.width)
+        let gaps = spacing(after: sizes)
+        return CGSize(width: sizes.map(\.width).max() ?? 0,
+                      height: sizes.map(\.height).reduce(0, +) + gaps.reduce(0, +))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let sizes = measure(subviews, width: bounds.width)
+        let gaps = spacing(after: sizes)
+        var y = bounds.minY
+        for index in subviews.indices {
+            subviews[index].place(at: CGPoint(x: bounds.midX, y: y), anchor: .top,
+                                  proposal: ProposedViewSize(width: bounds.width, height: nil))
+            y += sizes[index].height + gaps[index]
+        }
+    }
+
+    private func measure(_ subviews: Subviews, width: CGFloat?) -> [CGSize] {
+        subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+    }
+
+    private func spacing(after sizes: [CGSize]) -> [CGFloat] {
+        let minimumGaps: [CGFloat] = sizes.indices.map { index in
+            return switch index {
+            case sizes.count - 1: 0
+            case 0: PaceMenuLayout.groupGap * scale
+            case 1, 2: PaceMenuLayout.creditChartGap * scale
+            default: PaceMenuLayout.creditRowGap * scale
+            }
+        }
+        guard sizes.count > 2 else { return minimumGaps }
+        let additionalGap: CGFloat
+        if let targetHeight {
+            let minimumHeight = sizes.map(\.height).reduce(0, +) + minimumGaps.reduce(0, +)
+            additionalGap = max(0, targetHeight - minimumHeight) / CGFloat(sizes.count - 2)
+        } else {
+            // Gives the four-row layout the reference window's aspect ratio at either preset.
+            additionalGap = PaceMenuLayout.creditPreferredGapIncrease * scale
+        }
+        return minimumGaps.enumerated().map { index, gap in
+            index > 0 && index < sizes.count - 1 ? gap + additionalGap : gap
+        }
     }
 }
 

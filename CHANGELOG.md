@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.17.3 — 2026-12-09
+
+- In the main window, the gaps around the credit-consumption chart and between summary rows expand to fill the available height. Shorter windows tighten those gaps before scrolling.
+
 ## 2.17.2 — 2026-12-09
 
 - Tighten the gaps above and below the credit-consumption chart and between the summary rows so the four-row layout fits without scrolling at double size.

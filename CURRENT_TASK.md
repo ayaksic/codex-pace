@@ -1,5 +1,15 @@
 # Current task — 2026-12-09
 
+Codex Pace 2.17.3 distributes spare main-window height around the credit chart
+and between the summary rows. The native regression test uses 932 × 524 points
+as the reference and checks even row spacing and fit at 524 and 500 points,
+with scrolling at 440 points.
+
+All 156 Swift tests and eight Python tests passed. The Swift release test log
+is retained in `.build/credit-window-2.17.3-swift-test.log`.
+
+# Previous task — 2026-12-09
+
 Codex Pace 2.17.2 reduces the vertical gaps around the credit-consumption chart
 and between the summary rows. A native 2× preview with synthetic readings
 showed all four rows without a scrollbar, and a regression test verified that
