@@ -7,7 +7,7 @@ struct CreditGaugeChange {
 
     static func rateStyle(_ rate: Double) -> FloatingPointFormatStyle<Double> {
         let style = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...3))
-        return rate < 0.001 || rate >= 10_000 ? style.notation(.scientific) : style
+        return (rate > 0 && rate < 0.001) || rate >= 10_000 ? style.notation(.scientific) : style
     }
 
     static func amount(_ current: Decimal, from previous: Decimal?) -> Self? {
@@ -60,7 +60,7 @@ struct CreditDial: View {
     let detail: String
 
     var body: some View {
-        CreditMetricCard(value: value, change: change, runway: runway?.compactText ?? "—") {
+        CreditMetricCard(value: value, change: change, runway: runway?.compactText ?? " ") {
             Canvas { context, size in
                 let center = CGPoint(x: size.width / 2, y: size.height - 5 * scale)
                 let radius = size.height - 8 * scale

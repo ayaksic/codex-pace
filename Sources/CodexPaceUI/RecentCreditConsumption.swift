@@ -14,6 +14,16 @@ struct CreditConsumptionSlots {
     var latest: Decimal? { amounts[Self.count - 1] }
     var previous: Decimal? { amounts[Self.count - 2] }
     var peak: Decimal? { amounts.compactMap { $0 }.max() }
+
+    var summary: String {
+        let readings = amounts.compactMap { $0 }
+        guard !readings.isEmpty else { return "No recent 15-second measurements." }
+        return "\(readings.reduce(0, +).formatted()) credits across \(readings.count) of \(Self.count) 15-second periods."
+    }
+
+    static func creditsPerMinute(_ amount: Decimal) -> Double {
+        NSDecimalNumber(decimal: amount).doubleValue * (60 / period)
+    }
 }
 
 /// Comparable Codex balances, using the same evidence for the alert and the estimate.

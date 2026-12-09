@@ -273,11 +273,18 @@ public struct PaceMenuView: View {
         let previous = model.previousCreditGauges
         let slots = model.creditConsumptionSlots
         let collectionRunway = slots.latest.flatMap(model.lastCollectionCreditRunwayFields(spent:))
+        let collectionRate = slots.latest.map(CreditConsumptionSlots.creditsPerMinute)
+        let collectionPeak = slots.peak.map(CreditConsumptionSlots.creditsPerMinute)
+        let previousCollectionRate = slots.previous.map(CreditConsumptionSlots.creditsPerMinute)
         let rollingRunway = model.creditRunwayFields.map { DurationDisplay(fields: $0, omitSecondsWithHours: true) }
         return HStack(spacing: 0) {
-            creditAmountDial(label: "Credits last collection", window: "15s", amount: slots.latest,
-                             previous: slots.previous, peak: slots.peak, runway: collectionRunway,
-                             detail: "Credits spent in the latest 15-second collection period.")
+            CreditDial(label: "Credits/min", window: "15s",
+                       value: collectionRate.map { $0.formatted(CreditGaugeChange.rateStyle($0)) } ?? "—",
+                       change: collectionRate.flatMap { .rate($0, from: previousCollectionRate) },
+                       runway: collectionRunway.map { DurationDisplay(fields: $0, omitSecondsWithHours: true) },
+                       peak: collectionPeak.map { $0.formatted(CreditGaugeChange.rateStyle($0)) } ?? "—",
+                       current: collectionRate, maximum: collectionPeak ?? 0, color: PaceColors.usage,
+                       detail: "Credits per minute at the pace of the latest 15-second collection period.")
             creditColumnDivider
             creditAmountDial(label: "Credits last min", window: "1m", amount: current.minute,
                              previous: previous?.minute, peak: peakMinute, runway: model.lastMinuteCreditRunwayFields,
@@ -287,7 +294,8 @@ public struct PaceMenuView: View {
                        change: .rate(current.rate, from: previous?.rate),
                        runway: rollingRunway, runwayIsEarly: model.creditRunwayIsEarly,
                        peak: peakRate.formatted(CreditGaugeChange.rateStyle(peakRate)),
-                       current: current.rate, maximum: peakRate, color: PaceColors.usage, detail: model.creditRateBasis)
+                       current: current.rate, maximum: peakRate, color: PaceColors.usage,
+                       detail: "\(model.creditRateBasis). \(slots.summary)")
             creditColumnDivider
             creditNumberCard(label: model.timeRemainingLabel, value: model.creditCardTimeRemainingPercentageText,
                              color: PaceColors.time)

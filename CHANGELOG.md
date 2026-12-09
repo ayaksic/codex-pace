@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.17.0 — 2026-12-08
+
+- Show the 15s gauge in credits per minute and leave unavailable runway estimates blank.
+- Hover over a bar to see credits used in that 15-second slot. The 10m gauge tooltip shows the chart's total.
+
 ## 2.16.0 — 2026-12-08
 
 - Credit consumption opens with a 15s gauge for the latest collection period, with its observed peak, change, and projected runway.

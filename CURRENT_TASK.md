@@ -1,5 +1,17 @@
 # Current task — 2026-12-08
 
+Codex Pace 2.17.0 displays the 15s gauge in credits per minute and leaves
+unavailable runway estimates blank. Hovering over a chart slot highlights it
+and shows its measured credit use below the bars. The rolling 10m gauge's
+help includes the total across the measured slots.
+
+All 152 Swift tests and eight Python tests passed. Native 1× and 2× fixtures
+verified the rate conversion, blank runway, and hover behavior for spend,
+zero usage, and missing readings. The project-owned `.build` directory
+retains the `credit-hover-2.17.0-*` previews, harness, and logs (about 1.8 MB).
+
+# Previous task — 2026-12-08
+
 Codex Pace 2.16.0 adds the 15s gauge before the 1m and 10m gauges. It uses
 the credit chart's latest measured slot and observed peak. Week left shows
 three decimal places in the credit card. The chart header is removed and
