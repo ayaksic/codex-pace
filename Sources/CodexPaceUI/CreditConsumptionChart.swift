@@ -54,9 +54,10 @@ struct CreditConsumptionChart: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help("Show allowance gauges")
         .accessibilityLabel("Credit consumption")
         .accessibilityValue(reading)
-        .accessibilityHint("Show remaining usage and time bars")
+        .accessibilityHint("Show allowance gauges")
     }
 
     private var bars: some View {

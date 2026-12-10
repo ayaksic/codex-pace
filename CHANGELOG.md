@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.18.0 — 2026-12-09
+
+- Add allowance gauges and a weekly step chart to the click-through display cycle.
+- Center a standalone zero or dash beneath the needle hub in the credit gauges.
+
 ## 2.17.4 — 2026-12-09
 
 - Keep the newest 15-second credit count visible below the credit chart. Hover over a slot to see its count, then move off the chart to return to the newest reading.

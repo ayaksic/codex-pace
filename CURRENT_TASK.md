@@ -1,5 +1,20 @@
 # Current task — 2026-12-09
 
+Codex Pace 2.18.0 adds Allowance Gauges after Credit Consumption in the
+display cycle. The step chart uses current-window session logs and recent app
+refreshes and ends at the latest refresh. A standalone zero or dash in a
+credit gauge centers on the needle hub.
+
+The local release build, 158 Swift tests, and eight Python tests passed.
+Native tests cover click-through and alignment of both standalone values.
+Native preview PNGs and
+verification logs under `.build/allowance-2.18.0-*` are Codex Pace evidence
+from this task (about 0.6 MB). Build outputs reuse the project's SwiftPM cache.
+The previous signed app is retained locally at
+`.build/Codex Pace rollback 2.17.4.app` for recovery.
+
+# Previous task — 2026-12-09
+
 Codex Pace 2.17.4 keeps the newest 15-second credit count visible below the
 chart. Hovering shows the slot under the pointer, including zero usage and
 missing measurements. Leaving the chart restores the newest count.

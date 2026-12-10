@@ -271,20 +271,31 @@ private func creditReading(
     #expect(referenceHeight() == creditChartHeight)
     #expect(host.fittingSize.height == creditChartHeight)
 
-    // Send the click directly to this synthetic panel's chart.
-    let point = NSPoint(x: host.bounds.midX, y: creditChartHeight - 135)
-    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-        let event = try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
-            context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
-        panel.sendEvent(event)
+    func click(atDepth depth: CGFloat) throws {
+        let point = NSPoint(x: host.bounds.midX, y: host.bounds.height - depth)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            panel.sendEvent(event)
+        }
+        settle()
     }
-    settle()
-    #expect(host.fittingSize.height == creditBarsHeight)
+
+    let allowanceHeight = referenceHeight(.allowance)
+    #expect(allowanceHeight != creditChartHeight)
+    #expect(allowanceHeight != creditBarsHeight)
+    try click(atDepth: 135) // Credit chart
+    #expect(host.fittingSize.height == allowanceHeight)
     record("98", 30)
+    #expect(host.fittingSize.height == allowanceHeight)
+
+    try click(atDepth: 70) // Allowance gauge panel
     #expect(host.fittingSize.height == creditBarsHeight)
-    record("110", 45)
-    record("109", 60)
+    record("97", 45)
+    #expect(host.fittingSize.height == creditBarsHeight)
+    record("110", 60)
+    record("109", 75)
     #expect(host.fittingSize.height == creditChartHeight)
 }
 

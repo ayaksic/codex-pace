@@ -470,12 +470,13 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     }
 }
 
-@Test func comparisonCyclesThroughAllFiveViews() {
+@Test func comparisonCyclesThroughAllSixViews() {
     #expect(PaceComparisonMode.bars.next == .timeline)
     #expect(PaceComparisonMode.timeline.next == .history)
     #expect(PaceComparisonMode.history.next == .upcomingDates)
     #expect(PaceComparisonMode.upcomingDates.next == .creditConsumption)
-    #expect(PaceComparisonMode.creditConsumption.next == .bars)
+    #expect(PaceComparisonMode.creditConsumption.next == .allowance)
+    #expect(PaceComparisonMode.allowance.next == .bars)
 }
 
 @Test @MainActor func historyLabelsTheFirstMiddleAndLastMidnightTicks() throws {

@@ -51,9 +51,14 @@ Runway is the time until the balance reaches zero at the corresponding pace.
 It shows seconds below one hour and minutes for longer estimates. Unavailable
 runway values are blank.
 
-Click the comparison chart to cycle through **Bars → Timeline → History → Upcoming Dates → Credit Consumption → Bars**.
+Click the comparison chart to cycle through **Bars → Timeline → History → Upcoming Dates → Credit Consumption → Allowance Gauges → Bars**.
 Credit Consumption shows 40 fifteen-second slots with the latest measurement on the right.
 Hover over a bar to see the credits used in that 15-second slot.
+Allowance Gauges show usage left, time left, and the gap from even pace. When
+allowance runs out, the pace gauge shows the reset countdown. The weekly step
+chart combines current-window readings from local session logs and recent app
+refreshes. It begins at the first available reading and ends at the latest
+refresh. Click the gauges or chart to return to Bars.
 History plots weekly allowance readings from this Mac’s Codex session logs as dots.
 Blue dots match the current reported reset time, and gray squares show other local
 windows. The larger blue dot marks the latest app reading. The dashed Even pace line shows how much allowance would remain with steady use.
@@ -64,14 +69,14 @@ The separate **Run out at** and **Stop until** rows appear only in Bars and Time
 The header shows active time remaining as a percentage of a full seven-day week.
 Gaps indicate missing observations. Session logs do not identify the account for
 each reading, so the chart groups readings by reset time. Active and archived session logs are read locally
-while History is open. The index stays in memory.
+while History or Allowance Gauges is open. The index stays in memory.
 
 Upcoming Dates shows the current week with a Now marker, even when the weekly
 allowance is exhausted. The current week ends at the next estimated or reported
 reset, where the projected 168-hour windows begin. The same date axis shows
 available banked reset expirations and the saved credit expiration. A banked reset expiration is a deadline to use it.
 Using it early can change the next reported reset and move the projected bands.
-Click the API credit expiration marker to edit the saved balance. Clicking elsewhere on the chart returns to Bars.
+Click the API credit expiration marker to edit the saved balance. Clicking elsewhere on the chart advances to Credit Consumption.
 
 Countdowns keep seconds visible and reserve fixed-width number columns without
 displaying leading zeroes. The next-update countdown appears in the toolbar;

@@ -40,6 +40,12 @@ struct RecentUsage: Codable {
         resetsAt = window.resetsAt
     }
 
+    var weeklyReadings: [WeeklyUsageReading] {
+        readings.map {
+            WeeklyUsageReading(date: $0.date, remainingPercent: 100 - $0.usedPercent, resetsAt: resetsAt)
+        }
+    }
+
     var percentUsedPerSecond: Double? {
         guard let first = readings.first, let latest = readings.last,
               (0...100).contains(first.usedPercent), (0...100).contains(latest.usedPercent) else { return nil }

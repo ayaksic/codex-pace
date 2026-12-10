@@ -60,7 +60,7 @@ struct CreditDial: View {
     let detail: String
 
     var body: some View {
-        CreditMetricCard(value: value, change: change, runway: runway?.compactText ?? " ") {
+        CreditMetricCard(value: value, change: change, runway: runway?.compactText) {
             Canvas { context, size in
                 let center = CGPoint(x: size.width / 2, y: size.height - 5 * scale)
                 let radius = size.height - 8 * scale
@@ -167,14 +167,14 @@ struct CreditMetricCard<Context: View>: View {
             context()
                 .frame(maxWidth: .infinity)
             Group {
-                if let runway {
+                if change != nil || runway != nil {
                     HStack(spacing: 4 * scale) {
                         primaryValue
                             .layoutPriority(1)
                         VStack(alignment: .leading, spacing: scale) {
                             Text(change?.text ?? " ")
                                 .foregroundStyle(changeColor(increased: change?.increased == true))
-                            Text(runway)
+                            Text(runway ?? " ")
                                 .foregroundStyle(PaceColors.warning)
                         }
                         .font(.system(size: 8 * scale, weight: .semibold).monospacedDigit())

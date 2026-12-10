@@ -17,6 +17,7 @@ struct CodexPacePreview {
         let isLargeDisplay = arguments.contains("--double")
         let spendsCredits = arguments.contains("--spending-credits")
         let showsDates = arguments.contains("--upcoming-dates")
+        let showsAllowance = arguments.contains("--allowance")
         let usesDateFixtures = showsDates || spendsCredits
         let hasResetOverride = arguments.contains("--reset-override")
         let reviewsSpacing = arguments.contains("--spacing-review")
@@ -88,15 +89,30 @@ struct CodexPacePreview {
             ordinaryUsageAllowed: spendsCredits ? false : nil,
             accountID: spendsCredits ? "preview" : nil
         )
-        let sampleHistory = WeeklyUsageHistory(readings: (0..<84).compactMap { index in
-            // Synthetic activity clusters leave actual gaps in the preview.
-            guard index % 12 < 7 else { return nil }
-            let age = Double(84 - index) * 90 * 60
-            let previous = index < 36
-            let percent = previous ? 90 - Double(index) * 2 : 100 - Double(index - 36) * usedPercent / 48
-            return WeeklyUsageReading(date: now.addingTimeInterval(-age), remainingPercent: percent,
-                                      resetsAt: previous ? reportedResetAt.addingTimeInterval(-7 * 86_400) : reportedResetAt)
-        })
+        let sampleHistory: WeeklyUsageHistory
+        if showsAllowance {
+            let elapsed = now.timeIntervalSince(snapshot.weeklyWindow.startedAt)
+            let observationEnd = usedPercent == 100 ? 0.58 : 0.93
+            let remaining = [0.0, 0.15, 0.34, 0.45, 0.7, 0.84, 1.0]
+            sampleHistory = WeeklyUsageHistory(readings: remaining.enumerated().map { index, fraction in
+                WeeklyUsageReading(
+                    date: snapshot.weeklyWindow.startedAt.addingTimeInterval(
+                        elapsed * (0.04 + Double(index) / Double(remaining.count - 1) * (observationEnd - 0.04))
+                    ),
+                    remainingPercent: 100 - usedPercent * fraction, resetsAt: reportedResetAt
+                )
+            })
+        } else {
+            sampleHistory = WeeklyUsageHistory(readings: (0..<84).compactMap { index in
+                // Synthetic activity clusters leave actual gaps in the preview.
+                guard index % 12 < 7 else { return nil }
+                let age = Double(84 - index) * 90 * 60
+                let previous = index < 36
+                let percent = previous ? 90 - Double(index) * 2 : 100 - Double(index - 36) * usedPercent / 48
+                return WeeklyUsageReading(date: now.addingTimeInterval(-age), remainingPercent: percent,
+                                          resetsAt: previous ? reportedResetAt.addingTimeInterval(-7 * 86_400) : reportedResetAt)
+            })
+        }
         let defaultsSuiteName = "CodexPacePreview.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: defaultsSuiteName)!
         defer { defaults.removePersistentDomain(forName: defaultsSuiteName) }
@@ -169,7 +185,8 @@ struct CodexPacePreview {
             isLargeDisplay: .constant(isLargeDisplay),
             showsWeeklyTimelineInitially: showsWeeklyTimeline,
             maximumHeight: arguments.contains("--short-screen") ? 500 : .infinity,
-            initialComparison: showsDates ? .upcomingDates : arguments.contains("--history") ? .history : nil,
+            initialComparison: showsAllowance ? .allowance : showsDates ? .upcomingDates :
+                arguments.contains("--history") ? .history : nil,
             fixedHistory: sampleHistory,
             popOutAction: {}
         )))

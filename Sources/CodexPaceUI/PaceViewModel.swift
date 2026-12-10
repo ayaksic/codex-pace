@@ -470,7 +470,7 @@ public final class PaceViewModel: ObservableObject {
     }
 
     // Use the History line while the recent hourly rate is still warming up.
-    private var weeklyPositionPoints: Double? {
+    var weeklyPositionPoints: Double? {
         guard hasCurrentUsageReading, activeTimeRemainingSeconds > 0,
               let window = snapshot?.weeklyWindow, window.usageRemainingPercent > 0,
               let deadline = plannedStoppingTime else { return nil }
@@ -497,6 +497,8 @@ public final class PaceViewModel: ObservableObject {
         let hold = displayedGuidance?.isConfirmingChange == true ? "\nConfirming a rate change (10 min)" : ""
         return meaning + hold + "\n" + paceMetricHelp
     }
+
+    var recentAllowanceReadings: [WeeklyUsageReading] { recentUsage?.weeklyReadings ?? [] }
 
     var hourlyRates: PaceHourlyRates? {
         guard let estimate = paceEstimate else { return nil }

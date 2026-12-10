@@ -56,10 +56,10 @@ public struct PaceMenuView: View {
                 }
             }
             .onChange(of: model.creditsPerSecond != nil) { spending in
-                if spending { comparisonMode = .creditConsumption }
+                if spending && comparisonMode != .allowance { comparisonMode = .creditConsumption }
             }
             .task(id: comparisonMode) {
-                guard usesSessionLogs, comparisonMode == .history else { return }
+                guard usesSessionLogs, comparisonMode == .history || comparisonMode == .allowance else { return }
                 while !Task.isCancelled {
                     do {
                         let updated = try await SessionHistoryReader.shared.load(asOf: model.now)
@@ -114,7 +114,7 @@ public struct PaceMenuView: View {
                     toolbar(presentsBuildDetails: presentsBuildDetails)
                     VStack(spacing: comparisonGap * displayScale) {
                         if let snapshot = model.snapshot {
-                            metrics(snapshot)
+                            if comparisonMode != .allowance { metrics(snapshot) }
                             comparisonControl(snapshot)
                         } else {
                             unavailable
@@ -383,6 +383,9 @@ public struct PaceMenuView: View {
                 APICreditPanel.shared.show(model: model)
             }
             .padding(.horizontal, PaceMenuLayout.barInset * displayScale)
+        } else if comparisonMode == .allowance {
+            AllowanceDashboard(snapshot: snapshot, history: history, model: model,
+                               scale: displayScale, advance: advanceComparison)
         } else if comparisonMode == .creditConsumption {
             CreditConsumptionChart(slots: model.creditConsumptionSlots, scale: displayScale, advance: advanceComparison)
                 .padding(.horizontal, PaceMenuLayout.barInset * displayScale)
@@ -412,6 +415,7 @@ public struct PaceMenuView: View {
         case .history: "Show weekly usage history"
         case .upcomingDates: "Show Upcoming Dates"
         case .creditConsumption: "Show credit consumption"
+        case .allowance: "Show allowance gauges"
         }
         return Button(action: advanceComparison) {
             Group {
