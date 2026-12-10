@@ -43,11 +43,12 @@ struct UpcomingDateSchedule {
                                    label: group.count == 1 ? "Banked reset expires" : "\(group.count) banked resets expire"))
             }
         }
+        let apiCredit = model.visibleAPICredit
         if let expiration = model.creditExpirationAt, expiration > model.now {
-            let label = model.apiCredit == nil ? "Credits expire" : "Codex credits expire"
+            let label = apiCredit == nil ? "Credits expire" : "Codex credits expire"
             dated.append(Event(date: expiration, kind: .credits, label: label))
         }
-        if let record = model.apiCredit, let expiry = record.expiration?.midnight(), expiry > model.now {
+        if let expiry = apiCredit?.expiration?.midnight(), expiry > model.now {
             dated.append(Event(date: expiry, kind: .apiCredits, label: "API credits expire"))
         }
         events = dated.sorted { $0.date < $1.date }

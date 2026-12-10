@@ -511,7 +511,7 @@ public struct PaceMenuView: View {
     }
 
     @ViewBuilder private var apiCredits: some View {
-        if let record = model.apiCredit {
+        if let record = model.visibleAPICredit {
             Button { APICreditPanel.shared.show(model: model) } label: {
                 PaceColumns {
                     detailLabel("API credits")

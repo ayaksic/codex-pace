@@ -769,13 +769,18 @@ public final class PaceViewModel: ObservableObject {
         return availableBankedResetCredits.filter { $0.expiresAt != expiry }
     }
 
+    var visibleAPICredit: APICreditRecord? {
+        guard let apiCredit, apiCredit.balance > 0 else { return nil }
+        return apiCredit
+    }
+
     /// Dated rows come first, earliest expiration first. Preserve the existing
-    /// order for ties and undated rows, keeping the credit editor discoverable.
+    /// order for ties and undated rows.
     var visibleExpirationRows: [ExpirationRow] {
         let bankedCredits = availableBankedResetCount > 0 ? visibleBankedResetCredits : []
         let rows = [ExpirationRow.usageCredits(creditExpirationAt)]
             + bankedCredits.map(ExpirationRow.bankedReset)
-            + (apiCredit.map { [ExpirationRow.apiCredits($0.expiration?.midnight())] } ?? [])
+            + (visibleAPICredit.map { [ExpirationRow.apiCredits($0.expiration?.midnight())] } ?? [])
         return rows.sorted { ($0.expiresAt ?? .distantFuture) < ($1.expiresAt ?? .distantFuture) }
     }
 

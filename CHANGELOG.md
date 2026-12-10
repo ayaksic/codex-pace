@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.18.2 — 2026-12-10
+
+- Hide the API credits row and expiration marker when the balance is $0.00. Keep balance editing available from the toolbar.
+
 ## 2.18.1 — 2026-12-10
 
 - Plot credit consumption using actual balance reading times so normal polling drift keeps the chart continuous.

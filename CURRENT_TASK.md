@@ -1,5 +1,15 @@
 # Current task — 2026-12-10
 
+Codex Pace 2.18.2 hides the API credits row and Upcoming Dates marker at
+$0.00. The toolbar still opens the balance editor.
+
+All 159 release-mode Swift tests and eight Python tests passed. Native macOS
+previews cover both zero and positive balances. The project-owned `.build`
+retains the two `api-credit-visibility-*.png` previews and release test log
+(about 0.4 MB) and the signed `Codex Pace rollback 2.18.1.app` (7.5 MB).
+
+# Previous task — 2026-12-10
+
 Codex Pace 2.18.1 plots credit bars at the actual balance reading times. A
 polling gap has one bar spanning the elapsed time with the total observed
 credit drop.
