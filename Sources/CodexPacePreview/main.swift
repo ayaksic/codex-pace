@@ -120,7 +120,7 @@ struct CodexPacePreview {
             .flatMap { Double($0.dropFirst("--recent-burn-per-hour=".count)) }
         let showsGaugeHistory = spendsCredits && arguments.contains("--gauge-history")
         let creditBaseline = spendsCredits ? PaceSnapshot(weeklyWindow: snapshot.weeklyWindow,
-            fetchedAt: now.addingTimeInterval(showsGaugeHistory ? -120 : -15),
+            fetchedAt: now.addingTimeInterval(showsGaugeHistory ? -112 : -15),
             creditBalance: showsGaugeHistory ? "62544.575" : "62503.875",
             ordinaryUsageAllowed: false, accountID: "preview") : nil
         let earlierSnapshot = creditBaseline ?? recentBurnRate.flatMap { rate -> PaceSnapshot? in
@@ -146,8 +146,8 @@ struct CodexPacePreview {
             bankedResetWarning: { _, _ in }
         )
         if showsGaugeHistory {
-            for (age, balance) in [(75.0, "62544.575"), (60.0, "62518.575"), (45.0, "62513.075"),
-                                   (30.0, "62507.675"), (15.0, "62507.675")] {
+            for (age, balance) in [(96.0, "62544.575"), (80.0, "62518.575"), (64.0, "62513.075"),
+                                   (48.0, "62507.675"), (32.0, "62507.675")] {
                 let reading = PaceSnapshot(weeklyWindow: snapshot.weeklyWindow, fetchedAt: now.addingTimeInterval(-age),
                                            creditBalance: balance, ordinaryUsageAllowed: false, accountID: "preview")
                 model.applyFreshSnapshot(reading, now: reading.fetchedAt)

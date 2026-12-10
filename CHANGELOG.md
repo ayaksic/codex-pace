@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.18.1 — 2026-12-10
+
+- Plot credit consumption using actual balance reading times so normal polling drift keeps the chart continuous.
+- Show the total observed credit drop across a missed poll as one bar labeled with the elapsed time.
+
 ## 2.18.0 — 2026-12-09
 
 - Add allowance gauges and a weekly step chart to the click-through display cycle.

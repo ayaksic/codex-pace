@@ -310,11 +310,11 @@ public struct PaceMenuView: View {
         let peakRate = samples.map(\.rate).max() ?? current.rate
         let peakMinute = samples.map(\.minute).max() ?? current.minute
         let previous = model.previousCreditGauges
-        let slots = model.creditConsumptionSlots
-        let collectionRunway = slots.latest.flatMap(model.lastCollectionCreditRunwayFields(spent:))
-        let collectionRate = slots.latest.map(CreditConsumptionSlots.creditsPerMinute)
-        let collectionPeak = slots.peak.map(CreditConsumptionSlots.creditsPerMinute)
-        let previousCollectionRate = slots.previous.map(CreditConsumptionSlots.creditsPerMinute)
+        let history = model.creditConsumptionHistory
+        let collectionRunway = history.latestCollection.flatMap(model.lastCollectionCreditRunwayFields(spent:))
+        let collectionRate = history.latestCollection.map(CreditConsumptionHistory.creditsPerMinute)
+        let collectionPeak = history.peakCollection.map(CreditConsumptionHistory.creditsPerMinute)
+        let previousCollectionRate = history.previousCollection.map(CreditConsumptionHistory.creditsPerMinute)
         let rollingRunway = model.creditRunwayFields.map { DurationDisplay(fields: $0, omitSecondsWithHours: true) }
         return HStack(spacing: 0) {
             CreditDial(label: "Credits/min", window: "15s",
@@ -334,7 +334,7 @@ public struct PaceMenuView: View {
                        runway: rollingRunway, runwayIsEarly: model.creditRunwayIsEarly,
                        peak: peakRate.formatted(CreditGaugeChange.rateStyle(peakRate)),
                        current: current.rate, maximum: peakRate, color: PaceColors.usage,
-                       detail: "\(model.creditRateBasis). \(slots.summary)")
+                       detail: "\(model.creditRateBasis). \(history.summary)")
             creditColumnDivider
             creditNumberCard(label: model.timeRemainingLabel, value: model.creditCardTimeRemainingPercentageText,
                              color: PaceColors.time)
@@ -387,7 +387,7 @@ public struct PaceMenuView: View {
             AllowanceDashboard(snapshot: snapshot, history: history, model: model,
                                scale: displayScale, advance: advanceComparison)
         } else if comparisonMode == .creditConsumption {
-            CreditConsumptionChart(slots: model.creditConsumptionSlots, scale: displayScale, advance: advanceComparison)
+            CreditConsumptionChart(history: model.creditConsumptionHistory, scale: displayScale, advance: advanceComparison)
                 .padding(.horizontal, PaceMenuLayout.barInset * displayScale)
         } else {
             usageComparison(snapshot)

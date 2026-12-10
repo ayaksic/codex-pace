@@ -52,8 +52,9 @@ It shows seconds below one hour and minutes for longer estimates. Unavailable
 runway values are blank.
 
 Click the comparison chart to cycle through **Bars → Timeline → History → Upcoming Dates → Credit Consumption → Allowance Gauges → Bars**.
-Credit Consumption shows 40 fifteen-second slots with the latest measurement on the right.
-Hover over a bar to see the credits used in that 15-second slot.
+Credit Consumption shows the last ten minutes of balance readings, with the latest on the right.
+Each bar spans the time between two readings. Hover to see the total credits and elapsed time.
+An orange bar shows the combined balance drop across a polling gap.
 Allowance Gauges show usage left, time left, and the gap from even pace. When
 allowance runs out, the pace gauge shows the reset countdown. The weekly step
 chart combines current-window readings from local session logs and recent app

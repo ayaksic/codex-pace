@@ -1,4 +1,15 @@
-# Current task — 2026-12-09
+# Current task — 2026-12-10
+
+Codex Pace 2.18.1 plots credit bars at the actual balance reading times. A
+polling gap has one bar spanning the elapsed time with the total observed
+credit drop.
+
+All 159 release-mode Swift tests and eight Python tests passed. Standard and
+double-size previews and test evidence are retained under `.build/credit-poll-gap-*`
+(about 0.32 MB together). The previous signed app is retained for this Mac at
+`.build/Codex Pace rollback 2.18.0.app` (7.5 MB).
+
+# Previous task — 2026-12-09
 
 Codex Pace 2.18.0 adds Allowance Gauges after Credit Consumption in the
 display cycle. The step chart uses current-window session logs and recent app

@@ -7,19 +7,41 @@ struct CreditGaugeReading: Codable {
     let minute: Decimal
 }
 
-struct CreditConsumptionSlots {
-    static let period: TimeInterval = 15
-    static let count = 40
-    var amounts = [Decimal?](repeating: nil, count: count)
+struct CreditConsumptionHistory {
+    struct Measurement {
+        let start: Date
+        let end: Date
+        let amount: Decimal
 
-    var latest: Decimal? { amounts[Self.count - 1] }
-    var previous: Decimal? { amounts[Self.count - 2] }
-    var peak: Decimal? { amounts.compactMap { $0 }.max() }
+        var duration: TimeInterval { end.timeIntervalSince(start) }
+        var spansGap: Bool { duration >= CreditConsumptionHistory.period * 1.5 }
+    }
+
+    static let period: TimeInterval = 15
+    // The anchor can advance when a refresh returns an unusable balance.
+    let anchor: Date
+    let measurements: [Measurement]
+
+    init(anchor: Date = .distantPast, measurements: [Measurement] = []) {
+        self.anchor = anchor
+        self.measurements = measurements
+    }
+
+    var start: Date { anchor.addingTimeInterval(-RecentCreditConsumption.lookback) }
+    var latest: Measurement? { measurements.last.flatMap { $0.end == anchor ? $0 : nil } }
+    var latestCollection: Decimal? { latest.flatMap { $0.spansGap ? nil : $0.amount } }
+    var previousCollection: Decimal? {
+        guard latestCollection != nil, let latest,
+              let previous = measurements.dropLast().last,
+              previous.end == latest.start, !previous.spansGap else { return nil }
+        return previous.amount
+    }
+    var peakCollection: Decimal? { measurements.filter { !$0.spansGap }.map(\.amount).max() }
 
     var summary: String {
-        let readings = amounts.compactMap { $0 }
-        guard !readings.isEmpty else { return "No recent 15-second measurements." }
-        return "\(readings.reduce(0, +).formatted()) credits across \(readings.count) of \(Self.count) 15-second periods."
+        guard !measurements.isEmpty else { return "No recent credit measurements." }
+        let total = measurements.reduce(Decimal.zero) { $0 + $1.amount }
+        return "\(total.formatted()) credits across the displayed measurements."
     }
 
     static func creditsPerMinute(_ amount: Decimal) -> Double {
@@ -90,7 +112,7 @@ struct RecentCreditConsumption: Codable {
               current.weeklyWindow.usageRemainingPercent == 0,
               current.weeklyWindow.resetsAt > current.fetchedAt,
               var reading = CreditBalanceInterval.Reading(current) else {
-            if let last = readings.last, current.fetchedAt.timeIntervalSince(last.date) < 2 * CreditConsumptionSlots.period {
+            if let last = readings.last, current.fetchedAt.timeIntervalSince(last.date) < 2 * CreditConsumptionHistory.period {
                 let reason = current.accountID?.isEmpty != false ? "missing account" : "unusable credit reading"
                 Self.logger.notice("Kept the credit history after a poll reported \(reason, privacy: .public).")
             }
@@ -209,22 +231,19 @@ struct RecentCreditConsumption: Codable {
         basisReadings.dropLast().last { $0.gauges != nil }?.gauges
     }
 
-    func consumptionSlots(asOf observation: Date? = nil) -> CreditConsumptionSlots {
-        var slots = CreditConsumptionSlots()
-        guard let latest = readings.last?.date else { return slots }
+    func consumptionHistory(asOf observation: Date? = nil) -> CreditConsumptionHistory {
+        guard let latest = readings.last?.date else { return CreditConsumptionHistory() }
         let anchor = max(latest, observation ?? latest)
-        let period = CreditConsumptionSlots.period
-        for (previous, current) in zip(readings, readings.dropFirst()) {
-            // Allow ordinary polling jitter, but leave gaps when a balance
-            // change spans too long to assign to an individual period.
-            guard !(current.startsNewBasis == true && current.balance > previous.balance),
-                  current.date.timeIntervalSince(previous.date) < period * 1.5 else { continue }
-            let periodsAgo = Int((anchor.timeIntervalSince(current.date) / period).rounded())
-            let index = CreditConsumptionSlots.count - 1 - periodsAgo
-            guard slots.amounts.indices.contains(index) else { continue }
-            slots.amounts[index] = (slots.amounts[index] ?? 0) + max(0, previous.balance - current.balance)
+        let cutoff = anchor.addingTimeInterval(-Self.lookback)
+        let measurements: [CreditConsumptionHistory.Measurement] = zip(readings, readings.dropFirst()).compactMap { previous, current in
+            // An increase begins a new balance basis. Spending across it is unknown.
+            guard current.date > cutoff, !(current.startsNewBasis == true && current.balance > previous.balance)
+            else { return nil }
+            return CreditConsumptionHistory.Measurement(
+                start: previous.date, end: current.date, amount: max(0, previous.balance - current.balance)
+            )
         }
-        return slots
+        return CreditConsumptionHistory(anchor: anchor, measurements: measurements)
     }
 
     var gaugeHistory: [CreditGaugeReading] {

@@ -308,28 +308,43 @@ private func creditReading(
     #expect(CreditGaugeChange.rate(12.31, from: nil) == nil)
 }
 
-@Test func creditChartSeparatesDropsFlatMeasurementsAndMissingPeriods() {
+@Test func creditChartShowsCombinedDropOverMissedPollsAndSkipsBalanceIncreases() {
     var consumption = RecentCreditConsumption()
     for (offset, balance) in [(0.0, "100"), (15.0, "98"), (30.0, "98"), (75.0, "95"), (90.0, "94")] {
         consumption.record(creditReading(balance: balance, offset: offset))
     }
-    let measurements = consumption.consumptionSlots()
-    #expect(measurements.latest == 1)
-    #expect(measurements.previous == nil)
-    #expect(measurements.peak == 2)
-    let slots = measurements.amounts
-    #expect(slots.count == 40)
-    #expect(Array(slots.suffix(6)) == [2, 0, nil, nil, nil, 1])
-    #expect(slots.dropLast(6).allSatisfy { $0 == nil })
+    let history = consumption.consumptionHistory()
+    #expect(history.latestCollection == 1)
+    #expect(history.previousCollection == nil)
+    #expect(history.peakCollection == 2)
+    #expect(history.measurements.map(\.amount) == [2, 0, 3, 1])
+    #expect(history.measurements.map(\.duration) == [15, 15, 45, 15])
+    #expect(history.measurements.map(\.spansGap) == [false, false, true, false])
+    #expect(history.summary == "6 credits across the displayed measurements.")
     #expect(consumption.previousGauges?.minute == 3)
     #expect(consumption.currentGauges?.minute == 4)
 
     consumption.record(creditReading(balance: "110", offset: 105))
-    #expect(Array(consumption.consumptionSlots().amounts.suffix(6)) == [2, 0, nil, nil, nil, 1])
+    #expect(consumption.consumptionHistory().measurements.map(\.amount) == [2, 0, 3, 1])
     consumption.record(creditReading(balance: "109", offset: 120))
     #expect(consumption.previousGauges == nil)
     #expect(consumption.creditsPerSecond == 1.0 / 15)
-    #expect(Array(consumption.consumptionSlots().amounts.suffix(8)) == [2, 0, nil, nil, nil, 1, nil, 1])
+    let afterIncrease = consumption.consumptionHistory()
+    #expect(afterIncrease.measurements.map(\.amount) == [2, 0, 3, 1, 1])
+    #expect(afterIncrease.previousCollection == nil)
+}
+
+@Test func creditChartKeepsSixteenSecondPollsContiguous() {
+    var consumption = RecentCreditConsumption()
+    for index in 0...40 {
+        consumption.record(creditReading(balance: String(100 - index), offset: Double(index * 16)))
+    }
+    let history = consumption.consumptionHistory()
+    #expect(history.measurements.count == 38)
+    #expect(history.measurements.allSatisfy { $0.duration == 16 && $0.amount == 1 && !$0.spansGap })
+    #expect(zip(history.measurements, history.measurements.dropFirst()).allSatisfy { $0.end == $1.start })
+    #expect(history.latestCollection == 1)
+    #expect(history.previousCollection == 1)
 }
 
 @MainActor
@@ -353,15 +368,19 @@ func oneBadCreditReadingPreservesHistoryAcrossRelaunch(outlier: PaceSnapshot) th
     }
     model.applyFreshSnapshot(outlier, now: outlier.fetchedAt)
     #expect(model.creditsPerSecond == nil)
-    #expect(model.creditConsumptionSlots.latest == nil)
-    #expect(model.creditConsumptionSlots.peak == (outlier.accountID == "fixture-account" ? 1 : nil))
+    #expect(model.creditConsumptionHistory.latest == nil)
+    #expect(model.creditConsumptionHistory.peakCollection == (outlier.accountID == "fixture-account" ? 1 : nil))
 
     model = PaceViewModel(pollingEnabled: false, defaults: defaults, creditConsumptionAlert: {})
     let recovered = creditReading(balance: "60", offset: 615)
     model.applyFreshSnapshot(recovered, now: recovered.fetchedAt)
     #expect(model.creditsPerSecond == 39.0 / 600)
     #expect(model.creditRateBasis == "Average over 10m 0s from 40 balance readings")
-    #expect(model.creditConsumptionSlots.amounts == Array(repeating: Decimal?(1), count: 38) + [nil, nil])
+    let history = model.creditConsumptionHistory
+    #expect(history.measurements.map(\.amount) == Array(repeating: Decimal(1), count: 39))
+    #expect(history.latest?.duration == 30)
+    #expect(history.latest?.spansGap == true)
+    #expect(history.latestCollection == nil)
 }
 
 @Test func creditBalanceReboundPreservesPaceBeforeAnIsolatedLowReading() {
@@ -371,7 +390,9 @@ func oneBadCreditReadingPreservesHistoryAcrossRelaunch(outlier: PaceSnapshot) th
     }
     #expect(consumption.creditsPerSecond == 3.0 / 60)
     #expect(consumption.readingCount == 4)
-    #expect(Array(consumption.consumptionSlots().amounts.suffix(4)) == [1, nil, nil, 1])
+    let history = consumption.consumptionHistory()
+    #expect(history.measurements.map(\.amount) == [1, 1, 1])
+    #expect(history.measurements.map(\.duration) == [15, 30, 15])
 }
 
 @MainActor
@@ -408,11 +429,13 @@ func oneBadCreditReadingPreservesHistoryAcrossRelaunch(outlier: PaceSnapshot) th
     #expect(model.currentCreditGauges?.minute == 30)
     #expect(model.lastMinuteCreditRunwayFields == .init(hours: 0, minutes: 32, seconds: 20))
     #expect(model.creditRunwayFields == .init(hours: 0, minutes: 8, seconds: 5))
-    #expect(model.creditConsumptionSlots.latest == 30)
+    #expect(model.creditConsumptionHistory.latestCollection == 30)
     #expect(model.lastCollectionCreditRunwayFields(spent: 30) == .init(hours: 0, minutes: 8, seconds: 5))
     #expect(model.lastCollectionCreditRunwayFields(spent: 0) == nil)
     record("970", 90, reset: 3601)
-    #expect(model.creditConsumptionSlots.latest == nil)
+    #expect(model.creditConsumptionHistory.latest?.amount == 0)
+    #expect(model.creditConsumptionHistory.latest?.duration == 75)
+    #expect(model.creditConsumptionHistory.latestCollection == nil)
     #expect(model.currentCreditGauges?.minute == 0)
     #expect(model.lastMinuteCreditRunwayFields == nil)
     #expect(model.creditRunwayFields != nil)
@@ -523,9 +546,9 @@ func oneBadCreditReadingPreservesHistoryAcrossRelaunch(outlier: PaceSnapshot) th
     #expect(model.menuBarText == "48,086")
     record("48086.499", 45)
     #expect(model.menuBarText == "48,086")
-    #expect(model.creditConsumptionSlots.latest == 0)
-    #expect(model.creditConsumptionSlots.previous == Decimal(string: "0.751"))
-    #expect(model.creditConsumptionSlots.peak == Decimal(string: "2.75"))
+    #expect(model.creditConsumptionHistory.latestCollection == 0)
+    #expect(model.creditConsumptionHistory.previousCollection == Decimal(string: "0.751"))
+    #expect(model.creditConsumptionHistory.peakCollection == Decimal(string: "2.75"))
     model.setManualResetAt(alertFixtureDate.addingTimeInterval(1_800))
     #expect(model.timeRemainingLabel == "Early reset")
     #expect(model.creditCardTimeRemainingPercentageText == model.timeRemainingPercentageText)
