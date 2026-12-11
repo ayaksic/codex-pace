@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.18.4 — 2026-12-11
+
+- Replace the three usage cards with allowance dials and keep rate guidance available on hover.
+- Match the credit dial gradient. Usage left runs from red to green, while time left and pace run from green to red. Stopped points to red.
+
 ## 2.18.3 — 2026-12-11
 
 - Add needles to the allowance dials and show Week left to three decimal places when usage reaches zero.

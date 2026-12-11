@@ -8,19 +8,54 @@ struct AllowanceDashboard: View {
     let scale: CGFloat
     let advance: () -> Void
 
+    var body: some View {
+        let gauges = AllowanceGaugeRow(snapshot: snapshot, model: model, scale: scale)
+        let chart = AllowanceStepChart(
+            series: AllowanceStepSeries(snapshot: snapshot, history: history, recent: model.recentAllowanceReadings),
+            window: snapshot.weeklyWindow,
+            reset: model.weeklyResetTarget?.date ?? snapshot.weeklyWindow.resetsAt,
+            stoppingTime: model.plannedStoppingTime ?? snapshot.weeklyWindow.resetsAt,
+            scale: scale
+        )
+        Button(action: advance) {
+            VStack(spacing: PaceMenuLayout.creditChartGap * scale) {
+                gauges
+                chart.padding(.horizontal, PaceMenuLayout.barInset * scale)
+                if history?.isPartial == true {
+                    Text("Some local readings are unavailable.")
+                        .font(.system(size: 10 * scale))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Show remaining usage and time bars")
+        .accessibilityLabel("Allowance gauges")
+        .accessibilityValue("\(gauges.summary). \(chart.accessibilitySummary)"
+                            + (history?.isPartial == true ? " Some local readings are unavailable." : ""))
+        .accessibilityHint("Show remaining usage and time bars")
+    }
+}
+
+struct AllowanceGaugeRow: View {
+    let snapshot: PaceSnapshot
+    let model: PaceViewModel
+    let scale: CGFloat
+
     private var timeWindow: UsageWindow { model.effectiveWeeklyWindow ?? snapshot.weeklyWindow }
 
     private var pace: (title: String, detail: String, position: Double?, color: Color) {
         if snapshot.weeklyWindow.usageRemainingPercent == 0 {
             let reset = model.weeklyResetTarget
             guard let reset, reset.date > model.now else {
-                return ("Stopped", "Awaiting reset", nil, PaceColors.secondary)
+                return ("Stopped", "Awaiting reset", 1, PaceColors.secondary)
             }
             let fields = model.remainingTimeFields(until: reset.date)
             let duration = if fields.days > 0 { "\(fields.days)d \(fields.hours)h" }
                 else { DurationDisplay(fields: fields, omitSecondsWithHours: true).compactText }
             let label = reset.kind == .manualEstimate ? "Est. reset in" : "Resets in"
-            return ("Stopped", "\(label) \(duration)", nil, PaceColors.secondary)
+            return ("Stopped", "\(label) \(duration)", 1, PaceColors.secondary)
         }
         guard let position = model.weeklyPositionPoints else {
             return (model.plannedIdleSeconds > 0 && model.activeTimeRemainingSeconds == 0
@@ -36,51 +71,36 @@ struct AllowanceDashboard: View {
                 ahead ? PaceColors.success : PaceColors.warning)
     }
 
+    private var timeText: String { model.allowanceTimeRemainingPercentageText(for: timeWindow) }
+
+    var summary: String {
+        let reading = pace
+        return "\(snapshot.weeklyWindow.usageRemainingPercent.formatted()) percent usage left, "
+            + "\(timeText) \(model.timeRemainingLabel), "
+            + "\(reading.title). \(reading.detail)"
+    }
+
     var body: some View {
         let reading = pace
-        let timeText = model.allowanceTimeRemainingPercentageText(for: timeWindow)
-        let chart = AllowanceStepChart(
-            series: AllowanceStepSeries(snapshot: snapshot, history: history, recent: model.recentAllowanceReadings),
-            window: snapshot.weeklyWindow,
-            reset: model.weeklyResetTarget?.date ?? snapshot.weeklyWindow.resetsAt,
-            stoppingTime: model.plannedStoppingTime ?? snapshot.weeklyWindow.resetsAt,
-            scale: scale
-        )
-        Button(action: advance) {
-            VStack(spacing: PaceMenuLayout.creditChartGap * scale) {
-                HStack(spacing: 0) {
-                    let usage = snapshot.weeklyWindow.usageRemainingPercent
-                    AllowanceGauge(value: usage.formatted(.number.precision(.fractionLength(0...1))) + "%",
-                                   label: "Usage left", style: .level(usage, PaceColors.usage), scale: scale)
-                    divider
-                    AllowanceGauge(value: timeText,
-                                   label: model.timeRemainingLabel,
-                                   style: .level(timeWindow.timeRemainingPercent(at: model.now), PaceColors.time),
-                                   scale: scale)
-                    divider
-                    AllowanceGauge(value: reading.title, label: reading.detail,
-                                   style: usage == 0 ? .level(0, reading.color) : .pace(reading.position, reading.color),
-                                   scale: scale)
-                }
-                .padding(.vertical, 3 * scale)
-                .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8 * scale))
-                chart.padding(.horizontal, PaceMenuLayout.barInset * scale)
-                if history?.isPartial == true {
-                    Text("Some local readings are unavailable.")
-                        .font(.system(size: 10 * scale))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .contentShape(Rectangle())
+        HStack(spacing: 0) {
+            let usage = snapshot.weeklyWindow.usageRemainingPercent
+            AllowanceGauge(value: usage.formatted(.number.precision(.fractionLength(0...1))) + "%",
+                           label: "Usage left", style: .usage(usage), scale: scale)
+            divider
+            AllowanceGauge(value: timeText,
+                           label: model.timeRemainingLabel,
+                           style: .time(timeWindow.timeRemainingPercent(at: model.now)),
+                           scale: scale)
+            divider
+            AllowanceGauge(value: reading.title, label: reading.detail,
+                           style: .pace(reading.position, reading.color),
+                           scale: scale)
         }
-        .buttonStyle(.plain)
-        .help("Show remaining usage and time bars")
+        .padding(.vertical, 3 * scale)
+        .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8 * scale))
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Allowance gauges")
-        .accessibilityValue("\(snapshot.weeklyWindow.usageRemainingPercent.formatted()) percent usage left, "
-                            + "\(timeText) \(model.timeRemainingLabel), "
-                            + "\(reading.title). \(reading.detail). \(chart.accessibilitySummary)"
-                            + (history?.isPartial == true ? " Some local readings are unavailable." : ""))
-        .accessibilityHint("Show remaining usage and time bars")
+        .accessibilityValue(summary)
     }
 
     private var divider: some View {
@@ -92,19 +112,22 @@ struct AllowanceDashboard: View {
 
 private struct AllowanceGauge: View {
     enum Style {
-        case level(Double, Color)
+        case usage(Double)
+        case time(Double)
         case pace(Double?, Color)
 
         var position: Double? {
             switch self {
-            case let .level(value, _): min(1, max(0, value / 100))
+            case let .usage(value), let .time(value): min(1, max(0, value / 100))
             case let .pace(position, _): position
             }
         }
 
         var labelColor: Color {
             switch self {
-            case let .level(_, color), let .pace(_, color): color
+            case .usage: PaceColors.usage
+            case .time: PaceColors.time
+            case let .pace(_, color): color
             }
         }
     }
@@ -123,30 +146,14 @@ private struct AllowanceGauge: View {
                     let angle = (.pi * (1 + fraction))
                     return CGPoint(x: center.x + radius * cos(angle), y: center.y + radius * sin(angle))
                 }
-                func arc(through fraction: Double) -> Path {
-                    Path { $0.addArc(center: center, radius: radius, startAngle: .degrees(180),
-                                     endAngle: .degrees(180 + 180 * fraction), clockwise: false) }
+                let arc = Path {
+                    $0.addArc(center: center, radius: radius, startAngle: .degrees(180),
+                              endAngle: .degrees(360), clockwise: false)
                 }
-                let stroke = StrokeStyle(lineWidth: 2.5 * scale, lineCap: .round)
-                context.stroke(arc(through: 1), with: .color(.secondary.opacity(0.4)), style: stroke)
-                switch style {
-                case let .level(value, color):
-                    if value > 0 {
-                        context.stroke(arc(through: value / 100), with: .color(color), style: stroke)
-                    } else {
-                        let start = point(0, radius: radius)
-                        let dot = CGRect(x: start.x - 1.25 * scale, y: start.y - 1.25 * scale,
-                                         width: 2.5 * scale, height: 2.5 * scale)
-                        context.fill(Path(ellipseIn: dot), with: .color(color))
-                    }
-                case .pace(.some, _):
-                    let gradient = Gradient(colors: [PaceColors.success, PaceColors.secondary, PaceColors.warning])
-                    context.stroke(arc(through: 1),
-                                   with: .linearGradient(gradient, startPoint: point(0, radius: radius),
-                                                         endPoint: point(1, radius: radius)), style: stroke)
-                case .pace(nil, _):
-                    break
-                }
+                let greenEnd: Double = if case .usage = style { 1 } else { 0 }
+                context.stroke(arc, with: .linearGradient(PaceColors.dialGradient,
+                    startPoint: point(greenEnd, radius: radius), endPoint: point(1 - greenEnd, radius: radius)),
+                    style: StrokeStyle(lineWidth: 2.5 * scale, lineCap: .round))
                 for tick in 0...6 {
                     let fraction = Double(tick) / 6
                     let mark = Path {

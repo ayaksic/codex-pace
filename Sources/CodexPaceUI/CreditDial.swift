@@ -74,7 +74,7 @@ struct CreditDial: View {
                     path.addArc(center: center, radius: radius, startAngle: .degrees(174),
                                 endAngle: .degrees(366), clockwise: false)
                 }
-                let gradient = Gradient(colors: [.green, .orange, .red])
+                let gradient = PaceColors.dialGradient
                 context.stroke(arc, with: .linearGradient(gradient, startPoint: start, endPoint: end),
                                style: StrokeStyle(lineWidth: 2 * scale, lineCap: .round))
                 for index in 0...6 {

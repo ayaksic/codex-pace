@@ -66,11 +66,40 @@ func visibleSpacingMatchesTheRequestedPairsAndGroups(large: Bool) throws {
                 "\(name): \(pixels / scale) pt, expected \(expected) pt")
     }
     check("top margin", after: -1, before: header.lowerBound, expected: PaceMenuLayout.groupGap)
-    check("toolbar to percentages", after: header.upperBound, before: blue[0].lowerBound,
+    // Sample the panel fill inside its rounded corners, clear of the dial artwork.
+    let sampleX = Int(25 * scale)
+    func brightness(_ y: Int) -> CGFloat {
+        bitmap.colorAt(x: sampleX, y: y)!.usingColorSpace(.deviceRGB)!.brightnessComponent
+    }
+    let background = brightness(0)
+    let panel = ((header.upperBound + 1)..<blue[2].lowerBound).filter { brightness($0) > background + 0.01 }
+    let top = try #require(panel.first)
+    let bottom = try #require(panel.last)
+    check("toolbar to gauges", after: header.upperBound, before: top,
           expected: PaceMenuLayout.groupGap)
-    check("percentage to pill", after: blue[0].upperBound, before: blue[1].lowerBound,
-          expected: PaceMenuLayout.pairGap)
-    check("pills to bars", after: blue[1].upperBound, before: blue[2].lowerBound,
+    check("gauge panel height", after: top - 1, before: bottom + 1,
+          expected: 3 + 29 + 2 + 20 + 2 + 12 + 3)
+    // Sample both ends just above the needle axis at each display scale.
+    let panelWidth = PaceMenuLayout.width - 2 * PaceMenuLayout.horizontalPadding
+    for index in 0..<3 {
+        let center = PaceMenuLayout.horizontalPadding + panelWidth * (CGFloat(index) + 0.5) / 3
+        for side: CGFloat in [-1, 1] {
+            let x = Int((center + side * 22) * scale)
+            let y = top + Int(26 * scale)
+            let color = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB))
+            let green = index == 0 ? side > 0 : side < 0
+            let difference = color.greenComponent - color.redComponent
+            #expect(green ? difference > 0.2 : difference < -0.2)
+        }
+    }
+    for color in [blue, purple] {
+        #expect(color[0].lowerBound >= top)
+        #expect(color[0].upperBound < top + Int(33 * scale))
+        #expect(color[1].lowerBound >= top + Int(55 * scale))
+        #expect(color[1].upperBound <= bottom)
+    }
+    #expect(white.contains { $0.lowerBound >= top + Int(34 * scale) && $0.upperBound < top + Int(54 * scale) })
+    check("gauges to bars", after: bottom, before: blue[2].lowerBound,
           expected: PaceMenuLayout.groupGap)
     check("between bars", after: blue[2].upperBound, before: purple[2].lowerBound,
           expected: PaceMenuLayout.pairGap)

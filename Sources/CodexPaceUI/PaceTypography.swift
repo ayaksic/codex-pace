@@ -173,6 +173,7 @@ private struct PaceTextInkLayout: Layout {
 }
 
 enum PaceColors {
+    static let dialGradient = Gradient(colors: [.green, .orange, .red])
     static let usage = adaptive(light: 0x0074E8, dark: 0x0A84FF)
     static let time = adaptive(light: 0xBD26D0, dark: 0xD72FE9)
     static let secondary = adaptive(light: 0x686A72, dark: 0xACADB5)

@@ -9,8 +9,9 @@ with the percentage of the current seven-day window remaining.
 
 Codex Pace opens as a regular Dock app with one main window. The menu bar also
 shows `usage / time`, so `82% / 83.0%` means 82% of usage and roughly 83% of
-the week remain. The top row uses the same order. The right-hand badge compares your remaining allowance with
-the History chart’s even-pace line and your recent hourly usage with the hourly budget through the pacing deadline.
+the week remain. The first two dials show usage and time left. The third shows
+the gap from even pace, or the reset countdown when usage runs out.
+Hover over the dials for recent rate guidance.
 
 - **Slow down** takes priority when recent usage exceeds the budget. The percentage is the reduction needed.
 - **Catching up** means the rate is sustainable and the allowance is at least 3 percentage points below even pace.
@@ -19,11 +20,11 @@ the History chart’s even-pace line and your recent hourly usage with the hourl
 
 Catching up and Speed up show a signed gap. For example, `-13.6%` means your remaining allowance is 13.6 percentage points below even pace. A change driven by the recent
 rate needs 10 minutes of confirming readings. The first usable estimate, a change in weekly position
-alone, or an edited pacing deadline can set the badge immediately. The chart rates and runout projection
+alone, or an edited pacing deadline can update the guidance immediately. The chart rates and runout projection
 continue to use the latest reading.
 
 Codex Pace measures up to an hour of its own readings in the current allowance
-window. From the first fresh reading, the badge shows how many percentage points the remaining allowance sits above or below the History chart’s even-pace line. After 15 minutes of readings, it switches to rate-based guidance.
+window. From the first fresh reading, the tooltip shows how many percentage points the remaining allowance sits above or below the History chart’s even-pace line. After 15 minutes of readings, it switches to rate-based guidance.
 It keeps recent readings for the same identified account across relaunches.
 
 **Run out at** appears when that same recent rate would exhaust the allowance

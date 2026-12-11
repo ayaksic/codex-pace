@@ -136,8 +136,12 @@ public struct PaceMenuView: View {
         .background {
             if !presentsBuildDetails || maximumHeight.isInfinite {
                 GeometryReader { geometry in
+                    // Scale the same whole-point height as the standard window so
+                    // fractional text heights don't shift a row refit at 2×.
+                    let height = ceil(geometry.size.height / displayScale) * displayScale
+                    let size = CGSize(width: geometry.size.width, height: height)
                     Color.clear.preference(key: PaceNaturalContentSizeKey.self,
-                        value: PaceNaturalMeasurement(size: geometry.size, hasReading: model.snapshot != nil))
+                        value: PaceNaturalMeasurement(size: size, hasReading: model.snapshot != nil))
                 }
             }
         }
@@ -289,21 +293,8 @@ public struct PaceMenuView: View {
         if let current = model.currentCreditGauges {
             creditMetrics(current)
         } else {
-            let weeklyWindow = model.effectiveWeeklyWindow ?? snapshot.weeklyWindow
-            PaceColumns {
-                MetricView(label: "Usage left", value: percent(weeklyWindow.usageRemainingPercent, places: 0),
-                           color: PaceColors.usage)
-            } middle: {
-                MetricView(label: model.timeRemainingLabel, value: model.timeRemainingPercentageText,
-                           color: PaceColors.time)
-                    .overlay(alignment: .leading) { metricDivider }
-            } trailing: {
-                MetricView(label: model.paceMetricLabel, value: model.paceMetricValue ?? "—", color: headerColor)
-                    .accessibilityElement(children: .combine)
-                    .help(model.paceBadgeHelp)
-                    .contentShape(Rectangle())
-                    .overlay(alignment: .leading) { metricDivider }
-            }
+            AllowanceGaugeRow(snapshot: snapshot, model: model, scale: displayScale)
+                .help("\(model.paceText)\n\(model.paceBadgeHelp)")
         }
     }
 
@@ -371,11 +362,6 @@ public struct PaceMenuView: View {
                 .lineLimit(1).minimumScaleFactor(0.75)
         }
         .accessibilityElement(children: .combine)
-    }
-
-    private var metricDivider: some View {
-        Rectangle().fill(PaceColors.secondary.opacity(0.2)).frame(width: displayScale)
-            .offset(x: -PaceMenuLayout.columnGap * displayScale / 2)
     }
 
     @ViewBuilder private func comparison(_ snapshot: PaceSnapshot) -> some View {
@@ -670,15 +656,6 @@ public struct PaceMenuView: View {
         .font(PaceTypography.rowFont).foregroundStyle(Color.primary)
         .monospacedDigit().lineLimit(1)
         .help(value.map { $0.formatted(date: .complete, time: .complete) } ?? "")
-    }
-
-    private var headerColor: Color {
-        switch model.paceGuidance {
-        case .slowDown: PaceColors.warning
-        case .catchingUp: .teal
-        case .onPace, .speedUp: PaceColors.success
-        case nil: PaceColors.secondary
-        }
     }
 
     private var displayScale: CGFloat {
@@ -1001,47 +978,6 @@ struct AlignedCountdown: View {
                 .frame(width: PaceMenuLayout.durationNumberWidth * scale, alignment: .trailing)
             PaceInkText(value: unit).frame(width: PaceMenuLayout.durationUnitWidth * scale, alignment: .leading)
         }
-    }
-}
-
-private struct MetricView: View {
-    @Environment(\.paceContentScale) private var scale
-    let label: String
-    let value: String
-    let color: Color
-    var valueWidth: CGFloat? = nil
-
-    var body: some View {
-        let numberBaseline = PaceTypography.metricLineMetrics.top * scale
-        VStack(spacing: PaceMenuLayout.pairGap * scale) {
-            HStack(spacing: 3 * scale) {
-                if let valueWidth {
-                    let font = PaceTypography.metricNativeFont(size: 34)
-                    // Reserve the widest digit positions so ticking seconds keep a stable size.
-                    let sample = String(value.map { $0.isNumber ? "8" : $0 })
-                    let width = (sample as NSString).size(withAttributes: [.font: font]).width
-                    let size = font.pointSize * min(1, (valueWidth - 2) / max(1, width))
-                    PaceInkText(value: value, font: PaceTypography.metricNativeFont(size: size),
-                                lineReference: PaceTypography.metricLineReference)
-                        .frame(height: PaceTypography.metricLineMetrics.height * scale, alignment: .bottom)
-                } else {
-                    PaceInkText(value: value,
-                                font: PaceTypography.metricNativeFont(size: 34), tracking: 0.5,
-                                lineReference: PaceTypography.metricLineReference)
-                }
-            }
-            .foregroundStyle(color)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(value)
-            .alignmentGuide(.firstTextBaseline) { _ in numberBaseline }
-            Text(label.lowercased()).font(.system(size: 10 * scale, weight: .medium)).foregroundStyle(color)
-                .lineLimit(1).minimumScaleFactor(0.7)
-                // Keep the preset's original line box as native font leading changes with size.
-                .frame(height: 13 * scale)
-                .padding(.horizontal, 7 * scale).padding(.vertical, 2 * scale)
-                .background(Capsule().fill(color.opacity(0.17)))
-        }
-        .frame(maxWidth: .infinity)
     }
 }
 
