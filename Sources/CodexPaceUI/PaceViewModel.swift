@@ -425,10 +425,22 @@ public final class PaceViewModel: ObservableObject {
         effectiveWeeklyWindow?.timeRemainingPercentageText(at: now) ?? "—"
     }
 
+    func allowanceTimeRemainingPercentageText(for weeklyWindow: UsageWindow) -> String {
+        if weeklyWindow.usageRemainingPercent == 0, plannedIdleSeconds == 0,
+           resetCountdownTarget == nil || resetCountdownTarget?.kind == .natural {
+            return preciseTimeRemainingPercentageText(weeklyWindow)
+        }
+        return weeklyWindow.timeRemainingPercentageText(at: now)
+    }
+
     var creditCardTimeRemainingPercentageText: String {
         guard plannedIdleSeconds == 0, resetCountdownTarget?.kind == .natural,
               let weeklyWindow = effectiveWeeklyWindow else { return timeRemainingPercentageText }
-        return weeklyWindow.timeRemainingPercent(at: now).formatted(
+        return preciseTimeRemainingPercentageText(weeklyWindow)
+    }
+
+    private func preciseTimeRemainingPercentageText(_ weeklyWindow: UsageWindow) -> String {
+        weeklyWindow.timeRemainingPercent(at: now).formatted(
             .number.precision(.fractionLength(3)).locale(Locale(identifier: "en_US_POSIX"))
         ) + "%"
     }

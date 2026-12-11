@@ -87,7 +87,7 @@ public struct PaceMenuView: View {
         if maximumHeight.isInfinite {
             scaledContent(presentsBuildDetails: true)
         } else {
-            BoundedContentLayout(maximumHeight: maximumHeight, fillsHeight: fillsCreditWindow) {
+            BoundedContentLayout(maximumHeight: maximumHeight, fillsHeight: fillsDashboardWindow) {
                 // The measurement copy must never share presentation ownership
                 // with the visible copy: dismissing its hidden popover also
                 // dismissed the real popover on the next model/timer update.
@@ -102,10 +102,11 @@ public struct PaceMenuView: View {
     private func scaledContent(presentsBuildDetails: Bool, targetHeight: CGFloat? = nil) -> some View {
         let margin = PaceMenuLayout.groupGap * displayScale
         return Group {
-            if fillsCreditWindow, let snapshot = model.snapshot {
-                CreditWindowLayout(scale: displayScale, targetHeight: targetHeight.map { $0 - 2 * margin }) {
+            if fillsDashboardWindow, let snapshot = model.snapshot {
+                DashboardWindowLayout(scale: displayScale, chartIndex: comparisonMode == .allowance ? 1 : 2,
+                                      targetHeight: targetHeight.map { $0 - 2 * margin }) {
                     toolbar(presentsBuildDetails: presentsBuildDetails)
-                    metrics(snapshot)
+                    if comparisonMode != .allowance { metrics(snapshot) }
                     comparisonControl(snapshot)
                     summaryRows
                 }
@@ -142,8 +143,9 @@ public struct PaceMenuView: View {
         }
     }
 
-    private var fillsCreditWindow: Bool {
-        scaleOverride != nil && maximumHeight.isFinite && comparisonMode == .creditConsumption && model.snapshot != nil
+    private var fillsDashboardWindow: Bool {
+        scaleOverride != nil && maximumHeight.isFinite && model.snapshot != nil &&
+            (comparisonMode == .creditConsumption || comparisonMode == .allowance)
     }
 
     private func toolbar(presentsBuildDetails: Bool) -> some View {
@@ -847,9 +849,10 @@ private struct BoundedContentLayout: Layout {
 }
 
 // The toolbar gap and outer margins stay fixed. Extra room is shared by the
-// two chart gaps and every gap between summary rows.
-private struct CreditWindowLayout: Layout {
+// chart gaps and every gap between summary rows.
+private struct DashboardWindowLayout: Layout {
     let scale: CGFloat
+    let chartIndex: Int
     let targetHeight: CGFloat?
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -879,7 +882,7 @@ private struct CreditWindowLayout: Layout {
             return switch index {
             case sizes.count - 1: 0
             case 0: PaceMenuLayout.groupGap * scale
-            case 1, 2: PaceMenuLayout.creditChartGap * scale
+            case 1...chartIndex: PaceMenuLayout.creditChartGap * scale
             default: PaceMenuLayout.creditRowGap * scale
             }
         }

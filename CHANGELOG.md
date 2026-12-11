@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.18.3 — 2026-12-11
+
+- Add needles to the allowance dials and show Week left to three decimal places when usage reaches zero.
+- Use dated ticks on the weekly allowance chart, remove the Even pace legend, and fit the dashboard to the available window height.
+
 ## 2.18.2 — 2026-12-10
 
 - Hide the API credits row and expiration marker when the balance is $0.00. Keep balance editing available from the toolbar.

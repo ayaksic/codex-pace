@@ -32,7 +32,6 @@ struct AllowanceStepChart: View {
     let series: AllowanceStepSeries
     let window: UsageWindow
     let reset: Date
-    let resetLabel: String
     let stoppingTime: Date
     let scale: CGFloat
 
@@ -45,8 +44,8 @@ struct AllowanceStepChart: View {
     var body: some View {
         Canvas { context, size in
             let style = Font.system(size: 9 * scale)
-            let plot = CGRect(x: 29 * scale, y: 14 * scale,
-                              width: size.width - 36 * scale, height: 44 * scale)
+            let plot = CGRect(x: 29 * scale, y: 6 * scale,
+                              width: size.width - 36 * scale, height: 23 * scale)
             let start = min(window.startedAt, series.latest.date)
             let end = max(reset, series.latest.date)
             let span = max(1, end.timeIntervalSince(start))
@@ -73,15 +72,8 @@ struct AllowanceStepChart: View {
                     $0.addLine(to: CGPoint(x: x(reset), y: y(0)))
                 }
             }
-            let legend = Path {
-                $0.move(to: CGPoint(x: size.width - 64 * scale, y: 6 * scale))
-                $0.addLine(to: CGPoint(x: size.width - 48 * scale, y: 6 * scale))
-            }
             let dashed = StrokeStyle(lineWidth: scale, dash: [3 * scale, 2 * scale])
             context.stroke(reference, with: .color(.secondary.opacity(0.8)), style: dashed)
-            context.stroke(legend, with: .color(.secondary.opacity(0.8)), style: dashed)
-            label("Even pace", CGPoint(x: size.width - scale, y: 6 * scale), anchor: .trailing)
-
             let readings = series.readings
             let steps = Path { path in
                 guard let first = readings.first else { return }
@@ -98,16 +90,23 @@ struct AllowanceStepChart: View {
                                   width: 5 * scale, height: 5 * scale)
             context.fill(Path(ellipseIn: endpoint), with: .color(PaceColors.usage))
 
-            let axisY = plot.maxY + 4 * scale
-            let resetX = max(plot.minX, min(x(reset), plot.maxX))
-            let latestLabelX = min(plot.maxX - 12 * scale, max(plot.minX + 12 * scale, latestX))
-            let needsSecondRow = latestLabelX < plot.minX + 59 * scale ||
-                abs(latestLabelX - resetX) < 52 * scale
-            label("Week start", CGPoint(x: plot.minX, y: axisY), anchor: .topLeading)
-            label(resetLabel, CGPoint(x: resetX, y: axisY), anchor: .topTrailing)
-            label("Latest", CGPoint(x: latestLabelX, y: axisY + (needsSecondRow ? 10 * scale : 0)), anchor: .top)
+            for day in WeeklyHistoryChart.dayTicks(from: start, through: end, calendar: .current) {
+                let position = x(day.date)
+                let tick = Path {
+                    $0.move(to: CGPoint(x: position, y: plot.maxY))
+                    $0.addLine(to: CGPoint(x: position, y: plot.maxY + 3 * scale))
+                }
+                context.stroke(tick, with: .color(.secondary), lineWidth: scale)
+                if day.isLabeled {
+                    let date = day.date.formatted(.dateTime.month(.abbreviated).day())
+                    let text = context.resolve(Text(date).font(style).foregroundColor(.secondary))
+                    let width = text.measure(in: size).width
+                    let left = min(size.width - width, max(0, position - width / 2))
+                    context.draw(text, at: CGPoint(x: left, y: plot.maxY + 4 * scale), anchor: .topLeading)
+                }
+            }
         }
-        .frame(height: 83 * scale)
+        .frame(height: 45 * scale)
         .accessibilityHidden(true)
     }
 }

@@ -38,11 +38,11 @@ struct AllowanceDashboard: View {
 
     var body: some View {
         let reading = pace
+        let timeText = model.allowanceTimeRemainingPercentageText(for: timeWindow)
         let chart = AllowanceStepChart(
             series: AllowanceStepSeries(snapshot: snapshot, history: history, recent: model.recentAllowanceReadings),
             window: snapshot.weeklyWindow,
             reset: model.weeklyResetTarget?.date ?? snapshot.weeklyWindow.resetsAt,
-            resetLabel: model.weeklyResetTarget?.kind == .manualEstimate ? "Est. reset" : "Reset",
             stoppingTime: model.plannedStoppingTime ?? snapshot.weeklyWindow.resetsAt,
             scale: scale
         )
@@ -53,15 +53,16 @@ struct AllowanceDashboard: View {
                     AllowanceGauge(value: usage.formatted(.number.precision(.fractionLength(0...1))) + "%",
                                    label: "Usage left", style: .level(usage, PaceColors.usage), scale: scale)
                     divider
-                    AllowanceGauge(value: timeWindow.timeRemainingPercentageText(at: model.now),
+                    AllowanceGauge(value: timeText,
                                    label: model.timeRemainingLabel,
                                    style: .level(timeWindow.timeRemainingPercent(at: model.now), PaceColors.time),
                                    scale: scale)
                     divider
                     AllowanceGauge(value: reading.title, label: reading.detail,
-                                   style: .pace(reading.position, reading.color), scale: scale)
+                                   style: usage == 0 ? .level(0, reading.color) : .pace(reading.position, reading.color),
+                                   scale: scale)
                 }
-                .padding(.vertical, 6 * scale)
+                .padding(.vertical, 3 * scale)
                 .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8 * scale))
                 chart.padding(.horizontal, PaceMenuLayout.barInset * scale)
                 if history?.isPartial == true {
@@ -76,7 +77,7 @@ struct AllowanceDashboard: View {
         .help("Show remaining usage and time bars")
         .accessibilityLabel("Allowance gauges")
         .accessibilityValue("\(snapshot.weeklyWindow.usageRemainingPercent.formatted()) percent usage left, "
-                            + "\(timeWindow.timeRemainingPercentageText(at: model.now)) \(model.timeRemainingLabel), "
+                            + "\(timeText) \(model.timeRemainingLabel), "
                             + "\(reading.title). \(reading.detail). \(chart.accessibilitySummary)"
                             + (history?.isPartial == true ? " Some local readings are unavailable." : ""))
         .accessibilityHint("Show remaining usage and time bars")
@@ -94,6 +95,13 @@ private struct AllowanceGauge: View {
         case level(Double, Color)
         case pace(Double?, Color)
 
+        var position: Double? {
+            switch self {
+            case let .level(value, _): min(1, max(0, value / 100))
+            case let .pace(position, _): position
+            }
+        }
+
         var labelColor: Color {
             switch self {
             case let .level(_, color), let .pace(_, color): color
@@ -109,7 +117,7 @@ private struct AllowanceGauge: View {
     var body: some View {
         VStack(spacing: 2 * scale) {
             Canvas { context, size in
-                let radius = 41 * scale
+                let radius = size.height - 7 * scale
                 let center = CGPoint(x: size.width / 2, y: size.height - 3 * scale)
                 func point(_ fraction: Double, radius: CGFloat) -> CGPoint {
                     let angle = (.pi * (1 + fraction))
@@ -147,18 +155,18 @@ private struct AllowanceGauge: View {
                     }
                     context.stroke(mark, with: .color(.secondary), lineWidth: scale)
                 }
-                if case let .pace(position?, _) = style {
+                if let position = style.position {
                     let needle = Path {
                         $0.move(to: center)
-                        $0.addLine(to: point(position, radius: radius - 8 * scale))
+                        $0.addLine(to: point(position, radius: radius - 3 * scale))
                     }
-                    context.stroke(needle, with: .color(.primary), style: StrokeStyle(lineWidth: 1.5 * scale, lineCap: .round))
-                    let hub = CGRect(x: center.x - 2.5 * scale, y: center.y - 2.5 * scale,
-                                     width: 5 * scale, height: 5 * scale)
-                    context.fill(Path(ellipseIn: hub), with: .color(PaceColors.usage))
+                    context.stroke(needle, with: .color(.primary), style: StrokeStyle(lineWidth: 2 * scale, lineCap: .round))
                 }
+                let hub = CGRect(x: center.x - 3 * scale, y: center.y - 3 * scale,
+                                 width: 6 * scale, height: 6 * scale)
+                context.fill(Path(ellipseIn: hub), with: .color(style.labelColor))
             }
-            .frame(height: 47 * scale)
+            .frame(height: 29 * scale)
             .accessibilityHidden(true)
             Text(value)
                 .font(.system(size: 17 * scale, weight: .semibold).monospacedDigit())

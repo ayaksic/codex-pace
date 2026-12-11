@@ -1,4 +1,15 @@
-# Current task — 2026-12-10
+# Current task — 2026-12-11
+
+Codex Pace 2.18.3 adds allowance dial needles, dated week ticks, and
+three-decimal Week left readings at zero usage remaining. The window shares
+the credit dashboard's adaptive spacing. Native fixture renders fit at
+932 × 500, 932 × 524, and 1845 × 1039 points.
+
+This checkout retains the renders and release test logs under
+`.build/allowance-render` (about 2 MB) and the verified previous signed
+app at `.build/Codex Pace rollback 2.18.2.app` (7.5 MB).
+
+# Previous task — 2026-12-10
 
 Codex Pace 2.18.2 hides the API credits row and Upcoming Dates marker at
 $0.00. The toolbar still opens the balance editor.

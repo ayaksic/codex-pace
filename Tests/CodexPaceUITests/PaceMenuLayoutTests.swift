@@ -360,6 +360,29 @@ func nativeHostedContentResizesWhenResetRowsArrive(menuPanel: Bool) throws {
     let document = try #require(scroll.documentView)
     #expect(document.frame.height > scroll.contentSize.height)
     #expect(scroll.verticalScroller?.isEnabled == true)
+
+    #expect(model.allowanceTimeRemainingPercentageText(for: week) == "42.857%")
+    for viewport in [referenceSize, CGSize(width: referenceSize.width, height: 500),
+                     CGSize(width: 1845, height: 1039)] {
+        let allowance = NSHostingView(rootView: PaceMenuView(model: model, isLargeDisplay: .constant(true),
+            maximumHeight: viewport.height, displayScale: viewport.width / PaceMenuLayout.width,
+            initialComparison: .allowance, fixedHistory: WeeklyUsageHistory(readings: []))
+            .background(Color(nsColor: .windowBackgroundColor))
+            .environment(\.colorScheme, .dark))
+        window.contentView = allowance
+        window.setContentSize(viewport)
+        allowance.layoutSubtreeIfNeeded()
+        let scroll = try #require(findScrollView(in: allowance))
+        let document = try #require(scroll.documentView)
+        #expect(abs(document.frame.height - viewport.height) <= 1)
+        #expect(scroll.verticalScroller?.isEnabled != true)
+        if let directory = ProcessInfo.processInfo.environment["CODEX_PACE_RESIZE_RENDER_DIRECTORY"] {
+            let bitmap = try #require(allowance.bitmapImageRepForCachingDisplay(in: allowance.bounds))
+            allowance.cacheDisplay(in: allowance.bounds, to: bitmap)
+            try bitmap.representation(using: .png, properties: [:])?.write(to:
+                URL(fileURLWithPath: directory).appendingPathComponent("allowance-\(Int(viewport.height)).png"))
+        }
+    }
 }
 
 @Test(arguments: [false, true]) @MainActor
