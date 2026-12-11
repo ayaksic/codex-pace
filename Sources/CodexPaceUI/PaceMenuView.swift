@@ -301,8 +301,10 @@ public struct PaceMenuView: View {
     private func creditMetrics(_ current: CreditGaugeReading) -> some View {
         let samples = model.creditGaugeHistory + [current]
         let peakRate = samples.map(\.rate).max() ?? current.rate
-        let peakMinute = samples.map(\.minute).max() ?? current.minute
+        let minute = NSDecimalNumber(decimal: current.minute).doubleValue
+        let peakMinute = NSDecimalNumber(decimal: samples.map(\.minute).max() ?? current.minute).doubleValue
         let previous = model.previousCreditGauges
+        let previousMinute = previous.map { NSDecimalNumber(decimal: $0.minute).doubleValue }
         let history = model.creditConsumptionHistory
         let collectionRunway = history.latestCollection.flatMap(model.lastCollectionCreditRunwayFields(spent:))
         let collectionRate = history.latestCollection.map(CreditConsumptionHistory.creditsPerMinute)
@@ -318,9 +320,13 @@ public struct PaceMenuView: View {
                        current: collectionRate, maximum: collectionPeak ?? 0, color: PaceColors.usage,
                        detail: "Credits per minute at the pace of the latest 15-second collection period.")
             creditColumnDivider
-            creditAmountDial(label: "Credits last min", window: "1m", amount: current.minute,
-                             previous: previous?.minute, peak: peakMinute, runway: model.lastMinuteCreditRunwayFields,
-                             detail: "Credits in balance drops recorded in the latest 60 seconds.")
+            CreditDial(label: "Credits last min", window: "1m",
+                       value: minute.formatted(CreditGaugeChange.rateStyle(minute)),
+                       change: .rate(minute, from: previousMinute),
+                       runway: model.lastMinuteCreditRunwayFields.map { DurationDisplay(fields: $0, omitSecondsWithHours: true) },
+                       peak: peakMinute.formatted(CreditGaugeChange.rateStyle(peakMinute)),
+                       current: minute, maximum: peakMinute, color: PaceColors.usage,
+                       detail: "Credits in balance drops recorded in the latest 60 seconds.")
             creditColumnDivider
             CreditDial(label: "Credits/min", window: "10m", value: current.rate.formatted(CreditGaugeChange.rateStyle(current.rate)),
                        change: .rate(current.rate, from: previous?.rate),
@@ -335,17 +341,6 @@ public struct PaceMenuView: View {
         .padding(.vertical, 5 * displayScale)
         .background(RoundedRectangle(cornerRadius: 8 * displayScale).fill(Color.primary.opacity(0.035)))
         .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func creditAmountDial(label: String, window: String, amount: Decimal?, previous: Decimal?,
-                                  peak: Decimal?, runway: DurationFields?, detail: String) -> some View {
-        CreditDial(label: label, window: window, value: amount?.formatted(CreditGaugeChange.amountStyle) ?? "—",
-                   change: amount.flatMap { CreditGaugeChange.amount($0, from: previous) },
-                   runway: runway.map { DurationDisplay(fields: $0, omitSecondsWithHours: true) },
-                   peak: peak?.formatted(.number.precision(.fractionLength(0...2))) ?? "—",
-                   current: amount.map { NSDecimalNumber(decimal: $0).doubleValue },
-                   maximum: peak.map { NSDecimalNumber(decimal: $0).doubleValue } ?? 0,
-                   color: PaceColors.usage, detail: detail)
     }
 
     private var creditColumnDivider: some View {

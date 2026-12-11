@@ -29,10 +29,13 @@ import Testing
 }
 
 @Test @MainActor func standaloneCreditReadingsCenterUnderTheHub() throws {
-    for value in ["0", "—"] {
-        let dial = CreditDial(label: "Credits/min", window: "15s", value: value,
+    for current in [0.0, nil, 0.01234] {
+        let value = current.map { $0.formatted(CreditGaugeChange.rateStyle($0)) } ?? "—"
+        let minute = current == 0.01234
+        let dial = CreditDial(label: minute ? "Credits last min" : "Credits/min",
+                              window: minute ? "1m" : "15s", value: value,
                               change: nil, runway: nil, peak: "16.7",
-                              current: value == "0" ? 0 : nil, maximum: 16.7,
+                              current: current, maximum: 16.7,
                               color: PaceColors.usage, detail: "")
         let renderer = ImageRenderer(content: dial.frame(width: 110).environment(\.colorScheme, .dark))
         renderer.scale = 4

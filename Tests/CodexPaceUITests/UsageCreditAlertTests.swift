@@ -300,8 +300,13 @@ private func creditReading(
 }
 
 @Test func creditComparisonUsesTheDisplayedPrecision() {
-    #expect(CreditGaugeChange.amount(20.003, from: 20.001) == nil)
-    #expect(CreditGaugeChange.amount(20.016, from: 20.004)?.difference == Decimal(string: "0.02"))
+    #expect(CreditGaugeChange.rate(20.003, from: 20.001) == nil)
+    #expect(CreditGaugeChange.rate(20.016, from: 20.004) == nil)
+    #expect(CreditGaugeChange.rate(0.216, from: 0.196)?.difference == Decimal(string: "0.02"))
+    for (value, expected) in [(2.0, "2"), (2.5, "2.5"), (0.01234, "0.0123"), (20.016, "20")] {
+        let style = CreditGaugeChange.rateStyle(value).locale(Locale(identifier: "en_US"))
+        #expect(value.formatted(style) == expected)
+    }
     #expect(CreditGaugeChange.rate(12.341, from: 12.251) == nil)
     #expect(CreditGaugeChange.rate(12.31, from: 12.42)?.difference == Decimal(string: "-0.1"))
     #expect(CreditGaugeChange.rate(0.00012, from: 0.00011)?.difference == Decimal(string: "0.00001"))

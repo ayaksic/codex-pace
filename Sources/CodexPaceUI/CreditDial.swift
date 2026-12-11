@@ -3,18 +3,9 @@ import CoreText
 import SwiftUI
 
 struct CreditGaugeChange {
-    static let amountStyle = Decimal.FormatStyle.number.precision(.fractionLength(2))
-
     static func rateStyle(_ rate: Double) -> FloatingPointFormatStyle<Double> {
         let style = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...3))
         return (rate > 0 && rate < 0.001) || rate >= 10_000 ? style.notation(.scientific) : style
-    }
-
-    static func amount(_ current: Decimal, from previous: Decimal?) -> Self? {
-        func displayed(_ value: Decimal) -> Decimal? {
-            try? amountStyle.parseStrategy.parse(value.formatted(amountStyle))
-        }
-        return Self(current: displayed(current), previous: previous.flatMap(displayed))
     }
 
     static func rate(_ current: Double, from previous: Double?) -> Self? {

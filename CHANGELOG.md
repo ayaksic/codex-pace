@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.18.5 — 2026-12-11
+
+- Match the 1m credit dial’s reading, peak, and change indicator to the precision of the 15s and 10m dials.
+
 ## 2.18.4 — 2026-12-11
 
 - Replace the three usage cards with allowance dials and keep rate guidance available on hover.
