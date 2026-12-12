@@ -210,6 +210,9 @@ import CodexPaceCore
     #expect(chart.idlePeriod == DateInterval(start: h.now.addingTimeInterval(2 * 3_600),
                                             end: h.now.addingTimeInterval(10 * 3_600)))
     #expect(chart.reset.date == h.snapshot().weeklyWindow.resetsAt)
+    #expect(chart.axisTitle("Banked expiry", at: chart.pacingTarget.date) == "Banked expiry")
+    #expect(chart.axisTitle("Reset", at: chart.reset.date).hasPrefix("Reset · "))
+    #expect(chart.accessibilitySummary.contains("Banked expiry: "))
     model.applyFreshSnapshot(h.snapshot(fetchedSeconds: 60), now: h.now)
     #expect(model.plannedIdleSeconds == 8 * 3_600)
 }

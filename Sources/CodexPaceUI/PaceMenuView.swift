@@ -436,7 +436,7 @@ public struct PaceMenuView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, PaceMenuLayout.barInset * displayScale)
+        .padding(.horizontal, comparisonMode == .history ? 0 : PaceMenuLayout.barInset * displayScale)
         .help(comparisonMode == .history ? "" : nextHelp)
         .accessibilityLabel(comparisonMode == .history ? "Weekly usage history" :
             comparisonMode == .timeline ? model.timelineDescription : "Usage and time remaining")
@@ -874,6 +874,7 @@ private struct DashboardWindowLayout: Layout {
             return switch index {
             case sizes.count - 1: 0
             case 0: (fitsHistory ? PaceMenuLayout.creditChartGap : PaceMenuLayout.groupGap) * scale
+            case chartIndex... where fitsHistory: PaceMenuLayout.historyRowGap * scale
             case 1...chartIndex: PaceMenuLayout.creditChartGap * scale
             default: PaceMenuLayout.creditRowGap * scale
             }

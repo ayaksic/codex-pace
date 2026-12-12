@@ -29,6 +29,7 @@ struct WeeklyHistoryChart: View {
     let stopUntil: Date?
     let reset: ResetCountdownTarget
     let pacingTarget: ResetCountdownTarget
+    private let countdownDate: Date?
 
     init(history: WeeklyUsageHistory?, snapshot: PaceSnapshot, model: PaceViewModel, scale: CGFloat,
          stopUntil: Date? = nil) {
@@ -41,6 +42,7 @@ struct WeeklyHistoryChart: View {
         runoutAt = model.projectedRunoutAt
         reset = model.weeklyResetTarget ?? ResetCountdownTarget(date: snapshot.weeklyWindow.resetsAt, kind: .natural)
         pacingTarget = model.resetCountdownTarget ?? reset
+        countdownDate = model.visibleResetCountdownTargets.first?.date
         stoppingTime = model.plannedStoppingTime ?? pacingTarget.date
     }
 
@@ -56,6 +58,10 @@ struct WeeklyHistoryChart: View {
             markers.append((pacingTarget.date, "Banked expiry", Color.secondary))
         }
         return markers
+    }
+
+    func axisTitle(_ title: String, at date: Date) -> String {
+        date == countdownDate ? title : "\(title) · \(timestamp(date))"
     }
 
     private func timestamp(_ date: Date) -> String {
@@ -108,7 +114,7 @@ struct WeeklyHistoryChart: View {
         VStack(alignment: .leading, spacing: PaceMenuLayout.pairGap * scale) {
             legend.zIndex(1)
             Canvas { context, size in
-                let tickFont = Font.system(size: 10 * scale)
+                let tickFont = Font.system(size: PaceMenuLayout.historyLabelSize * scale)
                 let chart = plotBounds(in: context, size: size, start: start, duration: duration)
                 let x = { (date: Date) in chart.minX + CGFloat(date.timeIntervalSince(start) / duration) * chart.width }
                 let y = { (value: Double) in chart.maxY - value / 100 * chart.height }
@@ -116,7 +122,7 @@ struct WeeklyHistoryChart: View {
                     var path = Path()
                     path.move(to: a)
                     path.addLine(to: b)
-                    context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: scale,
+                    context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 0.75 * scale,
                         dash: dashed ? [3 * scale, 2 * scale] : []))
                 }
                 func label(_ text: String, _ point: CGPoint, anchor: UnitPoint, color: Color = .secondary) {
@@ -178,11 +184,6 @@ struct WeeklyHistoryChart: View {
                         let referencePoint = CGRect(x: x(now) - 2 * scale, y: y(evenPace) - 2 * scale,
                                                     width: 4 * scale, height: 4 * scale)
                         context.fill(Path(ellipseIn: referencePoint), with: .color(PaceColors.time))
-                        if abs(y(evenPace) - y(percent)) >= 12 * scale {
-                            label(evenPaceText,
-                                  CGPoint(x: chart.maxX + 3 * scale, y: y(evenPace)),
-                                  anchor: .leading, color: PaceColors.time)
-                        }
                     }
                     let tracks = projectionTracks(in: chart, start: start, duration: duration)
                     for track in tracks {
@@ -201,8 +202,6 @@ struct WeeklyHistoryChart: View {
                     let endpoint = CGRect(x: x(snapshot.fetchedAt) - 2.5 * scale, y: y(percent) - 2.5 * scale,
                                           width: 5 * scale, height: 5 * scale)
                     context.fill(Path(ellipseIn: endpoint), with: .color(PaceColors.usage))
-                    label("\(Int(percent.rounded()))%", CGPoint(x: chart.maxX + 3 * scale, y: y(percent)),
-                          anchor: .leading, color: PaceColors.usage)
                 }
             }
             .frame(minHeight: (29 + axisHeight + topInset) * scale,
@@ -222,7 +221,7 @@ struct WeeklyHistoryChart: View {
                 Text(message).foregroundStyle(.secondary)
             }
         }
-        .font(.system(size: 10 * scale))
+        .font(.system(size: PaceMenuLayout.historyLabelSize * scale))
     }
 
     private var topInset: CGFloat { idlePeriod == nil ? 7 : 20 }
@@ -237,13 +236,13 @@ struct WeeklyHistoryChart: View {
 
     private func drawDateAxis(in context: GraphicsContext, chart: CGRect, canvasWidth: CGFloat,
                               start: Date, x: (Date) -> CGFloat) {
-        let font = Font.system(size: 10 * scale)
+        let font = Font.system(size: PaceMenuLayout.historyLabelSize * scale)
         var occupied: [CGRect] = []
         func tick(_ x: CGFloat, from: CGFloat, to: CGFloat, color: Color) {
             var path = Path()
             path.move(to: CGPoint(x: x, y: from))
             path.addLine(to: CGPoint(x: x, y: to))
-            context.stroke(path, with: .color(color), lineWidth: scale)
+            context.stroke(path, with: .color(color), lineWidth: 0.75 * scale)
         }
         func draw(_ title: String, at position: CGFloat, color: Color, required: Bool) {
             let text = context.resolve(Text(title).font(font).foregroundColor(color))
@@ -260,7 +259,7 @@ struct WeeklyHistoryChart: View {
             let position = x(marker.date)
             let top = marker.date == runoutAt ? chart.maxY : chart.minY
             tick(position, from: top, to: chart.maxY + 4 * scale, color: marker.color.opacity(0.7))
-            draw("\(marker.title) · \(timestamp(marker.date))", at: position, color: marker.color, required: true)
+            draw(axisTitle(marker.title, at: marker.date), at: position, color: marker.color, required: true)
         }
         for day in Self.dayTicks(from: start, through: end, calendar: .current) {
             let position = x(day.date)
@@ -272,16 +271,16 @@ struct WeeklyHistoryChart: View {
     }
 
     private func plotBounds(in context: GraphicsContext, size: CGSize, start: Date, duration: TimeInterval) -> CGRect {
-        let font = Font.system(size: 10 * scale)
+        let font = Font.system(size: PaceMenuLayout.historyLabelSize * scale)
         let unlimited = CGSize(width: CGFloat.infinity, height: CGFloat.infinity)
         let left = ceil(context.resolve(Text("100%").font(font)).measure(in: unlimited).width) + 5 * scale
-        let width = size.width - left - 39 * scale
+        let width = size.width - left - scale / 2
         // Use the same label positions for the plot and hover layer. Only
         // overlapping event timestamps need another line below the axis.
         var labels: [CGRect] = []
         for marker in axisMarkers {
             let x = left + marker.date.timeIntervalSince(start) / duration * width
-            let title = "\(marker.title) · \(timestamp(marker.date))"
+            let title = axisTitle(marker.title, at: marker.date)
             let measured = context.resolve(Text(title).font(font)).measure(in: unlimited)
             var label = axisLabelRect(width: size.width, size: measured, x: x, y: 0)
             while labels.contains(where: { $0.intersects(label.insetBy(dx: -3 * scale, dy: 0)) }) {
@@ -325,7 +324,7 @@ struct WeeklyHistoryChart: View {
 
     private func legendKey(_ title: String, symbol: String, color: Color) -> some View {
         HStack(spacing: 2 * scale) {
-            Image(systemName: symbol)
+            Image(systemName: symbol).imageScale(.small)
             Text(title)
         }
         .foregroundStyle(color)
@@ -333,9 +332,9 @@ struct WeeklyHistoryChart: View {
 
     private var legendKeys: some View {
         HStack(spacing: 5 * scale) {
-            Text("History").fontWeight(.semibold)
+            Text("History").fontWeight(.medium)
             legendKey("Previous", symbol: "square.fill", color: PaceColors.secondary)
-            legendKey("Current", symbol: "circle.fill", color: PaceColors.usage)
+            legendKey("Current \(Int(snapshot.weeklyWindow.usageRemainingPercent.rounded()))%", symbol: "circle.fill", color: PaceColors.usage)
             legendKey("Even pace \(evenPaceText)", symbol: "line.diagonal", color: PaceColors.time)
         }
         .help("Show Upcoming Dates")
@@ -350,6 +349,7 @@ struct WeeklyHistoryChart: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6 * scale) {
                     legendKeys
+                    Spacer(minLength: 0)
                     rates
                 }
                 VStack(alignment: .leading, spacing: PaceMenuLayout.pairGap * scale) {

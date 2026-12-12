@@ -28,7 +28,7 @@ struct HourlyRateLabel: View {
     // Build the mark once from the legend font, keeping its percent sign's
     // upper ring, diagonal, and advance width.
     private static let glyph: (path: Path, width: CGFloat, height: CGFloat)? = {
-        let font = NSFont.systemFont(ofSize: 10) as CTFont
+        let font = NSFont.systemFont(ofSize: PaceMenuLayout.historyLabelSize) as CTFont
         func outline(_ scalar: Unicode.Scalar) -> (CGGlyph, CGPath)? {
             var character = UniChar(scalar.value)
             var glyph: CGGlyph = 0

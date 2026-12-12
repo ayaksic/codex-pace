@@ -538,6 +538,7 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     #expect(stoppingTime == stop)
     let chart = WeeklyHistoryChart(history: nil, snapshot: snapshot, model: model, scale: 1)
     #expect(chart.idlePeriod == DateInterval(start: stop, end: estimate))
+    #expect(chart.axisTitle("Est. reset", at: estimate) == "Est. reset")
     #expect(chart.reset == ResetCountdownTarget(date: estimate, kind: .manualEstimate))
     #expect(chart.evenPacePercent(at: start) == 100)
     #expect(chart.evenPacePercent(at: start.addingTimeInterval(48 * hour)) == 50)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.19.2 — 2026-12-12
+
+- Extend the History plot to the right edge, move the current percentage into the legend, lighten chart labels and give countdown rows more space.
+- Show the full reset timestamp only once when the countdown already includes it.
+
 ## 2.19.1 — 2026-12-12
 
 - Size History around the countdown rows so all three stay visible in full screen. Give the plot more room when event dates fit on one line.
