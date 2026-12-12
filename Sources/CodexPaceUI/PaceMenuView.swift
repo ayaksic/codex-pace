@@ -104,11 +104,12 @@ public struct PaceMenuView: View {
     }
 
     private func scaledContent(presentsBuildDetails: Bool, targetHeight: CGFloat? = nil) -> some View {
-        let margin = PaceMenuLayout.groupGap * displayScale
+        let fittingHistory = fillsDashboardWindow && comparisonMode == .history
+        let margin = (fittingHistory ? PaceMenuLayout.creditChartGap : PaceMenuLayout.groupGap) * displayScale
         return Group {
             if fillsDashboardWindow, let snapshot = model.snapshot {
                 DashboardWindowLayout(scale: displayScale, chartIndex: comparisonMode == .allowance ? 1 : 2,
-                                      targetHeight: targetHeight.map { $0 - 2 * margin }) {
+                                      targetHeight: targetHeight.map { $0 - 2 * margin }, fitsHistory: fittingHistory) {
                     toolbar(presentsBuildDetails: presentsBuildDetails)
                     if comparisonMode != .allowance { metrics(snapshot) }
                     comparisonControl(snapshot)
@@ -153,7 +154,7 @@ public struct PaceMenuView: View {
 
     private var fillsDashboardWindow: Bool {
         scaleOverride != nil && maximumHeight.isFinite && model.snapshot != nil &&
-            (comparisonMode == .creditConsumption || comparisonMode == .allowance)
+            (comparisonMode == .creditConsumption || comparisonMode == .allowance || comparisonMode == .history)
     }
 
     private func toolbar(presentsBuildDetails: Bool) -> some View {
@@ -830,12 +831,13 @@ private struct BoundedContentLayout: Layout {
     }
 }
 
-// The toolbar gap and outer margins stay fixed. Extra room is shared by the
-// chart gaps and every gap between summary rows.
+// History takes the space remaining after the toolbar, gauges and rows.
+// Fixed-height charts distribute extra space across the gaps instead.
 private struct DashboardWindowLayout: Layout {
     let scale: CGFloat
     let chartIndex: Int
     let targetHeight: CGFloat?
+    let fitsHistory: Bool
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let sizes = measure(subviews, width: proposal.width)
@@ -849,25 +851,38 @@ private struct DashboardWindowLayout: Layout {
         let gaps = spacing(after: sizes)
         var y = bounds.minY
         for index in subviews.indices {
+            let height = fitsHistory && index == chartIndex ? sizes[index].height : nil
             subviews[index].place(at: CGPoint(x: bounds.midX, y: y), anchor: .top,
-                                  proposal: ProposedViewSize(width: bounds.width, height: nil))
+                                  proposal: ProposedViewSize(width: bounds.width, height: height))
             y += sizes[index].height + gaps[index]
         }
     }
 
     private func measure(_ subviews: Subviews, width: CGFloat?) -> [CGSize] {
-        subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+        var sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+        if fitsHistory, let targetHeight, sizes.indices.contains(chartIndex) {
+            let fixedHeight = sizes.indices.filter { $0 != chartIndex }.reduce(CGFloat.zero) { $0 + sizes[$1].height }
+            let available = targetHeight - fixedHeight - minimumSpacing(after: sizes).reduce(0, +)
+            sizes[chartIndex] = subviews[chartIndex].sizeThatFits(
+                ProposedViewSize(width: width, height: max(0, available)))
+        }
+        return sizes
     }
 
-    private func spacing(after sizes: [CGSize]) -> [CGFloat] {
+    private func minimumSpacing(after sizes: [CGSize]) -> [CGFloat] {
         let minimumGaps: [CGFloat] = sizes.indices.map { index in
             return switch index {
             case sizes.count - 1: 0
-            case 0: PaceMenuLayout.groupGap * scale
+            case 0: (fitsHistory ? PaceMenuLayout.creditChartGap : PaceMenuLayout.groupGap) * scale
             case 1...chartIndex: PaceMenuLayout.creditChartGap * scale
             default: PaceMenuLayout.creditRowGap * scale
             }
         }
+        return minimumGaps
+    }
+
+    private func spacing(after sizes: [CGSize]) -> [CGFloat] {
+        let minimumGaps = minimumSpacing(after: sizes)
         guard sizes.count > 2 else { return minimumGaps }
         let additionalGap: CGFloat
         if let targetHeight {

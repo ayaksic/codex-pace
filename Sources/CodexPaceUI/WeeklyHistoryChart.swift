@@ -109,7 +109,7 @@ struct WeeklyHistoryChart: View {
             legend.zIndex(1)
             Canvas { context, size in
                 let tickFont = Font.system(size: 10 * scale)
-                let chart = plotBounds(in: context, size: size)
+                let chart = plotBounds(in: context, size: size, start: start, duration: duration)
                 let x = { (date: Date) in chart.minX + CGFloat(date.timeIntervalSince(start) / duration) * chart.width }
                 let y = { (value: Double) in chart.maxY - value / 100 * chart.height }
                 func line(_ a: CGPoint, _ b: CGPoint, _ color: Color, dashed: Bool = false) {
@@ -205,11 +205,13 @@ struct WeeklyHistoryChart: View {
                           anchor: .leading, color: PaceColors.usage)
                 }
             }
-            .frame(height: (75 + axisHeight + topInset) * scale)
+            .frame(minHeight: (29 + axisHeight + topInset) * scale,
+                   idealHeight: (75 + axisHeight + topInset) * scale,
+                   maxHeight: .infinity)
             .overlay {
                 if !projections.isEmpty {
                     HistoryHoverLayer { context, size, point in
-                        let chart = plotBounds(in: context, size: size)
+                        let chart = plotBounds(in: context, size: size, start: start, duration: duration)
                         let tracks = projectionTracks(in: chart, start: start, duration: duration)
                         let hits = HistoryProjectionTrack.hovered(at: point, tracks: tracks, scale: scale)
                         if !hits.isEmpty { drawHover(hits, at: point, in: chart, context: context) }
@@ -223,10 +225,15 @@ struct WeeklyHistoryChart: View {
         .font(.system(size: 10 * scale))
     }
 
-    private var topInset: CGFloat { idlePeriod == nil ? 12 : 20 }
+    private var topInset: CGFloat { idlePeriod == nil ? 7 : 20 }
 
     // Each event has a row available if its timestamp collides with another event.
     private var axisHeight: CGFloat { 5 + CGFloat(axisMarkers.count) * 13 }
+
+    private func axisLabelRect(width: CGFloat, size: CGSize, x: CGFloat, y: CGFloat) -> CGRect {
+        CGRect(x: min(width - size.width, max(0, x - size.width / 2)), y: y,
+               width: size.width, height: size.height)
+    }
 
     private func drawDateAxis(in context: GraphicsContext, chart: CGRect, canvasWidth: CGFloat,
                               start: Date, x: (Date) -> CGFloat) {
@@ -241,8 +248,7 @@ struct WeeklyHistoryChart: View {
         func draw(_ title: String, at position: CGFloat, color: Color, required: Bool) {
             let text = context.resolve(Text(title).font(font).foregroundColor(color))
             let size = text.measure(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity))
-            var rect = CGRect(x: min(canvasWidth - size.width, max(0, position - size.width / 2)),
-                              y: chart.maxY + 5 * scale, width: size.width, height: size.height)
+            var rect = axisLabelRect(width: canvasWidth, size: size, x: position, y: chart.maxY + 5 * scale)
             while occupied.contains(where: { $0.intersects(rect.insetBy(dx: -3 * scale, dy: 0)) }) {
                 guard required else { return }
                 rect.origin.y += 13 * scale
@@ -265,12 +271,27 @@ struct WeeklyHistoryChart: View {
         }
     }
 
-    private func plotBounds(in context: GraphicsContext, size: CGSize) -> CGRect {
-        let tick = context.resolve(Text("100%").font(.system(size: 10 * scale)))
-        let tickWidth = tick.measure(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity)).width
-        let left = ceil(tickWidth) + 5 * scale
-        return CGRect(x: left, y: topInset * scale, width: size.width - left - 39 * scale,
-                      height: size.height - (topInset + axisHeight) * scale)
+    private func plotBounds(in context: GraphicsContext, size: CGSize, start: Date, duration: TimeInterval) -> CGRect {
+        let font = Font.system(size: 10 * scale)
+        let unlimited = CGSize(width: CGFloat.infinity, height: CGFloat.infinity)
+        let left = ceil(context.resolve(Text("100%").font(font)).measure(in: unlimited).width) + 5 * scale
+        let width = size.width - left - 39 * scale
+        // Use the same label positions for the plot and hover layer. Only
+        // overlapping event timestamps need another line below the axis.
+        var labels: [CGRect] = []
+        for marker in axisMarkers {
+            let x = left + marker.date.timeIntervalSince(start) / duration * width
+            let title = "\(marker.title) · \(timestamp(marker.date))"
+            let measured = context.resolve(Text(title).font(font)).measure(in: unlimited)
+            var label = axisLabelRect(width: size.width, size: measured, x: x, y: 0)
+            while labels.contains(where: { $0.intersects(label.insetBy(dx: -3 * scale, dy: 0)) }) {
+                label.origin.y += 13 * scale
+            }
+            labels.append(label)
+        }
+        let bottom = (5 + 13) * scale + (labels.map(\.minY).max() ?? 0)
+        return CGRect(x: left, y: topInset * scale, width: width,
+                      height: size.height - topInset * scale - bottom)
     }
 
     private func projectionTracks(in chart: CGRect, start: Date, duration: TimeInterval) -> [HistoryProjectionTrack] {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.19.1 — 2026-12-12
+
+- Size History around the countdown rows so all three stay visible in full screen. Give the plot more room when event dates fit on one line.
+
 ## 2.19.0 — 2026-12-12
 
 - Roll the Week left digits continuously in gauge views. Pause animation when the window is hidden and keep one-second updates with Reduce Motion.

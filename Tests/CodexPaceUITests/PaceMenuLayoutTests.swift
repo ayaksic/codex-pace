@@ -587,3 +587,52 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     #expect(hit(202, 35) == [stop])
     #expect(hit(110, 30).isEmpty)
 }
+
+@Test @MainActor func historyFitsAboveAllThreeCountdownRows() throws {
+    let suite = "HistoryFit.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let now = Date(timeIntervalSince1970: 1_797_055_600)
+    let reset = now.addingTimeInterval(167 * 3600)
+    let banked = RateLimitResetCredit(id: "fixture", resetType: "codexRateLimits", status: "available",
+                                      grantedAt: now, expiresAt: now.addingTimeInterval(14 * 86_400))
+    func reading(_ used: Double, at date: Date) -> PaceSnapshot {
+        PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: used, durationMinutes: 10_080, resetsAt: reset),
+                     fetchedAt: date, creditBalance: "12000",
+                     rateLimitResetCredits: RateLimitResetCredits(availableCount: 1, credits: [banked]))
+    }
+    let model = PaceViewModel(snapshot: reading(0, at: now.addingTimeInterval(-3500)),
+                              now: now, pollingEnabled: false, defaults: defaults)
+    model.applyFreshSnapshot(reading(3, at: now), now: now)
+    model.setCreditExpirationNote(try #require(CreditExpirationNote("2026-12-31")))
+    try #require(model.projectedRunoutAt != nil)
+    try #require(model.visibleExpirationRows.count + model.visibleResetCountdownTargets.count == 3)
+    let history = WeeklyUsageHistory(readings: [
+        WeeklyUsageReading(date: now.addingTimeInterval(-550000), remainingPercent: 100,
+                           resetsAt: reset.addingTimeInterval(-604800)),
+        WeeklyUsageReading(date: now, remainingPercent: 97, resetsAt: reset)
+    ])
+    for size in [CGSize(width: 1845, height: 1039), CGSize(width: 932, height: 524)] {
+        let host = NSHostingView(rootView: PaceMenuView(model: model, isLargeDisplay: .constant(true),
+            maximumHeight: size.height, displayScale: size.width / PaceMenuLayout.width,
+            initialComparison: .history, fixedHistory: history)
+            .environment(\.colorScheme, .dark).background(Color(white: 0.15)))
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .resizable],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = host
+        window.setContentSize(size)
+        host.layoutSubtreeIfNeeded()
+        let scroll = try #require(findScrollView(in: host))
+        let document = try #require(scroll.documentView)
+        #expect(abs(document.frame.height - size.height) <= 1)
+        #expect(scroll.verticalScroller?.isEnabled != true)
+        if let directory = ProcessInfo.processInfo.environment["CODEX_PACE_RESIZE_RENDER_DIRECTORY"] {
+            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            try bitmap.representation(using: .png, properties: [:])?.write(to:
+                URL(fileURLWithPath: directory).appendingPathComponent("history-\(Int(size.height)).png"))
+        }
+    }
+}
