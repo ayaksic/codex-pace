@@ -91,3 +91,33 @@ import Testing
         try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 }
+
+@Test @MainActor func weekGaugeTicksWithoutRefreshingUsage() async throws {
+    let suite = "AllowanceClock.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let week = UsageWindow(usedPercent: 1, durationMinutes: 10_080,
+                           resetsAt: now.addingTimeInterval(604_800 * 0.999))
+    let snapshot = PaceSnapshot(weeklyWindow: week, fetchedAt: now)
+    let model = PaceViewModel(snapshot: snapshot, now: now, pollingEnabled: false, defaults: defaults)
+    let row = AllowanceGaugeRow(snapshot: snapshot, model: model, scale: 1)
+    let host = NSHostingView(rootView: row.frame(width: 440, height: 71))
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 71),
+                          styleMask: .borderless, backing: .buffered, defer: false)
+    window.contentView = host
+    func digits() async throws -> Data {
+        try await Task.sleep(for: .milliseconds(60))
+        host.layoutSubtreeIfNeeded()
+        let rect = NSRect(x: 155, y: 34, width: 130, height: 20)
+        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: rect))
+        host.cacheDisplay(in: rect, to: bitmap)
+        return try #require(bitmap.representation(using: .png, properties: [:]))
+    }
+    let initial = try await digits()
+    model.updateClock(at: now.addingTimeInterval(1))
+    let next = try await digits()
+    #expect(model.snapshot?.fetchedAt == now)
+    #expect(row.summary.contains("99.8998% Week left"))
+    #expect(initial != next)
+}

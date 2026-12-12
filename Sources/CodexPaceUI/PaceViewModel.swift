@@ -228,12 +228,7 @@ public final class PaceViewModel: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                let previousDeadline = self.plannedStoppingTime
-                self.now = Date()
-                self.checkAPICreditReminder(at: self.now)
-                self.clearExpiredManualResetIfNeeded()
-                self.clearInvalidIdlePlan()
-                if self.plannedStoppingTime != previousDeadline { self.updatePaceGuidance() }
+                self.updateClock(at: Date())
                 if self.isAutoRefreshDue(at: self.now) {
                     await self.refresh()
                 }
@@ -245,6 +240,15 @@ public final class PaceViewModel: ObservableObject {
                 }
             }
         }
+    }
+
+    func updateClock(at date: Date) {
+        let previousDeadline = plannedStoppingTime
+        now = date
+        checkAPICreditReminder(at: now)
+        clearExpiredManualResetIfNeeded()
+        clearInvalidIdlePlan()
+        if plannedStoppingTime != previousDeadline { updatePaceGuidance() }
     }
 
     public func saveAPICredit(balance: Decimal, expiration: CreditExpirationNote?, confirmBalance: Bool) {

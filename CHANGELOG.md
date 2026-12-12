@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.18.7 — 2026-12-12
+
+- Update the Week left gauge every second between usage refreshes.
+
 ## 2.18.6 — 2026-12-12
 
 - Lead with the signed pace gap and show “Slow down” below it when allowance is behind. Make small gaps easier to see on the dial.

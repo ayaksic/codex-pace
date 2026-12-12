@@ -4,7 +4,7 @@ import SwiftUI
 struct AllowanceDashboard: View {
     let snapshot: PaceSnapshot
     let history: WeeklyUsageHistory?
-    let model: PaceViewModel
+    @ObservedObject var model: PaceViewModel
     let scale: CGFloat
     let advance: () -> Void
 
@@ -40,7 +40,7 @@ struct AllowanceDashboard: View {
 
 struct AllowanceGaugeRow: View {
     let snapshot: PaceSnapshot
-    let model: PaceViewModel
+    @ObservedObject var model: PaceViewModel
     let scale: CGFloat
 
     private var timeWindow: UsageWindow { model.effectiveWeeklyWindow ?? snapshot.weeklyWindow }
