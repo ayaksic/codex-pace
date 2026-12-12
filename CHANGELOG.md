@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.19.0 — 2026-12-12
+
+- Roll the Week left digits continuously in gauge views. Pause animation when the window is hidden and keep one-second updates with Reduce Motion.
+- Run all three allowance gauges from red to green, with overspending pointing left.
+
 ## 2.18.7 — 2026-12-12
 
 - Update the Week left gauge every second between usage refreshes.

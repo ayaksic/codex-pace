@@ -354,7 +354,7 @@ public struct PaceMenuView: View {
     }
 
     private func creditNumberCard(label: String, value: String, color: Color) -> some View {
-        CreditMetricCard(value: value, spacing: 2.25, opticalOffset: 0.875) {
+        CreditMetricCard(value: value, spacing: 2.25, opticalOffset: 0.875, rollingWeek: model.rollingWeekWindow) {
             Text(label)
                 .font(.system(size: 11 * displayScale, weight: .medium))
                 .foregroundStyle(color)

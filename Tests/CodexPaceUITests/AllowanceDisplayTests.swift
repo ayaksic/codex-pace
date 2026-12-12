@@ -63,11 +63,11 @@ import Testing
 @Test @MainActor func paceNeedleShowsSmallGapsAndPreservesBothStops() {
     let position = AllowanceGaugeRow.needlePosition(for:)
     #expect(position(0) == 0.5)
-    #expect((0.59...0.62).contains(position(-0.9)))
+    #expect((0.38...0.41).contains(position(-0.9)))
     #expect(abs(position(0.9) + position(-0.9) - 1) < 0.00001)
-    #expect(position(-5) > position(-0.9))
-    #expect(position(-25) == 1)
-    #expect(position(30) == 0)
+    #expect(position(-5) < position(-0.9))
+    #expect(position(-25) == 0)
+    #expect(position(30) == 1)
 }
 
 @Test @MainActor func gaugeWeekPreservesTrailingZerosWithAllowanceRemaining() throws {
@@ -120,4 +120,43 @@ import Testing
     #expect(model.snapshot?.fetchedAt == now)
     #expect(row.summary.contains("99.8998% Week left"))
     #expect(initial != next)
+}
+
+@Test @MainActor func rollingWeekMovesBetweenTicksAndPausesOffscreen() async throws {
+    _ = NSApplication.shared
+    let week = UsageWindow(usedPercent: 1, durationMinutes: 10_080,
+                           resetsAt: Date().addingTimeInterval(604_800 * 0.999))
+    func content(frozen: Bool) -> some View {
+        RollingWeekPercentage(value: "99.9000%", window: frozen ? nil : week, fontSize: 34)
+            .frame(width: 280, height: 50)
+    }
+    let host = NSHostingView(rootView: content(frozen: false))
+    let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 280, height: 50),
+                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    panel.contentView = host
+    panel.center()
+    panel.level = .floating
+    panel.orderFrontRegardless()
+    defer { panel.orderOut(nil) }
+    func frame() async throws -> Data {
+        try await Task.sleep(for: .milliseconds(140))
+        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        return try #require(bitmap.representation(using: .png, properties: [:]))
+    }
+    let first = try await frame()
+    let second = try await frame()
+    #expect((first != second) == !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+    panel.orderOut(nil)
+    let hidden = try await frame()
+    let paused = try await frame()
+    #expect(hidden == paused)
+    panel.orderFrontRegardless()
+    let resumed = try await frame()
+    let moving = try await frame()
+    #expect((resumed != moving) == !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+    host.rootView = content(frozen: true)
+    let reduced = try await frame()
+    let still = try await frame()
+    #expect(reduced == still)
 }

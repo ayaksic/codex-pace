@@ -132,6 +132,14 @@ public final class PaceViewModel: ObservableObject {
 
     public let appBuildInfo: AppBuildInfo
 
+    var rollingWeekWindow: UsageWindow? {
+        guard timer != nil, plannedIdleSeconds == 0,
+              resetCountdownTarget == nil || resetCountdownTarget?.kind == .natural,
+              let week = effectiveWeeklyWindow ?? snapshot?.weeklyWindow,
+              week.resetsAt > now else { return nil }
+        return week
+    }
+
     private var timer: Timer?
     private var lastAttempt: Date?
     private var lastWeeklyUsageRemainingPercent: Double?

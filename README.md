@@ -58,7 +58,9 @@ Each bar spans the time between two readings. Hover to see the total credits and
 An orange bar shows the combined balance drop across a polling gap.
 When spending stops, an open Credit Consumption chart switches to Allowance Gauges.
 Allowance Gauges show usage left, time left, and the signed percentage-point gap from even pace.
-The needle moves more near zero and reaches either end at 25 points. Week left shows four decimal places in gauge views. When
+All three dials run from red on the left to green on the right. Overspending moves the pace needle left.
+The needle moves more near zero and reaches either end at 25 points.
+Week left rolls continuously to four decimal places while visible. With Reduce Motion enabled, it updates once per second. When
 allowance runs out, the pace gauge shows the reset countdown. The weekly step
 chart combines current-window readings from local session logs and recent app
 refreshes. It begins at the first available reading and ends at the latest

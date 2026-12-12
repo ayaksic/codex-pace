@@ -87,7 +87,7 @@ func visibleSpacingMatchesTheRequestedPairsAndGroups(large: Bool) throws {
             let x = Int((center + side * 22) * scale)
             let y = top + Int(26 * scale)
             let color = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB))
-            let green = index == 0 ? side > 0 : side < 0
+            let green = side > 0
             let difference = color.greenComponent - color.redComponent
             #expect(green ? difference > 0.2 : difference < -0.2)
         }

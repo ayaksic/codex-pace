@@ -49,13 +49,13 @@ struct AllowanceGaugeRow: View {
         if snapshot.weeklyWindow.usageRemainingPercent == 0 {
             let reset = model.weeklyResetTarget
             guard let reset, reset.date > model.now else {
-                return ("Stopped", "Awaiting reset", 1, PaceColors.secondary)
+                return ("Stopped", "Awaiting reset", 0, PaceColors.secondary)
             }
             let fields = model.remainingTimeFields(until: reset.date)
             let duration = if fields.days > 0 { "\(fields.days)d \(fields.hours)h" }
                 else { DurationDisplay(fields: fields, omitSecondsWithHours: true).compactText }
             let label = reset.kind == .manualEstimate ? "Est. reset in" : "Resets in"
-            return ("Stopped", "\(label) \(duration)", 1, PaceColors.secondary)
+            return ("Stopped", "\(label) \(duration)", 0, PaceColors.secondary)
         }
         guard let position = model.weeklyPositionPoints else {
             return (model.plannedIdleSeconds > 0 && model.activeTimeRemainingSeconds == 0
@@ -71,7 +71,7 @@ struct AllowanceGaugeRow: View {
     static func needlePosition(for points: Double) -> Double {
         // Give small gaps more travel while keeping ±25 points at the stops.
         let travel = asinh(points) / asinh(25.0)
-        return min(1, max(0, (1 - travel) / 2))
+        return min(1, max(0, (1 + travel) / 2))
     }
 
     private var timeText: String { model.allowanceTimeRemainingPercentageText(for: timeWindow) }
@@ -98,7 +98,7 @@ struct AllowanceGaugeRow: View {
             AllowanceGauge(value: timeText,
                            label: model.timeRemainingLabel,
                            style: .time(timeWindow.timeRemainingPercent(at: model.now)),
-                           scale: scale)
+                           scale: scale, rollingWeek: model.rollingWeekWindow)
             divider
             AllowanceGauge(value: reading.title, label: reading.detail,
                            style: .pace(reading.position, reading.color),
@@ -144,6 +144,7 @@ private struct AllowanceGauge: View {
     let label: String
     let style: Style
     let scale: CGFloat
+    var rollingWeek: UsageWindow? = nil
 
     var body: some View {
         VStack(spacing: 2 * scale) {
@@ -158,9 +159,8 @@ private struct AllowanceGauge: View {
                     $0.addArc(center: center, radius: radius, startAngle: .degrees(180),
                               endAngle: .degrees(360), clockwise: false)
                 }
-                let greenEnd: Double = if case .usage = style { 1 } else { 0 }
                 context.stroke(arc, with: .linearGradient(PaceColors.dialGradient,
-                    startPoint: point(greenEnd, radius: radius), endPoint: point(1 - greenEnd, radius: radius)),
+                    startPoint: point(1, radius: radius), endPoint: point(0, radius: radius)),
                     style: StrokeStyle(lineWidth: 2.5 * scale, lineCap: .round))
                 for tick in 0...6 {
                     let fraction = Double(tick) / 6
@@ -183,8 +183,7 @@ private struct AllowanceGauge: View {
             }
             .frame(height: 29 * scale)
             .accessibilityHidden(true)
-            Text(value)
-                .font(.system(size: 17 * scale, weight: .semibold).monospacedDigit())
+            RollingWeekPercentage(value: value, window: rollingWeek, fontSize: 17 * scale)
                 .frame(height: 20 * scale)
             Text(label.isEmpty ? " " : label)
                 .font(.system(size: 10 * scale, weight: .medium).monospacedDigit())

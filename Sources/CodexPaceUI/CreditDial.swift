@@ -1,4 +1,5 @@
 import AppKit
+import CodexPaceCore
 import CoreText
 import SwiftUI
 
@@ -151,6 +152,7 @@ struct CreditMetricCard<Context: View>: View {
     var runway: String? = nil
     var spacing: CGFloat = 2
     var opticalOffset: CGFloat = 1
+    var rollingWeek: UsageWindow? = nil
     @ViewBuilder let context: () -> Context
 
     var body: some View {
@@ -184,7 +186,7 @@ struct CreditMetricCard<Context: View>: View {
     }
 
     private var primaryValue: some View {
-        Text(value).font(.system(size: 18 * scale, weight: .semibold).monospacedDigit())
+        RollingWeekPercentage(value: value, window: rollingWeek, fontSize: 18 * scale)
     }
 
     private func changeColor(increased: Bool) -> Color {
