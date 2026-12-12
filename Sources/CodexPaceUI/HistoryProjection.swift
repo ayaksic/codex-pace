@@ -19,6 +19,9 @@ struct HistoryProjectionTrack {
     let origin: CGPoint
     let endpoint: CGPoint
 
+    var waypoints: [CGPoint] = []
+    var pathPoints: [CGPoint] { [origin] + waypoints + [bend, endpoint] }
+
     // On a shortened pacing window the seven-day Stop until date can fall
     // off the horizontal intersection. Mark its actual time on the pink line.
     var bend: CGPoint {
@@ -31,9 +34,9 @@ struct HistoryProjectionTrack {
             return tracks.map(\.projection)
         }
         let nearest = tracks.map { track in
-            (projection: track.projection, distance: min(
-                distance(from: point, to: track.origin, track.bend),
-                distance(from: point, to: track.bend, track.endpoint)))
+            let points = track.pathPoints
+            let closest = zip(points, points.dropFirst()).map { distance(from: point, to: $0, $1) }.min()
+            return (projection: track.projection, distance: closest ?? CGFloat.infinity)
         }.min { $0.distance < $1.distance }
         guard let nearest, nearest.distance <= 5 * scale else { return [] }
         return [nearest.projection]

@@ -6,6 +6,31 @@ import SwiftUI
 @main
 @MainActor
 struct CodexPacePreview {
+    private static func patternFixture(_ snapshot: PaceSnapshot) -> WeeklyUsageHistory {
+        var readings: [WeeklyUsageReading] = []
+        let now = snapshot.fetchedAt
+        let start = snapshot.weeklyWindow.startedAt
+        for week in (1...5).reversed() {
+            let reset = start.addingTimeInterval(-Double(week - 1) * 604800)
+            var balance = 100.0
+            for i in 0..<672 {
+                let date = reset.addingTimeInterval(Double(i - 672) * 900)
+                let hour = (i / 4) % 24
+                let rate = (15...20).contains(hour) ? 1.1 : hour < 7 ? 0.05 : 0.42
+                readings.append(WeeklyUsageReading(date: date, remainingPercent: balance.rounded(), resetsAt: reset))
+                balance = max(0, balance - rate / 4)
+            }
+        }
+        let elapsed = max(1, now.timeIntervalSince(start))
+        for i in 0...100 {
+            let fraction = Double(i) / 100
+            readings.append(WeeklyUsageReading(date: start.addingTimeInterval(elapsed * fraction),
+                remainingPercent: 100 - (snapshot.weeklyWindow.usedPercent * fraction).rounded(),
+                resetsAt: snapshot.weeklyWindow.resetsAt))
+        }
+        return WeeklyUsageHistory(readings: readings)
+    }
+
     static func main() throws {
         let arguments = Array(CommandLine.arguments.dropFirst())
         let outputPath = arguments.first(where: { !$0.hasPrefix("--") })
@@ -90,7 +115,9 @@ struct CodexPacePreview {
             accountID: spendsCredits ? "preview" : nil
         )
         let sampleHistory: WeeklyUsageHistory
-        if showsAllowance {
+        if arguments.contains("--ghost") || arguments.contains("--patterns") {
+            sampleHistory = patternFixture(snapshot)
+        } else if showsAllowance {
             let elapsed = now.timeIntervalSince(snapshot.weeklyWindow.startedAt)
             let observationEnd = usedPercent == 100 ? 0.58 : 0.93
             let remaining = [0.0, 0.15, 0.34, 0.45, 0.7, 0.84, 1.0]
@@ -145,6 +172,7 @@ struct CodexPacePreview {
             usageResetAlert: {},
             bankedResetWarning: { _, _ in }
         )
+        model.historyActiveHours = arguments.contains("--active-hours")
         if showsGaugeHistory {
             for (age, balance) in [(96.0, "62544.575"), (80.0, "62518.575"), (64.0, "62513.075"),
                                    (48.0, "62507.675"), (32.0, "62507.675")] {
@@ -180,6 +208,7 @@ struct CodexPacePreview {
                 BankedResetExpiryWarning(creditID: "preview-reset", expiresAt: now.addingTimeInterval(3_600), hoursRemaining: 1)
             ], dismiss: {}))
             : showsUsageResetAlert ? AnyView(UsageResetAlertView(dismiss: {}))
+            : arguments.contains("--patterns") ? AnyView(UsagePatternsView(history: sampleHistory, snapshot: snapshot, model: model))
             : AnyView(PaceMenuView(
             model: model,
             isLargeDisplay: .constant(isLargeDisplay),

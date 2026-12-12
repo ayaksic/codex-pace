@@ -18,6 +18,8 @@ public struct PaceMenuView: View {
     @State private var isShowingIdleEditor = false
     @State private var comparisonMode: PaceComparisonMode
     @State private var history: WeeklyUsageHistory?
+    @State private var comparison: HistoryComparison?
+    @State private var showsPatterns = false
     private let usesSessionLogs: Bool
     private let showsDisplaySizeControl: Bool
     private let popOutAction: (() -> Void)?
@@ -40,6 +42,9 @@ public struct PaceMenuView: View {
             ? .creditConsumption : showsWeeklyTimelineInitially ? .timeline : .bars)
         self._comparisonMode = State(initialValue: initialMode == .creditConsumption && model.creditsPerSecond == nil ? .allowance : initialMode)
         self._history = State(initialValue: fixedHistory)
+        if let fixedHistory, let window = model.snapshot?.weeklyWindow {
+            self._comparison = State(initialValue: HistoryComparison(history: fixedHistory, window: window))
+        }
         self.usesSessionLogs = fixedHistory == nil
         self.showsDisplaySizeControl = isLargeDisplay != nil
         self.popOutAction = popOutAction
@@ -66,9 +71,17 @@ public struct PaceMenuView: View {
                 guard usesSessionLogs, comparisonMode == .history || comparisonMode == .allowance else { return }
                 while !Task.isCancelled {
                     do {
-                        let updated = try await SessionHistoryReader.shared.load(asOf: model.now)
+                        let isHistory = comparisonMode == .history
+                        let reader = isHistory ? SessionHistoryReader.history : SessionHistoryReader.shared
+                        let updated = try await reader.load(asOf: model.now)
+                        try Task.checkCancellation()
+                        let window = model.snapshot?.weeklyWindow
+                        let aligned = await Task.detached(priority: .utility) {
+                            isHistory ? window.map { HistoryComparison(history: updated, window: $0) } : nil
+                        }.value
                         try Task.checkCancellation()
                         history = updated
+                        comparison = aligned
                         try await Task.sleep(for: .seconds(60))
                     } catch { return }
                 }
@@ -246,7 +259,31 @@ public struct PaceMenuView: View {
             .help("Update API credit balance and expiration")
             .accessibilityLabel("Update API credit balance")
             versionStatus(presentsBuildDetails: presentsBuildDetails)
-            Spacer(minLength: 8 * displayScale)
+            if comparisonMode == .history {
+                HStack(spacing: 4 * displayScale) {
+                    historyHoursControl
+                    Button { showsPatterns.toggle() } label: {
+                        Image(systemName: "chart.bar.xaxis")
+                            .font(.system(size: 11 * displayScale))
+                            .frame(width: 18 * displayScale, height: 15 * displayScale)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Usage patterns and next six hours")
+                    .accessibilityLabel("Usage patterns")
+                    .popover(isPresented: presentsBuildDetails ? $showsPatterns : .constant(false)) {
+                        if let snapshot = model.snapshot, let history {
+                            UsagePatternsView(history: history, snapshot: snapshot, model: model,
+                                              comparison: comparison?.reset == snapshot.weeklyWindow.resetsAt ? comparison : nil)
+                        } else {
+                            Text("Loading local readings…").padding()
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            } else {
+                Spacer(minLength: 8 * displayScale)
+            }
             if let countdown = model.nextRefreshCountdownFields {
                 Text(DurationDisplay(fields: countdown).compactText)
                     .font(Font.system(size: 11 * displayScale))
@@ -298,8 +335,9 @@ public struct PaceMenuView: View {
         if let current = model.currentCreditGauges {
             creditMetrics(current)
         } else {
-            AllowanceGaugeRow(snapshot: snapshot, model: model, scale: displayScale)
-                .help("\(model.paceText)\n\(model.paceBadgeHelp)")
+            let forecast = comparisonMode == .history ? model.activeForecast : nil
+            AllowanceGaugeRow(snapshot: snapshot, model: model, scale: displayScale, forecast: forecast)
+                .help(forecast?.help ?? "\(model.paceText)\n\(model.paceBadgeHelp)")
         }
     }
 
@@ -384,6 +422,28 @@ public struct PaceMenuView: View {
         }
     }
 
+    private var historyHoursControl: some View {
+        let active = model.historyActiveHours
+        let remaining = model.activeForecast?.remaining ?? model.activeTimeRemainingSeconds
+        let time = Duration.seconds(floor(remaining)).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+        return Button {
+            model.historyActiveHours.toggle()
+        } label: {
+            HStack(spacing: 3 * displayScale) {
+                Image(systemName: active ? "moon.fill" : "clock")
+                Text(active ? "Active hours" : "All hours")
+            }
+            .font(.system(size: PaceMenuLayout.historyLabelSize * displayScale, weight: .medium))
+            .frame(width: 82 * displayScale, height: 15 * displayScale)
+            .background(active ? Color.accentColor.opacity(0.22) : Color.primary.opacity(0.07), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(active ? "Active hours" : "All hours")
+        .accessibilityHint(active ? "Switch to all hours" : "Exclude 3 to 6:30 AM Eastern daily")
+        .help("\(time) left. Active hours skips 3:00–6:30 AM Eastern daily. Click for \(active ? "All hours" : "Active hours").")
+    }
+
     private var nextComparison: PaceComparisonMode {
         comparisonMode.next(spending: model.creditsPerSecond != nil)
     }
@@ -400,9 +460,10 @@ public struct PaceMenuView: View {
             window: weeklyWindow,
             at: model.now
         )
-        let chart = WeeklyHistoryChart(history: history, snapshot: snapshot,
-                                     model: model, scale: displayScale,
-                                     stopUntil: showsStopUntil ? model.stoppageEndsAt : nil)
+        let aligned = comparison?.reset == snapshot.weeklyWindow.resetsAt ? comparison : nil
+        let chart = WeeklyHistoryChart(history: comparisonMode == .history ? history : nil, snapshot: snapshot,
+                                      model: model, scale: displayScale,
+                                      stopUntil: showsStopUntil ? model.stoppageEndsAt : nil, comparison: aligned)
         let nextHelp = switch nextComparison {
         case .bars: "Show remaining usage and time bars"
         case .timeline: model.timelineDescription
@@ -458,15 +519,22 @@ public struct PaceMenuView: View {
                 durationValue(model.plannedIdleFields)
             } trailing: { EmptyView() }
             PaceColumns { detailLabel("Active time left") } middle: {
-                durationValue(model.activeTimeRemainingFields)
+                if comparisonMode == .history, let forecast = model.activeForecast {
+                    durationValue(model.remainingTimeFields(until: model.now.addingTimeInterval(forecast.remaining)))
+                } else {
+                    durationValue(model.activeTimeRemainingFields)
+                }
             } trailing: { EmptyView() }
         }
-        if runoutPrecedesStoppage(runout: model.projectedRunoutAt, stoppage: model.stoppageEndsAt) {
-            runoutRow
-            paceTimeRow
-        } else {
-            paceTimeRow
-            runoutRow
+        // Active History draws both projections on its own time scale.
+        if comparisonMode != .history || !model.historyActiveHours {
+            if runoutPrecedesStoppage(runout: model.projectedRunoutAt, stoppage: model.stoppageEndsAt) {
+                runoutRow
+                paceTimeRow
+            } else {
+                paceTimeRow
+                runoutRow
+            }
         }
         ForEach(model.visibleResetCountdownTargets, id: \.date) { target in
             PaceColumns { detailLabel(resetLabel(for: target.kind)) } middle: {

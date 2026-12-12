@@ -43,6 +43,14 @@ struct AllowanceGaugeRow: View {
     @ObservedObject var model: PaceViewModel
     let scale: CGFloat
 
+    var forecast: ActiveForecast? = nil
+
+    private var positionPoints: Double? {
+        if let forecast { return forecast.position }
+        return model.weeklyPositionPoints
+    }
+
+    private var timeLabel: String { forecast == nil ? model.timeRemainingLabel : "Active time left" }
     private var timeWindow: UsageWindow { model.effectiveWeeklyWindow ?? snapshot.weeklyWindow }
 
     private var pace: (title: String, detail: String, position: Double?, color: Color) {
@@ -57,8 +65,8 @@ struct AllowanceGaugeRow: View {
             let label = reset.kind == .manualEstimate ? "Est. reset in" : "Resets in"
             return ("Stopped", "\(label) \(duration)", 0, PaceColors.secondary)
         }
-        guard let position = model.weeklyPositionPoints else {
-            return (model.plannedIdleSeconds > 0 && model.activeTimeRemainingSeconds == 0
+        guard let position = positionPoints else {
+            return (forecast?.remaining == 0 || model.plannedIdleSeconds > 0 && model.activeTimeRemainingSeconds == 0
                     ? "No active time" : "Pace unavailable", "", nil, PaceColors.secondary)
         }
         if position == 0 { return ("0%", "On pace", 0.5, PaceColors.secondary) }
@@ -74,17 +82,20 @@ struct AllowanceGaugeRow: View {
         return min(1, max(0, (1 + travel) / 2))
     }
 
-    private var timeText: String { model.allowanceTimeRemainingPercentageText(for: timeWindow) }
+    private var timeText: String {
+        if let forecast { return UsageWindow.formattedTimeRemainingPercent(forecast.hours.percent(at: model.now)) }
+        return model.allowanceTimeRemainingPercentageText(for: timeWindow)
+    }
 
     var summary: String {
         let reading = pace
-        let description = model.weeklyPositionPoints.map { points in
+        let description = positionPoints.map { points in
             let direction = points > 0 ? "above" : "below"
             return points == 0 ? "On pace" :
                 "\(abs(points).formatted()) percentage points \(direction) even pace. \(reading.detail)"
         } ?? "\(reading.title). \(reading.detail)"
         return "\(snapshot.weeklyWindow.usageRemainingPercent.formatted()) percent usage left, "
-            + "\(timeText) \(model.timeRemainingLabel), "
+            + "\(timeText) \(timeLabel), "
             + description
     }
 
@@ -96,9 +107,9 @@ struct AllowanceGaugeRow: View {
                            label: "Usage left", style: .usage(usage), scale: scale)
             divider
             AllowanceGauge(value: timeText,
-                           label: model.timeRemainingLabel,
-                           style: .time(timeWindow.timeRemainingPercent(at: model.now)),
-                           scale: scale, rollingWeek: model.rollingWeekWindow)
+                           label: timeLabel,
+                           style: .time(forecast?.hours.percent(at: model.now) ?? timeWindow.timeRemainingPercent(at: model.now)),
+                           scale: scale, rollingWeek: forecast == nil ? model.rollingWeekWindow : nil)
             divider
             AllowanceGauge(value: reading.title, label: reading.detail,
                            style: .pace(reading.position, reading.color),

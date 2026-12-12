@@ -1,0 +1,136 @@
+import CodexPaceCore
+import Foundation
+
+private extension Array where Element == WeeklyUsageReading {
+    func firstIndex(onOrAfter date: Date, through limit: Int? = nil) -> Int {
+        var lo = 0, hi = limit ?? count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if self[mid].date < date { lo = mid + 1 } else { hi = mid }
+        }
+        return lo
+    }
+}
+
+/// Precompute once per log refresh, never on the dashboard's one-second clock.
+struct HistoryComparison: Sendable {
+    let reset: Date
+    let points: [WeeklyUsageReading]
+    let previousReset: Date?
+    private let ghostCount: Int
+
+    init(history: WeeklyUsageHistory, window: UsageWindow) {
+        reset = window.resetsAt
+        let previous = history.readings.last {
+            $0.date < window.startedAt && $0.resetsAt < window.resetsAt.addingTimeInterval(-1)
+                && $0.date < $0.resetsAt && $0.resetsAt.timeIntervalSince($0.date) <= 604801
+        }?.resetsAt
+        previousReset = previous
+        let alignedReadings: [WeeklyUsageReading] = history.readings.compactMap { reading in
+            if reading.matches(window: window) {
+                return reading.date >= window.startedAt ? reading : nil
+            }
+            guard let previous, reading.date < window.startedAt,
+                  abs(previous.timeIntervalSince(reading.resetsAt)) <= 1 else { return nil }
+            let aligned = reading.date.addingTimeInterval(window.resetsAt.timeIntervalSince(previous))
+            guard aligned >= window.startedAt, aligned <= window.resetsAt else { return nil }
+            return WeeklyUsageReading(date: aligned, remainingPercent: reading.remainingPercent, resetsAt: previous)
+        }
+        points = alignedReadings
+        ghostCount = alignedReadings.prefix { $0.resetsAt == previous }.count
+    }
+
+    /// Never interpolate through a gap. Equal bracketing observations allow an approximate match.
+    func ghost(at date: Date) -> Double? {
+        let i = points.firstIndex(onOrAfter: date, through: ghostCount)
+        guard i < ghostCount else { return nil }
+        let point = points[i]
+        if point.date == date { return point.remainingPercent }
+        guard i > 0, point.date.timeIntervalSince(points[i - 1].date) <= 6 * 3600,
+              points[i - 1].remainingPercent == point.remainingPercent else { return nil }
+        return point.remainingPercent
+    }
+}
+
+struct UsagePatterns {
+    struct Block {
+        let start: Date
+        let samples: Int
+        let sameWeekday: Bool
+        let typical: Double?
+        let budget: Double
+        var difference: Double? { typical.map { $0 - budget } }
+    }
+
+    static var eastern: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        return calendar
+    }
+
+    let blocks: [Block]
+    let recent: Double?
+    let recentTypical: Double?
+    let partial: Bool
+
+    init(history: WeeklyUsageHistory, snapshot: PaceSnapshot, deadline: Date, hours: ActiveHours?) {
+        let now = snapshot.fetchedAt
+        let calendar = Self.eastern
+        let readings = history.readings
+        partial = history.isPartial
+        func available(_ from: Date, _ to: Date) -> Double {
+            hours?.seconds(from: from, to: to) ?? max(0, to.timeIntervalSince(from))
+        }
+        let remaining = available(now, deadline)
+        let balance = snapshot.weeklyWindow.usageRemainingPercent
+        func block(_ start: Date, _ end: Date) -> Block {
+            var all: [Double] = []
+            var weekday: [Double] = []
+            for days in 1...35 {
+                guard let a = calendar.date(byAdding: .day, value: -days, to: start),
+                      let b = calendar.date(byAdding: .day, value: -days, to: end),
+                      b <= now, b.timeIntervalSince(a) == end.timeIntervalSince(start),
+                      let used = Self.consumption(readings, from: a, to: b) else { continue }
+                all.append(used)
+                if days.isMultiple(of: 7) { weekday.append(used) }
+            }
+            let matched = weekday.count >= 3
+            let values = (matched ? weekday : all).sorted()
+            let n = values.count
+            let median = n >= 3 ? (values[n / 2] + values[(n - 1) / 2]) / 2 : nil
+            let budget = remaining > 0 ? balance * available(start, end) / remaining : 0
+            return Block(start: start, samples: n, sameWeekday: matched, typical: median, budget: budget)
+        }
+        let earlier = now.addingTimeInterval(-10800)
+        recent = earlier >= snapshot.weeklyWindow.startedAt
+            ? Self.consumption(readings, from: earlier, to: now, window: snapshot.weeklyWindow) : nil
+        recentTypical = block(earlier, now).typical
+        blocks = (0..<8).compactMap { index in
+            let start = now.addingTimeInterval(Double(index) * 10800)
+            let end = start.addingTimeInterval(10800)
+            guard balance > 0, remaining > 0, end <= deadline else { return nil }
+            return block(start, end)
+        }
+    }
+
+    /// Use actual balance changes, one sample per day regardless of polling frequency.
+    static func consumption(_ readings: [WeeklyUsageReading], from start: Date, to end: Date,
+                            window: UsageWindow? = nil) -> Double? {
+        let lo = readings.firstIndex(onOrAfter: start)
+        guard lo < readings.count else { return nil }
+        let first = readings[lo]
+        guard first.date.timeIntervalSince(start) <= 900, first.remainingPercent > 0,
+              window.map({ first.matches(window: $0) }) ?? true else { return nil }
+        var last = first
+        for point in readings.dropFirst(lo + 1) {
+            if point.date > end { break }
+            guard abs(point.resetsAt.timeIntervalSince(first.resetsAt)) <= 1,
+                  point.date.timeIntervalSince(last.date) <= 2700,
+                  point.remainingPercent <= last.remainingPercent,
+                  point.remainingPercent > 0 else { return nil }
+            last = point
+        }
+        guard end.timeIntervalSince(last.date) <= 900, last.date <= first.resetsAt else { return nil }
+        return first.remainingPercent - last.remainingPercent
+    }
+}

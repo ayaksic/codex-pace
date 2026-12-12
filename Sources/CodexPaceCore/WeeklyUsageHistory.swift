@@ -32,6 +32,8 @@ public struct WeeklyUsageHistory: Sendable {
 /// so select rollouts by modification time rather than their creation directory.
 public actor SessionHistoryReader {
     public static let shared = SessionHistoryReader()
+    public static let history = SessionHistoryReader(lookbackDays: 36)
+    private let lookbackDays: Int
     private let codexHome: URL
     private struct FileIndex {
         let inode: UInt64
@@ -42,14 +44,15 @@ public actor SessionHistoryReader {
     }
     private var files: [URL: FileIndex] = [:]
 
-    public init(codexHome: URL? = nil) {
+    public init(codexHome: URL? = nil, lookbackDays: Int = 7) {
+        self.lookbackDays = lookbackDays
         self.codexHome = codexHome ?? ProcessInfo.processInfo.environment["CODEX_HOME"].flatMap {
             $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true)
         } ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
     }
 
     public func load(asOf now: Date) throws -> WeeklyUsageHistory {
-        let cutoff = now.addingTimeInterval(-7 * 86_400)
+        let cutoff = now.addingTimeInterval(-Double(lookbackDays) * 86_400)
         let manager = FileManager.default
         var partial = false
         let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey]

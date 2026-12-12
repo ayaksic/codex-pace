@@ -20,7 +20,9 @@ public enum PaceComparisonMode {
 
 struct WeeklyHistoryChart: View {
     let history: WeeklyUsageHistory?
+    let comparison: HistoryComparison?
     let snapshot: PaceSnapshot
+    let forecast: ActiveForecast?
     let stoppingTime: Date
     let now: Date
     let scale: CGFloat
@@ -32,14 +34,22 @@ struct WeeklyHistoryChart: View {
     private let countdownDate: Date?
 
     init(history: WeeklyUsageHistory?, snapshot: PaceSnapshot, model: PaceViewModel, scale: CGFloat,
-         stopUntil: Date? = nil) {
+         stopUntil: Date? = nil, comparison: HistoryComparison? = nil) {
+        self.comparison = comparison ?? history.map { HistoryComparison(history: $0, window: snapshot.weeklyWindow) }
         self.history = history
         self.snapshot = snapshot
         self.scale = scale
-        self.stopUntil = stopUntil
+        forecast = model.activeForecast
         now = model.now
-        hourlyRates = model.hourlyRates
-        runoutAt = model.projectedRunoutAt
+        if let forecast {
+            self.stopUntil = forecast.stop
+            hourlyRates = forecast.rates
+            runoutAt = forecast.runout
+        } else {
+            self.stopUntil = stopUntil
+            hourlyRates = model.hourlyRates
+            runoutAt = model.projectedRunoutAt
+        }
         reset = model.weeklyResetTarget ?? ResetCountdownTarget(date: snapshot.weeklyWindow.resetsAt, kind: .natural)
         pacingTarget = model.resetCountdownTarget ?? reset
         countdownDate = model.visibleResetCountdownTargets.first?.date
@@ -74,7 +84,7 @@ struct WeeklyHistoryChart: View {
     }
 
     func evenPacePercent(at date: Date) -> Double {
-        snapshot.weeklyWindow.evenPacePercent(at: date, stoppingAt: stoppingTime)
+        forecast?.hours.percent(at: date) ?? snapshot.weeklyWindow.evenPacePercent(at: date, stoppingAt: stoppingTime)
     }
 
     private var evenPaceText: String {
@@ -85,12 +95,10 @@ struct WeeklyHistoryChart: View {
         max(reset.date, snapshot.fetchedAt, now)
     }
     private var start: Date {
-        let fullWeekStart = end.addingTimeInterval(-Double(snapshot.weeklyWindow.durationMinutes) * 60)
-        return min(fullWeekStart, history?.readings.first?.date ?? end, snapshot.weeklyWindow.startedAt)
+        snapshot.weeklyWindow.startedAt
     }
     private var readings: [WeeklyUsageReading] {
-        let interval = start...end
-        return history?.readings.filter { interval.contains($0.date) } ?? []
+        comparison?.points ?? []
     }
 
     static func dayTicks(from start: Date, through end: Date, calendar: Calendar) -> [(date: Date, isLabeled: Bool)] {
@@ -129,6 +137,11 @@ struct WeeklyHistoryChart: View {
                     context.draw(Text(text).font(tickFont).foregroundColor(color),
                                  at: point, anchor: anchor)
                 }
+                for pause in forecast?.hours.breaks ?? [] where pause.end > now {
+                    let left = x(max(now, pause.start))
+                    let band = CGRect(x: left, y: chart.minY, width: x(pause.end) - left, height: chart.height)
+                    context.fill(Path(band), with: .color(.secondary.opacity(0.14)))
+                }
                 if let idlePeriod {
                     let from = max(chart.minX, x(idlePeriod.start))
                     let to = x(idlePeriod.end)
@@ -153,8 +166,13 @@ struct WeeklyHistoryChart: View {
                 if windowStart <= end {
                     let marker = x(windowStart)
                     let deadline = max(windowStart, stoppingTime)
-                    line(CGPoint(x: marker, y: y(evenPacePercent(at: windowStart))),
-                         CGPoint(x: x(deadline), y: y(0)), PaceColors.time, dashed: true)
+                    let turns = forecast?.hours.boundaries(from: windowStart, to: deadline) ?? []
+                    var previous = CGPoint(x: marker, y: y(evenPacePercent(at: windowStart)))
+                    for date in turns + [deadline] {
+                        let next = CGPoint(x: x(date), y: y(evenPacePercent(at: date)))
+                        line(previous, next, PaceColors.time, dashed: true)
+                        previous = next
+                    }
                     if deadline < pacingTarget.date {
                         line(CGPoint(x: x(deadline), y: y(0)), CGPoint(x: x(pacingTarget.date), y: y(0)),
                              PaceColors.time, dashed: true)
@@ -166,7 +184,7 @@ struct WeeklyHistoryChart: View {
                 }
                 var current = Path()
                 var other = Path()
-                for point in points {
+                for point in points where point.date <= end {
                     let rect = CGRect(x: x(point.date) - scale, y: y(point.remainingPercent) - scale,
                                       width: 2 * scale, height: 2 * scale)
                     if point.matches(window: snapshot.weeklyWindow) {
@@ -176,6 +194,13 @@ struct WeeklyHistoryChart: View {
                     }
                 }
                 context.fill(other, with: .color(PaceColors.secondary))
+                if let matched = comparison?.ghost(at: snapshot.fetchedAt) {
+                    let center = CGPoint(x: x(snapshot.fetchedAt), y: y(matched))
+                    let bottom = CGPoint(x: center.x, y: y(snapshot.weeklyWindow.usageRemainingPercent))
+                    line(center, bottom, PaceColors.secondary, dashed: true)
+                    context.fill(Path(CGRect(x: center.x - 2 * scale, y: center.y - 2 * scale,
+                                             width: 4 * scale, height: 4 * scale)), with: .color(PaceColors.secondary))
+                }
                 context.fill(current, with: .color(PaceColors.usage))
                 if snapshot.fetchedAt >= start {
                     let percent = snapshot.weeklyWindow.usageRemainingPercent
@@ -187,7 +212,11 @@ struct WeeklyHistoryChart: View {
                     }
                     let tracks = projectionTracks(in: chart, start: start, duration: duration)
                     for track in tracks {
-                        line(track.origin, track.bend, PaceColors.usage, dashed: true)
+                        var previous = track.origin
+                        for next in track.waypoints + [track.bend] {
+                            line(previous, next, PaceColors.usage, dashed: true)
+                            previous = next
+                        }
                         if track.bend != track.endpoint {
                             line(track.bend, track.endpoint, PaceColors.time, dashed: true)
                         }
@@ -301,7 +330,15 @@ struct WeeklyHistoryChart: View {
         let origin = point(snapshot.fetchedAt, snapshot.weeklyWindow.usageRemainingPercent)
         return projections.map { projection in
             let percent = projection.kind == .runout ? 0 : evenPacePercent(at: projection.date)
-            return HistoryProjectionTrack(projection: projection, origin: origin, endpoint: point(projection.date, percent))
+            var track = HistoryProjectionTrack(projection: projection, origin: origin, endpoint: point(projection.date, percent))
+            if projection.kind == .runout, let forecast, let rates = forecast.rates {
+                let from = snapshot.fetchedAt
+                track.waypoints = forecast.hours.boundaries(from: from, to: projection.date).map { date in
+                    let used = rates.recentPerHour * forecast.hours.seconds(from: from, to: date) / 3600
+                    return point(date, snapshot.weeklyWindow.usageRemainingPercent - used)
+                }
+            }
+            return track
         }
     }
 
@@ -330,10 +367,16 @@ struct WeeklyHistoryChart: View {
         .foregroundStyle(color)
     }
 
+    private var ghostLabel: String {
+        guard comparison?.previousReset != nil else { return "No ghost" }
+        guard let value = comparison?.ghost(at: snapshot.fetchedAt) else { return "Ghost —" }
+        return "Ghost ≈\(Int(value.rounded()))%"
+    }
+
     private var legendKeys: some View {
         HStack(spacing: 5 * scale) {
             Text("History").fontWeight(.medium)
-            legendKey("Previous", symbol: "square.fill", color: PaceColors.secondary)
+            legendKey(ghostLabel, symbol: "square.fill", color: PaceColors.secondary)
             legendKey("Current \(Int(snapshot.weeklyWindow.usageRemainingPercent.rounded()))%", symbol: "circle.fill", color: PaceColors.usage)
             legendKey("Even pace \(evenPaceText)", symbol: "line.diagonal", color: PaceColors.time)
         }
@@ -372,9 +415,11 @@ struct WeeklyHistoryChart: View {
         let points = readings
         let summary = status(hasReadings: !points.isEmpty) ?? "\(points.count) local readings."
         var description = "\(summary) \(Int(snapshot.weeklyWindow.usageRemainingPercent.rounded()))% remaining at the latest refresh."
+        description += " \(ghostLabel) at the same elapsed time in the previous observed period."
         if now >= snapshot.weeklyWindow.startedAt {
             description += " Even pace: \(evenPaceText)."
         }
+        if forecast != nil { description += " Active hours exclude 3 to 6:30 AM Eastern daily." }
         if let idlePeriod {
             description += " Planned idle from \(timestamp(idlePeriod.start)) to \(timestamp(idlePeriod.end))."
         }

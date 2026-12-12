@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.20.0 — 2026-12-12
+
+- Overlay the preceding observed allowance period on the current week in History. Compare both balances at the same elapsed time.
+- Add Usage patterns to the History toolbar with three-hour budget comparisons and a six-hour estimate based on local readings.
+- Add a remembered All hours / Active hours switch to History. Active hours skips 3:00–6:30 AM Eastern daily in the pace line, gauges and projections.
+
 ## 2.19.2 — 2026-12-12
 
 - Extend the History plot to the right edge, move the current percentage into the legend, lighten chart labels and give countdown rows more space.

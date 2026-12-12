@@ -89,6 +89,18 @@ public final class PaceViewModel: ObservableObject {
     @Published var syncConflicts: [SettingConflict] = []
     private(set) var settingsSync: PaceSettingsSync?
     private var sharedReminderAt: Date?
+    @Published public var historyActiveHours: Bool {
+        didSet { defaults.set(historyActiveHours, forKey: "historyActiveHours") }
+    }
+
+    var activeForecast: ActiveForecast? {
+        guard historyActiveHours, let snapshot, let deadline = plannedStoppingTime else { return nil }
+        let hours = ActiveHours(start: min(snapshot.weeklyWindow.startedAt, snapshot.fetchedAt), deadline: deadline)
+        return ActiveForecast(hours: hours, snapshot: snapshot, now: now, fresh: hasCurrentUsageReading,
+                              recent: hourlyRates?.recentPerHour,
+                              allowsStop: resetCountdownTarget?.kind != .bankedResetExpiry)
+    }
+
     private static let idlePlanKey = "plannedIdleTime"
     @Published private var idlePlan: IdlePlan?
     private struct UsageResetReading: Codable {
@@ -183,6 +195,7 @@ public final class PaceViewModel: ObservableObject {
         self.snapshot = snapshot
         self.now = now
         self.defaults = defaults
+        self.historyActiveHours = defaults.bool(forKey: "historyActiveHours")
         self.idlePlan = defaults.data(forKey: Self.idlePlanKey)
             .flatMap { try? JSONDecoder().decode(IdlePlan.self, from: $0) }
         self.appBuildInfo = appBuildInfo

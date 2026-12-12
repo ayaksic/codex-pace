@@ -613,27 +613,30 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
                            resetsAt: reset.addingTimeInterval(-604800)),
         WeeklyUsageReading(date: now, remainingPercent: 97, resetsAt: reset)
     ])
-    for size in [CGSize(width: 1845, height: 1039), CGSize(width: 932, height: 524)] {
-        let host = NSHostingView(rootView: PaceMenuView(model: model, isLargeDisplay: .constant(true),
-            maximumHeight: size.height, displayScale: size.width / PaceMenuLayout.width,
-            initialComparison: .history, fixedHistory: history)
-            .environment(\.colorScheme, .dark).background(Color(white: 0.15)))
-        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .resizable],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.contentView = host
-        window.setContentSize(size)
-        host.layoutSubtreeIfNeeded()
-        let scroll = try #require(findScrollView(in: host))
-        let document = try #require(scroll.documentView)
-        #expect(abs(document.frame.height - size.height) <= 1)
-        #expect(scroll.verticalScroller?.isEnabled != true)
-        if let directory = ProcessInfo.processInfo.environment["CODEX_PACE_RESIZE_RENDER_DIRECTORY"] {
-            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-            host.cacheDisplay(in: host.bounds, to: bitmap)
-            try bitmap.representation(using: .png, properties: [:])?.write(to:
-                URL(fileURLWithPath: directory).appendingPathComponent("history-\(Int(size.height)).png"))
+    for active in [false, true] {
+        model.historyActiveHours = active
+        for size in [CGSize(width: 1845, height: 1039), CGSize(width: 932, height: 524)] {
+            let host = NSHostingView(rootView: PaceMenuView(model: model, isLargeDisplay: .constant(true),
+                maximumHeight: size.height, displayScale: size.width / PaceMenuLayout.width,
+                initialComparison: .history, fixedHistory: history)
+                .environment(\.colorScheme, .dark).background(Color(white: 0.15)))
+            let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .resizable],
+                                  backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView = host
+            window.setContentSize(size)
+            host.layoutSubtreeIfNeeded()
+            let scroll = try #require(findScrollView(in: host))
+            let document = try #require(scroll.documentView)
+            #expect(abs(document.frame.height - size.height) <= 1)
+            #expect(scroll.verticalScroller?.isEnabled != true)
+            if let directory = ProcessInfo.processInfo.environment["CODEX_PACE_RESIZE_RENDER_DIRECTORY"] {
+                let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+                try bitmap.representation(using: .png, properties: [:])?.write(to:
+                    URL(fileURLWithPath: directory).appendingPathComponent("history-\(active ? "active-" : "")\(Int(size.height)).png"))
+            }
         }
     }
 }

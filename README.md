@@ -65,14 +65,17 @@ allowance runs out, the pace gauge shows the reset countdown. The weekly step
 chart combines current-window readings from local session logs and recent app
 refreshes. It begins at the first available reading and ends at the latest
 refresh. Click the gauges or chart to return to Bars.
+History defaults to **All hours**. Choose **Active hours** to exclude 3:00–6:30 AM Eastern daily. This Mac remembers the selection for History only. Shading marks upcoming quiet hours. The even-pace line and gauges use the active portion of the full pacing window. Remaining divides the latest balance by the active hours ahead. Runout pauses during quiet hours and Stop until marks where the even-pace line reaches the current balance. The gauge tooltip shows the immediate reduction needed at the measured recent rate. Actual readings, Recent, the reset and other views stay unchanged. Planned idle still cuts off the end of the window, so overlapping hours count only once.
+
 History plots weekly allowance readings from this Mac’s Codex session logs as dots.
-Blue dots match the current reported reset time, and gray squares show other local
-windows. The larger blue dot marks the latest app reading. The dashed Even pace line shows how much allowance would remain with steady use.
+Blue dots show the current period. Gray squares overlay the previous observed period, aligned by elapsed time from each reported weekly start. Only the previous observed period is used, including when an early reset interrupted it. Ghost shows the prior balance at the same elapsed time when a reading matches or two equal readings bracket it within six hours. A dash indicates an unknown value. The larger blue dot marks the latest app reading. The dashed Even pace line shows how much allowance would remain with steady use.
 It starts at 100% when the current window opens and reaches 0% at the pacing deadline minus planned idle time.
 History extends to the reported or estimated reset. It shades the final idle period before the pacing deadline and labels runout and reset on the date axis. An earlier banked reset expiration is marked separately. The dashed blue projection reaches zero at **Run out at**. The horizontal blue projection shows a pause at the current allowance. A pink-ringed dot marks **Stop until** on the even-pace line.
 Hover over either path for its timestamp and countdown, or the current blue dot for both. Recent and Remaining use a percent sign with a small **h** in place of its lower ring for percent per hour. Recent rounds to a whole number and shows **<1** with that symbol for positive rates below one. Hover over Recent for the more precise rate.
 The separate **Run out at** and **Stop until** rows appear only in Bars and Timeline.
-The header shows active time remaining as a percentage of a full seven-day week.
+The bar chart button beside the hours switch opens **Usage patterns**. Each row compares a three-hour block starting from the latest refresh against a proportional share of the remaining allowance. Active hours excludes quiet time from the budget only. Positive differences mean historical consumption exceeded that budget. The next six hours add the first two medians and budgets. Advice uses a half-point margin. The last three hours appear when both a current measurement and historical median are available.
+
+History indexes 36 days locally to compare the same Eastern times over five weeks. Each day contributes one observed balance change. Three or more matches for the same weekday take priority. Otherwise the median uses all matching days, with a minimum of three. Each endpoint needs an observation within 15 minutes inside the block. Gaps over 45 minutes, depleted balances, increases in remaining allowance, reset crossings and unequal DST durations disqualify a sample. These estimates describe observed activity. Offline gaps do not count as zero usage.
 Gaps indicate missing observations. Session logs do not identify the account for
 each reading, so the chart groups readings by reset time. Active and archived session logs are read locally
 while History or Allowance Gauges is open. The index stays in memory.

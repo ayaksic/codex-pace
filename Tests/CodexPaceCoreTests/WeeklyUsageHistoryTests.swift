@@ -33,6 +33,8 @@ import Testing
     let initial = try await reader.load(asOf: now)
     #expect(initial.readings.map(\.remainingPercent) == [88])
     #expect(!initial.isPartial)
+    let longer = SessionHistoryReader(codexHome: root, lookbackDays: 36)
+    #expect(try await longer.load(asOf: now).readings.map(\.remainingPercent) == [1, 88])
     let handle = try FileHandle(forWritingTo: url)
     try handle.seekToEnd()
     try handle.write(contentsOf: another.dropFirst(12) + Data([10]))
