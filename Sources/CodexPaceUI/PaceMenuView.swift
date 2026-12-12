@@ -38,7 +38,7 @@ public struct PaceMenuView: View {
         self._isLargeDisplay = isLargeDisplay ?? .constant(false)
         let initialMode = initialComparison ?? (model.creditsPerSecond != nil
             ? .creditConsumption : showsWeeklyTimelineInitially ? .timeline : .bars)
-        self._comparisonMode = State(initialValue: initialMode)
+        self._comparisonMode = State(initialValue: initialMode == .creditConsumption && model.creditsPerSecond == nil ? .allowance : initialMode)
         self._history = State(initialValue: fixedHistory)
         self.usesSessionLogs = fixedHistory == nil
         self.showsDisplaySizeControl = isLargeDisplay != nil
@@ -56,7 +56,11 @@ public struct PaceMenuView: View {
                 }
             }
             .onChange(of: model.creditsPerSecond != nil) { spending in
-                if spending && comparisonMode != .allowance { comparisonMode = .creditConsumption }
+                if spending && comparisonMode != .allowance {
+                    comparisonMode = .creditConsumption
+                } else if !spending && comparisonMode == .creditConsumption {
+                    comparisonMode = .allowance
+                }
             }
             .task(id: comparisonMode) {
                 guard usesSessionLogs, comparisonMode == .history || comparisonMode == .allowance else { return }
@@ -362,7 +366,9 @@ public struct PaceMenuView: View {
     @ViewBuilder private func comparison(_ snapshot: PaceSnapshot) -> some View {
         if comparisonMode == .upcomingDates {
             let schedule = UpcomingDateSchedule(model: model)
-            UpcomingDatesChart(schedule: schedule, scale: displayScale, advance: advanceComparison) {
+            UpcomingDatesChart(schedule: schedule, scale: displayScale,
+                               nextHint: nextComparison == .allowance ? "Show allowance gauges" : "Show credit consumption",
+                               advance: advanceComparison) {
                 APICreditPanel.shared.show(model: model)
             }
             .padding(.horizontal, PaceMenuLayout.barInset * displayScale)
@@ -377,9 +383,13 @@ public struct PaceMenuView: View {
         }
     }
 
+    private var nextComparison: PaceComparisonMode {
+        comparisonMode.next(spending: model.creditsPerSecond != nil)
+    }
+
     private func advanceComparison() {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
-            comparisonMode = comparisonMode.next
+            comparisonMode = nextComparison
         }
     }
 
@@ -392,7 +402,7 @@ public struct PaceMenuView: View {
         let chart = WeeklyHistoryChart(history: history, snapshot: snapshot,
                                      model: model, scale: displayScale,
                                      stopUntil: showsStopUntil ? model.stoppageEndsAt : nil)
-        let nextHelp = switch comparisonMode.next {
+        let nextHelp = switch nextComparison {
         case .bars: "Show remaining usage and time bars"
         case .timeline: model.timelineDescription
         case .history: "Show weekly usage history"

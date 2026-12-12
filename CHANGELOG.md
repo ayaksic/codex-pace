@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.18.6 — 2026-12-12
+
+- Lead with the signed pace gap and show “Slow down” below it when allowance is behind. Make small gaps easier to see on the dial.
+- Show four decimal places for Week left in gauge views.
+- Skip Credit Consumption when spending is inactive and switch to Allowance Gauges if spending stops while the chart is open.
+
 ## 2.18.5 — 2026-12-11
 
 - Match the 1m credit dial’s reading, peak, and change indicator to the precision of the 15s and 10m dials.

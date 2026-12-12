@@ -361,7 +361,7 @@ func nativeHostedContentResizesWhenResetRowsArrive(menuPanel: Bool) throws {
     #expect(document.frame.height > scroll.contentSize.height)
     #expect(scroll.verticalScroller?.isEnabled == true)
 
-    #expect(model.allowanceTimeRemainingPercentageText(for: week) == "42.857%")
+    #expect(model.allowanceTimeRemainingPercentageText(for: week) == "42.8571%")
     for viewport in [referenceSize, CGSize(width: referenceSize.width, height: 500),
                      CGSize(width: 1845, height: 1039)] {
         let allowance = NSHostingView(rootView: PaceMenuView(model: model, isLargeDisplay: .constant(true),
@@ -494,12 +494,13 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
 }
 
 @Test func comparisonCyclesThroughAllSixViews() {
-    #expect(PaceComparisonMode.bars.next == .timeline)
-    #expect(PaceComparisonMode.timeline.next == .history)
-    #expect(PaceComparisonMode.history.next == .upcomingDates)
-    #expect(PaceComparisonMode.upcomingDates.next == .creditConsumption)
-    #expect(PaceComparisonMode.creditConsumption.next == .allowance)
-    #expect(PaceComparisonMode.allowance.next == .bars)
+    #expect(PaceComparisonMode.upcomingDates.next(spending: false) == .allowance)
+    #expect(PaceComparisonMode.bars.next(spending: true) == .timeline)
+    #expect(PaceComparisonMode.timeline.next(spending: true) == .history)
+    #expect(PaceComparisonMode.history.next(spending: true) == .upcomingDates)
+    #expect(PaceComparisonMode.upcomingDates.next(spending: true) == .creditConsumption)
+    #expect(PaceComparisonMode.creditConsumption.next(spending: true) == .allowance)
+    #expect(PaceComparisonMode.allowance.next(spending: true) == .bars)
 }
 
 @Test @MainActor func historyLabelsTheFirstMiddleAndLastMidnightTicks() throws {

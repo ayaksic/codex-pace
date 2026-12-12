@@ -297,6 +297,10 @@ private func creditReading(
     record("110", 60)
     record("109", 75)
     #expect(host.fittingSize.height == creditChartHeight)
+    record("120", 90)
+    #expect(model.creditsPerSecond == nil)
+    #expect(host.fittingSize.height == referenceHeight(.allowance))
+    #expect(referenceHeight(.creditConsumption) == referenceHeight(.allowance))
 }
 
 @Test func creditComparisonUsesTheDisplayedPrecision() {
@@ -544,7 +548,7 @@ func oneBadCreditReadingPreservesHistoryAcrossRelaunch(outlier: PaceSnapshot) th
     record("48087.25", 15)
     #expect(model.menuBarText == "48,087")
     #expect(model.timeRemainingLabel == "Week left")
-    #expect(model.creditCardTimeRemainingPercentageText == "0.593%")
+    #expect(model.creditCardTimeRemainingPercentageText == "0.5928%")
     #expect(model.timeRemainingPercentageText == "0.59%")
     #expect(model.menuBarLabel.accessibilityLabel == "48,087 Codex credits remaining")
     record("48086.499", 30)

@@ -59,3 +59,35 @@ import Testing
         #expect(abs(hubCenter - valueCenter) <= 2, "Standalone \(value) must align with the blue hub.")
     }
 }
+
+@Test @MainActor func paceNeedleShowsSmallGapsAndPreservesBothStops() {
+    let position = AllowanceGaugeRow.needlePosition(for:)
+    #expect(position(0) == 0.5)
+    #expect((0.59...0.62).contains(position(-0.9)))
+    #expect(abs(position(0.9) + position(-0.9) - 1) < 0.00001)
+    #expect(position(-5) > position(-0.9))
+    #expect(position(-25) == 1)
+    #expect(position(30) == 0)
+}
+
+@Test @MainActor func gaugeWeekPreservesTrailingZerosWithAllowanceRemaining() throws {
+    let suite = "AllowanceDisplayTests.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let week = UsageWindow(usedPercent: 1, durationMinutes: 10_080,
+                           resetsAt: now.addingTimeInterval(604_800 * 0.999))
+    let snapshot = PaceSnapshot(weeklyWindow: week, fetchedAt: now)
+    let model = PaceViewModel(snapshot: snapshot, now: now, pollingEnabled: false, defaults: defaults)
+    let row = AllowanceGaugeRow(snapshot: snapshot, model: model, scale: 1)
+    #expect(row.summary.contains("99.9000% Week left"))
+    #expect(row.summary.contains("0.9 percentage points below even pace. Slow down"))
+    let renderer = ImageRenderer(content: row.frame(width: PaceMenuLayout.width - 26)
+        .environment(\.colorScheme, .dark).background(Color(white: 0.15)))
+    renderer.scale = 3
+    let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+    #expect(bitmap.pixelsHigh == 71 * 3)
+    if let path = ProcessInfo.processInfo.environment["PACE_GAUGE_PREVIEW"] {
+        try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
+}

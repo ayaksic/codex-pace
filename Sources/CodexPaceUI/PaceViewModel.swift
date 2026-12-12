@@ -426,7 +426,7 @@ public final class PaceViewModel: ObservableObject {
     }
 
     func allowanceTimeRemainingPercentageText(for weeklyWindow: UsageWindow) -> String {
-        if weeklyWindow.usageRemainingPercent == 0, plannedIdleSeconds == 0,
+        if plannedIdleSeconds == 0,
            resetCountdownTarget == nil || resetCountdownTarget?.kind == .natural {
             return preciseTimeRemainingPercentageText(weeklyWindow)
         }
@@ -441,7 +441,7 @@ public final class PaceViewModel: ObservableObject {
 
     private func preciseTimeRemainingPercentageText(_ weeklyWindow: UsageWindow) -> String {
         weeklyWindow.timeRemainingPercent(at: now).formatted(
-            .number.precision(.fractionLength(3)).locale(Locale(identifier: "en_US_POSIX"))
+            .number.precision(.fractionLength(4)).locale(Locale(identifier: "en_US_POSIX"))
         ) + "%"
     }
 

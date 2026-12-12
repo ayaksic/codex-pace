@@ -6,12 +6,12 @@ public enum PaceComparisonMode {
 
     var showsProjectionRows: Bool { self == .bars || self == .timeline }
 
-    var next: Self {
+    func next(spending: Bool) -> Self {
         switch self {
         case .bars: .timeline
         case .timeline: .history
         case .history: .upcomingDates
-        case .upcomingDates: .creditConsumption
+        case .upcomingDates: spending ? .creditConsumption : .allowance
         case .creditConsumption: .allowance
         case .allowance: .bars
         }

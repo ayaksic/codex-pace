@@ -61,23 +61,31 @@ struct AllowanceGaugeRow: View {
             return (model.plannedIdleSeconds > 0 && model.activeTimeRemainingSeconds == 0
                     ? "No active time" : "Pace unavailable", "", nil, PaceColors.secondary)
         }
-        if position == 0 { return ("On pace", "Even pace", 0.5, PaceColors.secondary) }
+        if position == 0 { return ("0%", "On pace", 0.5, PaceColors.secondary) }
         let ahead = position > 0
-        let gap = abs(position).formatted(.number.precision(.fractionLength(0...1)))
-        // The midpoint is even pace. A 25-point gap in either direction reaches the end.
-        let needle = min(1, max(0, 0.5 - position / 50))
-        return (ahead ? "Room to spend" : "Below even pace",
-                "\(gap) pp \(ahead ? "above" : "below") even pace", needle,
-                ahead ? PaceColors.success : PaceColors.warning)
+        let gap = position.formatted(.number.sign(strategy: .always()).precision(.fractionLength(0...1)))
+        return (gap + "%", ahead ? "Room to spend" : "Slow down",
+                Self.needlePosition(for: position), ahead ? PaceColors.success : PaceColors.warning)
+    }
+
+    static func needlePosition(for points: Double) -> Double {
+        // Give small gaps more travel while keeping ±25 points at the stops.
+        let travel = asinh(points) / asinh(25.0)
+        return min(1, max(0, (1 - travel) / 2))
     }
 
     private var timeText: String { model.allowanceTimeRemainingPercentageText(for: timeWindow) }
 
     var summary: String {
         let reading = pace
+        let description = model.weeklyPositionPoints.map { points in
+            let direction = points > 0 ? "above" : "below"
+            return points == 0 ? "On pace" :
+                "\(abs(points).formatted()) percentage points \(direction) even pace. \(reading.detail)"
+        } ?? "\(reading.title). \(reading.detail)"
         return "\(snapshot.weeklyWindow.usageRemainingPercent.formatted()) percent usage left, "
             + "\(timeText) \(model.timeRemainingLabel), "
-            + "\(reading.title). \(reading.detail)"
+            + description
     }
 
     var body: some View {

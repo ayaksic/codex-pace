@@ -52,11 +52,13 @@ Runway is the time until the balance reaches zero at the corresponding pace.
 It shows seconds below one hour and minutes for longer estimates. Unavailable
 runway values are blank.
 
-Click the comparison chart to cycle through **Bars → Timeline → History → Upcoming Dates → Credit Consumption → Allowance Gauges → Bars**.
+While spending credits, click the comparison chart to cycle through **Bars → Timeline → History → Upcoming Dates → Credit Consumption → Allowance Gauges → Bars**.
 Credit Consumption shows the last ten minutes of balance readings, with the latest on the right.
 Each bar spans the time between two readings. Hover to see the total credits and elapsed time.
 An orange bar shows the combined balance drop across a polling gap.
-Allowance Gauges show usage left, time left, and the gap from even pace. When
+When spending stops, an open Credit Consumption chart switches to Allowance Gauges.
+Allowance Gauges show usage left, time left, and the signed percentage-point gap from even pace.
+The needle moves more near zero and reaches either end at 25 points. Week left shows four decimal places in gauge views. When
 allowance runs out, the pace gauge shows the reset countdown. The weekly step
 chart combines current-window readings from local session logs and recent app
 refreshes. It begins at the first available reading and ends at the latest
@@ -78,7 +80,7 @@ allowance is exhausted. The current week ends at the next estimated or reported
 reset, where the projected 168-hour windows begin. The same date axis shows
 available banked reset expirations and the saved credit expiration. A banked reset expiration is a deadline to use it.
 Using it early can change the next reported reset and move the projected bands.
-Click the API credit expiration marker to edit the saved balance. Clicking elsewhere on the chart advances to Credit Consumption.
+Click the API credit expiration marker to edit the saved balance. Clicking elsewhere advances to Credit Consumption while spending credits and to Allowance Gauges otherwise.
 
 Countdowns keep seconds visible and reserve fixed-width number columns without
 displaying leading zeroes. The next-update countdown appears in the toolbar;
