@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.3.0 — 2026-12-13
+
+- Show remaining active hours as a percentage of the full 168-hour week in both Active hours and Adaptive. The pink line and right gauge still use the selected pacing strategy.
+
 ## 3.2.1 — 2026-12-13
 
 - Keep the 3:00–6:30 AM Eastern bands visible after each morning passes in History’s Active hours and Adaptive modes.

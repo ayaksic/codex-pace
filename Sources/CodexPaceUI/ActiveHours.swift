@@ -34,6 +34,12 @@ struct ActiveHours {
         })
     }
 
+    // The middle gauge measures available clock time against a full seven-day week.
+    func activeWeekPercent(at date: Date) -> Double {
+        let week: TimeInterval = 168 * 3600
+        return min(100, 100 * seconds(from: max(start, date), to: deadline) / week)
+    }
+
     // Clock time stays literal for countdowns. Only the spending calculations use weights.
     func units(from date: Date, to end: Date) -> Double {
         guard let adaptive else { return seconds(from: date, to: end) }

@@ -6,17 +6,17 @@ struct RollingWeekPercentage: View {
     let value: String
     let window: UsageWindow?
     let fontSize: CGFloat
-    var target: ActiveHours? = nil
+    var activeHours: ActiveHours? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = false
 
     func units(at date: Date) -> Double {
-        (target?.percent(at: date) ?? window?.timeRemainingPercent(at: date) ?? 0) * 10_000
+        (activeHours?.activeWeekPercent(at: date) ?? window?.timeRemainingPercent(at: date) ?? 0) * 10_000
     }
 
     var body: some View {
         let text = Text(value).font(.system(size: fontSize, weight: .semibold).monospacedDigit())
-        if (window != nil || target != nil), !reduceMotion {
+        if (window != nil || activeHours != nil), !reduceMotion {
             text.frame(maxWidth: .infinity)
                 .opacity(visible ? 0 : 1)
                 .overlay {

@@ -165,12 +165,11 @@ private func profile(_ days: Int = 3) -> HourlyUsage {
     }
 }
 
-@Test @MainActor func targetReelUsesWeightedTimeAndPausesOvernight() {
+@Test @MainActor func pacingTargetUsesWeightedTimeAndPausesOvernight() {
     let end = noon.addingTimeInterval(86400)
     let hours = ActiveHours(start: noon, deadline: end, profile: profile())
-    let reel = RollingWeekPercentage(value: "", window: nil, fontSize: 13, target: hours)
     func units(_ offset: Double) -> Double {
-        reel.units(at: noon.addingTimeInterval(offset * 3600))
+        hours.percent(at: noon.addingTimeInterval(offset * 3600)) * 10_000
     }
     #expect(units(0) == 1_000_000)
     #expect(units(24) == 0)
@@ -178,4 +177,39 @@ private func profile(_ days: Int = 3) -> HourlyUsage {
     #expect(units(18.51) < units(18.5))
     #expect(abs((units(3) - units(4)) - 2 * (units(0) - units(1))) < 0.000001)
     #expect(units(1.00001) < units(1))
+}
+
+@Test @MainActor func activeGaugeUsesClockHoursWhilePositionTracksPace() throws {
+    let suite = "ActiveGauge.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let reset = noon.addingTimeInterval(7 * 86400)
+    let window = UsageWindow(usedPercent: 0, durationMinutes: 10080, resetsAt: reset)
+    let snapshot = PaceSnapshot(weeklyWindow: window, fetchedAt: noon)
+    let model = PaceViewModel(snapshot: snapshot, now: noon, pollingEnabled: false, defaults: defaults)
+    #expect(AllowanceGaugeRow(snapshot: snapshot, model: model, scale: 1).summary.contains("100.0000% Week left"))
+    for mode in [HistoryPaceMode.active, .adaptive] {
+        model.historyMode = mode
+        let chart = WeeklyHistoryChart(history: history(), snapshot: snapshot, model: model, scale: 1)
+        let forecast = try #require(chart.forecast)
+        #expect((forecast.hours.adaptive != nil) == (mode == .adaptive))
+        let gauges = AllowanceGaugeRow(snapshot: snapshot, model: model, scale: 1, forecast: forecast)
+        #expect(gauges.summary.contains("85.4167% Active time left"))
+        #expect(forecast.position == 0)
+        #expect(chart.evenPacePercent(at: noon) == 100)
+        let reel = RollingWeekPercentage(value: "", window: nil, fontSize: 13, activeHours: forecast.hours)
+        func units(_ hour: Double) -> Double { reel.units(at: noon.addingTimeInterval(hour * 3600)) }
+        #expect(abs(units(0) - 143.5 / 168 * 1_000_000) < 0.000001)
+        #expect(abs((units(3) - units(4)) - (units(0) - units(1))) < 0.000001)
+        #expect(units(15) == units(18.5))
+        #expect(units(18.51) < units(18.5))
+        #expect(units(168) == 0)
+        for hour in 0...168 {
+            let date = noon.addingTimeInterval(Double(hour) * 3600)
+            #expect(forecast.hours.activeWeekPercent(at: date) <= window.timeRemainingPercent(at: date) + 1e-10)
+        }
+    }
+    // A 5 AM stop cuts through the last quiet period. Only time after 6:30 AM is lost.
+    let early = ActiveHours(start: noon, deadline: reset.addingTimeInterval(-7 * 3600))
+    #expect(abs(early.activeWeekPercent(at: noon) - 138.0 / 168 * 100) < 1e-10)
 }

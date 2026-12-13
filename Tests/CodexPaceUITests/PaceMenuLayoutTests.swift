@@ -721,7 +721,7 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     let forecast = try #require(model.historyForecast(using: HistoryComparison(history: history, window: snapshot.weeklyWindow)))
     let gauges = AllowanceGaugeRow(snapshot: snapshot, model: model, scale: 1, forecast: forecast, horizontal: true)
     #expect(gauges.summary.range(of: #"[0-9]+\.[0-9]{4}% Active time left"#, options: .regularExpression) != nil)
-    let reel = RollingWeekPercentage(value: "", window: nil, fontSize: 13, target: forecast.hours)
+    let reel = RollingWeekPercentage(value: "", window: nil, fontSize: 13, activeHours: forecast.hours)
     let pause = try #require(forecast.hours.breaks.first { $0.start > now })
     #expect(reel.units(at: now) > reel.units(at: now.addingTimeInterval(1)))
     #expect(reel.units(at: pause.start) == reel.units(at: pause.end))

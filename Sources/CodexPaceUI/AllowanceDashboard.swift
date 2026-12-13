@@ -46,7 +46,6 @@ struct AllowanceGaugeRow: View {
     }
 
     private var timeLabel: String {
-        if forecast?.hours.adaptive != nil { return "Target left" }
         return forecast == nil ? model.timeRemainingLabel : "Active time left"
     }
     private var timeWindow: UsageWindow { model.effectiveWeeklyWindow ?? snapshot.weeklyWindow }
@@ -85,7 +84,7 @@ struct AllowanceGaugeRow: View {
 
     private var timeText: String {
         if let forecast {
-            let value = forecast.hours.percent(at: model.now)
+            let value = forecast.hours.activeWeekPercent(at: model.now)
             return value.formatted(.number.precision(.fractionLength(4)).locale(Locale(identifier: "en_US_POSIX"))) + "%"
         }
         return model.allowanceTimeRemainingPercentageText(for: timeWindow)
@@ -112,9 +111,9 @@ struct AllowanceGaugeRow: View {
             divider
             AllowanceGauge(value: timeText,
                            label: timeLabel,
-                           style: .time(forecast?.hours.percent(at: model.now) ?? timeWindow.timeRemainingPercent(at: model.now)),
+                           style: .time(forecast?.hours.activeWeekPercent(at: model.now) ?? timeWindow.timeRemainingPercent(at: model.now)),
                            scale: scale, rollingWeek: forecast == nil ? model.rollingWeekWindow : nil,
-                           rollingTarget: forecast?.hours,
+                           rollingActiveHours: forecast?.hours,
                            liveClock: model.hasLiveClock)
             divider
             AllowanceGauge(value: reading.title, label: reading.position == nil || usage == 0 || reading.position == 0.5 ? reading.detail :
@@ -169,7 +168,7 @@ private struct AllowanceGauge: View {
     let style: Style
     let scale: CGFloat
     var rollingWeek: UsageWindow? = nil
-    var rollingTarget: ActiveHours? = nil
+    var rollingActiveHours: ActiveHours? = nil
     var liveClock = false
 
     var body: some View {
@@ -213,8 +212,8 @@ private struct AllowanceGauge: View {
             .accessibilityHidden(true)
             VStack(spacing: 2 * scale) {
                 RollingWeekPercentage(value: value, window: rollingWeek,
-                                      fontSize: (horizontal && (rollingWeek != nil || rollingTarget != nil) ? 13 : 17) * scale,
-                                      target: liveClock ? rollingTarget : nil)
+                                      fontSize: (horizontal && (rollingWeek != nil || rollingActiveHours != nil) ? 13 : 17) * scale,
+                                      activeHours: liveClock ? rollingActiveHours : nil)
                     .frame(height: 20 * scale)
                 Text(label.isEmpty ? " " : label)
                     .font(.system(size: (horizontal ? 9 : 10) * scale, weight: .medium).monospacedDigit())
