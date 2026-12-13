@@ -10,13 +10,20 @@ public struct UsagePatternsView: View {
     private let coverage: Int
     private let projectedUse: Double?
     private let ghost: Double?
+    @ObservedObject private var model: PaceViewModel
+    @State private var showsWorkload = false
+    private var fixture: WorkloadHistory?
 
-    public init(history: WeeklyUsageHistory, snapshot: PaceSnapshot, model: PaceViewModel) {
+    public init(history: WeeklyUsageHistory, snapshot: PaceSnapshot, model: PaceViewModel,
+                previewWorkload: WorkloadHistory? = nil) {
         self.init(history: history, snapshot: snapshot, model: model, comparison: nil)
+        fixture = previewWorkload
+        _showsWorkload = State(initialValue: previewWorkload != nil)
     }
 
     init(history: WeeklyUsageHistory, snapshot: PaceSnapshot, model: PaceViewModel,
          comparison: HistoryComparison?) {
+        self.model = model
         let aligned = comparison ?? HistoryComparison(history: history, window: snapshot.weeklyWindow, asOf: snapshot.fetchedAt)
         let forecast = model.historyForecast(using: aligned)
         let hours = forecast?.hours
@@ -67,68 +74,17 @@ public struct UsagePatternsView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Usage patterns").font(.headline)
+                Picker("Usage patterns", selection: $showsWorkload) {
+                    Text("Allowance").tag(false)
+                    Text("Workload").tag(true)
+                }.pickerStyle(.segmented).labelsHidden().frame(width: 212)
                 Spacer()
-                Text(mode.title).foregroundStyle(.secondary)
+                if !showsWorkload { Text(mode.title).foregroundStyle(.secondary) }
             }
-            if !stale && balance > 0 && !patterns.blocks.isEmpty {
-                Text(guidance).fontWeight(.semibold).focusable()
-            }
-            if stale {
-                Text("Waiting for a fresh allowance reading.")
+            if showsWorkload {
+                WorkloadPanel(model: model, fixture: fixture)
             } else {
-                if let ghost {
-                    let delta = balance - ghost
-                    let direction = delta == 0 ? "Level with" : delta > 0 ? "ahead of" : "behind"
-                    let gap = delta == 0 ? "" : "≈\(abs(delta).formatted()) points "
-                    Text("\(gap)\(direction) the previous period at the same elapsed time.")
-                } else {
-                    Text("No matching reading in the previous period.")
-                }
-                if balance <= 0 {
-                    Text("Allowance exhausted. Forecast resumes after reset.")
-                } else if patterns.blocks.isEmpty {
-                    Text("No full three-hour blocks left before the pacing deadline.")
-                } else {
-                    Text(historical).fontWeight(.medium)
-                    Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 6) {
-                        GridRow {
-                            Text("Start (ET)").frame(maxWidth: .infinity, alignment: .leading).gridColumnAlignment(.leading)
-                            Text("Days")
-                            Text("History")
-                            Text("Budget")
-                            Text("History − budget")
-                        }
-                        .foregroundStyle(.secondary)
-                        ForEach(patterns.blocks, id: \.start) { block in
-                            GridRow {
-                                Text(time(block.start)).focusable()
-                                    .accessibilityLabel("\(time(block.start)) Eastern, \(block.samples) days, \(block.preliminary ? "preliminary" : ""), historical use \(block.estimate.map(percent) ?? "unknown"), budget \(percent(block.budget)), difference \(block.difference?.formatted(.number.precision(.fractionLength(1))) ?? "unknown") points")
-                                Text(block.samples == 0 ? "—" : "\(block.samples)\(block.sameWeekday ? "*" : "")")
-                                Text(block.estimate.map { (block.preliminary ? "~" : "") + percent($0) } ?? "—")
-                                    .help(block.hourly ? "Hourly medians weighted by time. Days shows the smallest hourly sample." : "Median change across matching three-hour periods.")
-                                Text(percent(block.budget))
-                                if let delta = block.difference {
-                                    Text(abs(delta) < 0.05 ? "0.0 pt" : delta.formatted(.number.sign(strategy: .always()).precision(.fractionLength(1))) + " pt")
-                                        .foregroundStyle(delta > 0.5 ? (scheme == .dark ? Color.orange : Color.brown) : delta < -0.5 ? (scheme == .dark ? Color.green : Color(red: 0, green: 0.4, blue: 0.2)) : Color.secondary)
-                                } else { Text("—") }
-                            }
-                        }
-                    }
-                    .monospacedDigit()
-                    if let recent = patterns.recent, let typical = patterns.recentTypical {
-                        Text("Last 3h · Used \(percent(recent)) · Typical \(percent(typical))")
-                    }
-                    Text("3-hour blocks · ~ Preliminary · Days shows the minimum sample." + (patterns.blocks.contains { $0.sameWeekday } ? " * Same weekday only." : ""))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                if patterns.partial { Text("Some local logs could not be read.").foregroundStyle(.orange) }
-            }
-            UsageHeatmap(profile: patterns.profile)
-            if mode == .adaptive {
-                Text(coverage < 2 ? "Using Active hours until more history is available." :
-                    "Hours observed · \(coverage)/21 outside quiet hours · Sample sizes vary")
-                    .font(.caption).foregroundStyle(.secondary)
+                allowanceContent
             }
         }
         .accessibilityElement(children: .contain)
@@ -136,6 +92,87 @@ public struct UsagePatternsView: View {
         .fixedSize(horizontal: false, vertical: true)
         .frame(width: 410, alignment: .leading)
         .padding(16)
+    }
+
+    @ViewBuilder private var allowanceContent: some View {
+        if !stale && balance > 0 && !patterns.blocks.isEmpty {
+            Text(guidance).fontWeight(.semibold).focusable()
+        }
+        if stale {
+            Text("Waiting for a fresh allowance reading.")
+        } else {
+            if let ghost {
+                let delta = balance - ghost
+                let direction = delta == 0 ? "Level with" : delta > 0 ? "ahead of" : "behind"
+                let gap = delta == 0 ? "" : "≈\(abs(delta).formatted()) points "
+                Text("\(gap)\(direction) the previous period at the same elapsed time.")
+            } else {
+                Text("No matching reading in the previous period.")
+            }
+            if balance <= 0 {
+                Text("Allowance exhausted. Forecast resumes after reset.")
+            } else if patterns.blocks.isEmpty {
+                Text("No full three-hour blocks left before the pacing deadline.")
+            } else {
+                Text(historical).fontWeight(.medium)
+                Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 6) {
+                    GridRow {
+                        Text("Start (ET)").frame(maxWidth: .infinity, alignment: .leading).gridColumnAlignment(.leading)
+                        Text("Days")
+                        Text("History")
+                        Text("Budget")
+                        Text("History − budget")
+                    }
+                    .foregroundStyle(.secondary)
+                    ForEach(patterns.blocks, id: \.start) { block in
+                        GridRow {
+                            Text(time(block.start)).focusable()
+                                .accessibilityLabel("\(time(block.start)) Eastern, \(block.samples) days, \(block.preliminary ? "preliminary" : ""), historical use \(block.estimate.map(percent) ?? "unknown"), budget \(percent(block.budget)), difference \(block.difference?.formatted(.number.precision(.fractionLength(1))) ?? "unknown") points")
+                            Text(block.samples == 0 ? "—" : "\(block.samples)\(block.sameWeekday ? "*" : "")")
+                            Text(block.estimate.map { (block.preliminary ? "~" : "") + percent($0) } ?? "—")
+                                .help(block.hourly ? "Hourly medians weighted by time. Days shows the smallest hourly sample." : "Median change across matching three-hour periods.")
+                            Text(percent(block.budget))
+                            if let delta = block.difference {
+                                Text(abs(delta) < 0.05 ? "0.0 pt" : delta.formatted(.number.sign(strategy: .always()).precision(.fractionLength(1))) + " pt")
+                                    .foregroundStyle(delta > 0.5 ? (scheme == .dark ? Color.orange : Color.brown) : delta < -0.5 ? (scheme == .dark ? Color.green : Color(red: 0, green: 0.4, blue: 0.2)) : Color.secondary)
+                            } else { Text("—") }
+                        }
+                    }
+                }
+                .monospacedDigit()
+                if let recent = patterns.recent, let typical = patterns.recentTypical {
+                    Text("Last 3h · Used \(percent(recent)) · Typical \(percent(typical))")
+                }
+                Text("3-hour blocks · ~ Preliminary · Days shows the minimum sample." + (patterns.blocks.contains { $0.sameWeekday } ? " * Same weekday only." : ""))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if patterns.partial { Text("Some local logs could not be read.").foregroundStyle(.orange) }
+        }
+        UsageHeatmap(profile: patterns.profile)
+        if mode == .adaptive {
+            Text(coverage < 2 ? "Using Active hours until more history is available." :
+                "Hours observed · \(coverage)/21 outside quiet hours · Sample sizes vary")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct WorkloadPanel: View {
+    @ObservedObject var model: PaceViewModel
+    var fixture: WorkloadHistory? = nil
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if model.workloadFailed {
+                Text("Workload refresh failed. Saved data may be out of date.").foregroundStyle(.orange)
+            }
+            if let history = fixture ?? model.workload {
+                WorkloadView(history)
+            } else if model.snapshot?.accountID?.isEmpty != false {
+                Text("Waiting for a verified Codex account.")
+            } else if !model.workloadFailed {
+                ProgressView("Reading local workload…").controlSize(.small)
+            }
+        }
     }
 }
 

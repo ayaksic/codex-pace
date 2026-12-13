@@ -213,13 +213,19 @@ struct CodexPacePreview {
             ResizablePacePreviewApp.main()
             return
         }
+        let workload = arguments.contains("--workload") ? WorkloadHistory(
+            hours: (0..<240).filter { $0 % 13 < 9 }.map { i in
+                WorkloadHour(date: now.addingTimeInterval(-Double(i) * 3600), updates: 10 + i,
+                             fresh: 4000 * i, cached: 80000 * i, output: 300 * i, reasoning: 80 * i,
+                             exhausted: i >= 48 && i < 120 ? 10 + i : 0)
+            }, asOf: now, creditChange: -1200.5) : nil
         let content = (arguments.contains("--credit-alert")
             ? AnyView(UsageCreditConsumptionAlertView(dismiss: {}, snooze: { _ in }))
             : showsExpiryAlert ? AnyView(BankedResetExpiryAlertView(warnings: [
                 BankedResetExpiryWarning(creditID: "preview-reset", expiresAt: now.addingTimeInterval(3_600), hoursRemaining: 1)
             ], dismiss: {}))
             : showsUsageResetAlert ? AnyView(UsageResetAlertView(dismiss: {}))
-            : arguments.contains("--patterns") ? AnyView(UsagePatternsView(history: sampleHistory, snapshot: snapshot, model: model))
+            : arguments.contains("--patterns") ? AnyView(UsagePatternsView(history: sampleHistory, snapshot: snapshot, model: model, previewWorkload: workload))
             : AnyView(PaceMenuView(
             model: model,
             isLargeDisplay: .constant(isLargeDisplay),

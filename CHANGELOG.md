@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.0 — 2026-12-13
+
+- Keep account-specific workload and balance history on this Mac. Show hourly coverage and daily activity in Patterns, including updates after allowance exhaustion. Adaptive forecasts remain separate.
+- Smooth the current and previous History traces and preserve gaps over 20 minutes.
+
 ## 3.0.2 — 2026-12-12
 
 - Show the full Even pace percentage in History and restore the rolling four-decimal countdown in Active hours.

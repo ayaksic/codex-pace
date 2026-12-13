@@ -307,18 +307,18 @@ public enum PaceComparisonMode: CaseIterable {
                              .secondary.opacity(0.6), dashed: true)
                     }
                 }
-                var current = Path()
-                var other = Path()
+                var current = HistoryTrace(scale: scale)
+                var other = HistoryTrace(scale: scale)
                 for point in points where point.date <= end {
-                    let rect = CGRect(x: x(point.date) - scale, y: y(point.remainingPercent) - scale,
-                                      width: 2 * scale, height: 2 * scale)
+                    let position = CGPoint(x: x(point.date), y: y(point.remainingPercent))
                     if point.matches(window: snapshot.weeklyWindow) {
-                        current.addEllipse(in: rect)
+                        current.append(position, at: point.date)
                     } else {
-                        other.addRect(rect)
+                        other.append(position, at: point.date)
                     }
                 }
-                context.fill(other, with: .color(PaceColors.secondary))
+                let traceStyle = StrokeStyle(lineWidth: 1.65 * scale, lineCap: .round, lineJoin: .round)
+                context.stroke(other.finish(), with: .color(PaceColors.secondary), style: traceStyle)
                 if let matched = comparison?.ghost(at: snapshot.fetchedAt) {
                     let center = CGPoint(x: x(snapshot.fetchedAt), y: y(matched))
                     let bottom = CGPoint(x: center.x, y: y(snapshot.weeklyWindow.usageRemainingPercent))
@@ -326,7 +326,7 @@ public enum PaceComparisonMode: CaseIterable {
                     context.fill(Path(CGRect(x: center.x - 2 * scale, y: center.y - 2 * scale,
                                              width: 4 * scale, height: 4 * scale)), with: .color(PaceColors.secondary))
                 }
-                context.fill(current, with: .color(PaceColors.usage))
+                context.stroke(current.finish(), with: .color(PaceColors.usage), style: traceStyle)
                 if snapshot.fetchedAt >= start {
                     let percent = snapshot.weeklyWindow.usageRemainingPercent
                     if now >= windowStart {
@@ -554,5 +554,71 @@ public enum PaceComparisonMode: CaseIterable {
         }
         for projection in projections { description += "\n" + projection.description(at: now) }
         return description
+    }
+}
+
+/// Screen-space geometry only. Keep the original readings for comparisons and forecasts.
+struct HistoryTrace {
+    let scale: CGFloat
+    private var path = Path()
+    private var lastDate: Date?
+    private var vertex: CGPoint?
+    private var first: CGPoint?
+    private var last: CGPoint?
+
+    init(scale: CGFloat) { self.scale = scale }
+
+    mutating func append(_ point: CGPoint, at date: Date) {
+        if let lastDate, date.timeIntervalSince(lastDate) > 20 * 60 {
+            closeSegment()
+        }
+        if let last, last.y != point.y {
+            emitPlateau(final: false)
+            first = point
+        }
+        if first == nil { first = point }
+        last = point
+        lastDate = date
+    }
+
+    // Collapse repeated integer readings to their midpoint. Preserve both ends
+    // of long flats, so a short change cannot become a long diagonal.
+    private mutating func emitPlateau(final: Bool) {
+        guard let first, let last else { return }
+        let start = vertex == nil
+        let inset = min((last.x - first.x) / 2, scale)
+        let left = CGPoint(x: start ? first.x : first.x + inset, y: first.y)
+        let right = CGPoint(x: final ? last.x : last.x - inset, y: last.y)
+        addVertex(left)
+        if right != left { addVertex(right) }
+    }
+
+    // Each curve stays inside its neighboring readings. Limit rounding to
+    // two display points on either side so long plateaus stay level.
+    private mutating func addVertex(_ next: CGPoint) {
+        defer { vertex = next }
+        guard let vertex else { path.move(to: next); return }
+        let dx = next.x - vertex.x
+        let dy = next.y - vertex.y
+        let fraction = min(0.5, 2 * scale / max(scale, hypot(dx, dy)))
+        let exit = CGPoint(x: vertex.x + fraction * dx, y: vertex.y + fraction * dy)
+        path.addQuadCurve(to: exit, control: vertex)
+        if fraction < 0.5 {
+            path.addLine(to: CGPoint(x: next.x - fraction * dx, y: next.y - fraction * dy))
+        }
+    }
+
+    private mutating func closeSegment() {
+        emitPlateau(final: true)
+        first = nil
+        last = nil
+        lastDate = nil
+        if let vertex { path.addLine(to: vertex) }
+        vertex = nil
+    }
+
+    mutating func finish() -> Path {
+        closeSegment()
+        return path
     }
 }

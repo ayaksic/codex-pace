@@ -190,8 +190,33 @@ public final class PaceViewModel: ObservableObject {
     private var bankedResetReminders: BankedResetReminderHistory
     private let bankedResetWarning: @MainActor ([BankedResetExpiryWarning], Bool) -> Void
 
+    private let workloadStore: WorkloadStore?
+    @Published private(set) var workload: WorkloadHistory?
+    @Published private(set) var workloadFailed = false
+
+    private func recordWorkload(_ fresh: PaceSnapshot) {
+        guard let workloadStore else { return }
+        if snapshot?.accountID != fresh.accountID {
+            workload = nil
+            workloadFailed = false
+        }
+        guard fresh.accountID?.isEmpty == false else { return }
+        Task(priority: .utility) { [weak self] in
+            do {
+                let result = try await workloadStore.refresh(fresh)
+                guard self?.snapshot?.accountID == fresh.accountID,
+                      (self?.workload?.asOf ?? .distantPast) <= result.asOf else { return }
+                self?.workload = result
+                self?.workloadFailed = false
+            } catch {
+                if self?.snapshot?.accountID == fresh.accountID { self?.workloadFailed = true }
+            }
+        }
+    }
+
     public init(
         snapshot: PaceSnapshot? = nil,
+        workloadStore: WorkloadStore? = nil,
         now: Date = Date(),
         pollingEnabled: Bool = true,
         enableCloudSync: Bool = false,
@@ -215,6 +240,7 @@ public final class PaceViewModel: ObservableObject {
         self.apiCreditReminder = apiCreditReminder ?? { APICreditPanel.shared.show(model: $0, reminder: true) }
         self.snapshotProvider = snapshotProvider
         self.creditExpirationNote = defaults.string(forKey: Self.creditExpirationNoteKey).flatMap(CreditExpirationNote.init)
+        self.workloadStore = workloadStore
         self.snapshot = snapshot
         self.now = now
         self.defaults = defaults
@@ -1028,6 +1054,7 @@ public final class PaceViewModel: ObservableObject {
         }
         rememberWeeklyUsageRemainingPercent(usageRemainingPercent)
         recordRecentUsage(freshSnapshot)
+        recordWorkload(freshSnapshot)
         snapshot = freshSnapshot
         self.now = now
         clearInvalidIdlePlan()

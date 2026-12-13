@@ -16,6 +16,7 @@ public struct PaceMenuView: View {
     @State private var isShowingResetEditor = false
     @State private var isShowingIdleEditor = false
     @State private var comparisonMode: PaceComparisonMode
+    @State private var showsWorkload = false
     @State private var history: WeeklyUsageHistory?
     @State private var comparison: HistoryComparison?
     @FocusState private var patternsFocused: Bool
@@ -290,6 +291,10 @@ public struct PaceMenuView: View {
                             Button("Forecast details") { showsForecast = true }
                             Divider()
                         }
+                        if comparisonMode != .history {
+                            Button("Workload…") { showsWorkload = true }
+                            Divider()
+                        }
                         ForEach(PaceComparisonMode.available(spending: model.creditsPerSecond != nil), id: \.self) { choice in
                             Button(choice.title) { comparisonMode = choice }
                         }
@@ -301,6 +306,11 @@ public struct PaceMenuView: View {
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .accessibilityLabel("View, \(comparisonMode.title)")
+                    .popover(isPresented: presentsBuildDetails ? $showsWorkload : .constant(false)) {
+                        WorkloadPanel(model: model)
+                            .font(.callout).frame(width: 410, alignment: .leading).padding(16)
+                            .onExitCommand { showsWorkload = false }
+                    }
                 }
                 if comparisonMode == .history {
                     HStack(spacing: 10 * displayScale) {
