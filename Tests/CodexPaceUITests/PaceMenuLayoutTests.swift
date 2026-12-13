@@ -606,7 +606,7 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     try #require(model.projectedRunoutAt != nil)
     try #require(model.visibleExpirationRows.count + model.visibleResetCountdownTargets.count == 3)
     let history = WeeklyUsageHistory(readings: [
-        WeeklyUsageReading(date: now.addingTimeInterval(-550000), remainingPercent: 100,
+        WeeklyUsageReading(date: now.addingTimeInterval(-604800), remainingPercent: 100,
                            resetsAt: reset.addingTimeInterval(-604800)),
         WeeklyUsageReading(date: now, remainingPercent: 97, resetsAt: reset)
     ])
@@ -649,6 +649,25 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
                 }
                 #expect(rows.count >= 7)
             }
+            // Legend and runout share the strip above the expanded plot.
+            let legendRows = try (88...102).filter { y in
+                try (85...100).contains { x in
+                    let c = try color(x, y)
+                    return c.blueComponent - c.redComponent > 0.5
+                }
+            }
+            let runoutRows = try (88...102).filter { y in
+                try (235...340).contains { x in
+                    let c = try color(x, y)
+                    return c.redComponent - c.blueComponent > 0.5
+                }
+            }
+            #expect(Set(legendRows).intersection(runoutRows).count >= 4)
+            // The reset line extends past the old plot edge at x = 286.
+            let resetLine = try (300...310).contains { x in
+                try (120...220).allSatisfy { y in try color(x, y).brightnessComponent > 0.35 }
+            }
+            #expect(resetLine)
             // The orange runout endpoint sits on the zero line near the window bottom.
             let endpoint = try (232...244).contains { y in
                 try (65...140).contains { x in

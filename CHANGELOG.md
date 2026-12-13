@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.1 — 2026-12-12
+
+- Give the History chart more room by narrowing the countdown panel and moving the legend up beside Runout and Pause. Longer summaries use a second row when needed.
+
 ## 3.0.0 — 2026-12-12
 
 - All three History views now show the forecast on the left and Pause on the right. The reset date stays with its countdown in the side panel, and the chart retains its reset marker.

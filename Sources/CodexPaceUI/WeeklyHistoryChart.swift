@@ -129,19 +129,16 @@ public enum PaceComparisonMode: CaseIterable {
     func dashboard<Countdowns: View>(showForecast: @escaping () -> Void,
                                      @ViewBuilder countdowns: () -> Countdowns) -> some View {
         VStack(spacing: PaceMenuLayout.pairGap * scale) {
-            HStack {
-                Text(outcome).foregroundStyle(runoutAt == nil ? Color.primary : runoutColor)
-                Spacer(minLength: 2 * scale)
-                if let stopUntil {
-                    let duration = Duration.seconds(max(0, stopUntil.timeIntervalSince(now))).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
-                    Text("Pause \(duration)").foregroundStyle(PaceColors.secondary)
-                        .help("Pause until \(timestamp(stopUntil)) to return to target")
+            ViewThatFits(in: .horizontal) {
+                summaryRow(size: 11)
+                summaryRow(size: PaceMenuLayout.historyLabelSize)
+                VStack(alignment: .trailing, spacing: PaceMenuLayout.pairGap * scale) {
+                    legendKeys.frame(maxWidth: .infinity, alignment: .leading)
+                    projectionSummary(size: 11)
                 }
             }
-            .font(.system(size: 11 * scale, weight: .semibold))
             .lineLimit(1)
-            .minimumScaleFactor(0.82)
-            HStack(spacing: 7 * scale) {
+            HStack(spacing: 5 * scale) {
                 plot
                     .contentShape(Rectangle())
                     .accessibilityElement(children: .ignore)
@@ -155,11 +152,31 @@ public enum PaceComparisonMode: CaseIterable {
                     Divider()
                     countdowns()
                 }
-                .frame(width: 150 * scale)
+                .frame(width: 132 * scale)
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
         .font(.system(size: PaceMenuLayout.historyLabelSize * scale))
+    }
+
+    private func summaryRow(size: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            legendKeys
+            Spacer(minLength: 7 * scale)
+            projectionSummary(size: size)
+        }
+    }
+
+    private func projectionSummary(size: CGFloat) -> some View {
+        HStack(spacing: 12 * scale) {
+            Text(outcome).foregroundStyle(runoutAt == nil ? Color.primary : runoutColor)
+            if let stopUntil {
+                let duration = Duration.seconds(max(0, stopUntil.timeIntervalSince(now))).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+                Text("Pause \(duration)").foregroundStyle(PaceColors.secondary)
+                    .help("Pause until \(timestamp(stopUntil)) to return to target")
+            }
+        }
+        .font(.system(size: size * scale, weight: .semibold))
     }
 
     private var outcome: String {
@@ -189,7 +206,7 @@ public enum PaceComparisonMode: CaseIterable {
 
     private var budgetColumn: some View {
         let plan = outlook
-        return VStack(spacing: 2 * scale) {
+        return VStack(spacing: 3 * scale) {
             metric("Recent", hourlyRates?.recentPercent, hourly: true)
             metric("Next 1h budget", plan.map { percent($0.next) })
             if let plan, plan.span > 0 {
@@ -225,7 +242,6 @@ public enum PaceComparisonMode: CaseIterable {
         let duration = max(1, end.timeIntervalSince(start))
         let windowStart = snapshot.weeklyWindow.startedAt
         return VStack(alignment: .leading, spacing: PaceMenuLayout.pairGap * scale) {
-            legendKeys.lineLimit(1).minimumScaleFactor(0.85)
             Canvas { context, size in
                 let tickFont = Font.system(size: PaceMenuLayout.historyLabelSize * scale)
                 let chart = plotBounds(in: context, size: size, start: start, duration: duration)
