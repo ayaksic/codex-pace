@@ -108,7 +108,9 @@ public final class PaceViewModel: ObservableObject {
         return ActiveForecast(hours: hours, snapshot: snapshot, now: now, fresh: hasCurrentUsageReading,
                               recent: hourlyRates?.recentPerHour,
                               allowsStop: resetCountdownTarget?.kind != .bankedResetExpiry,
-                              recentStart: recentUsage?.observationStart)
+                              recentStart: recentUsage?.observationStart,
+                              basis: historyMode == .adaptive
+                                  ? .adaptive(profile == nil ? nil : comparison?.historicalRate) : .recent)
     }
 
     private static let idlePlanKey = "plannedIdleTime"

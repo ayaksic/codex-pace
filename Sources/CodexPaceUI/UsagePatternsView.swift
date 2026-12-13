@@ -25,7 +25,7 @@ public struct UsagePatternsView: View {
         patterns = UsagePatterns(history: history, snapshot: snapshot,
                                  deadline: model.plannedStoppingTime ?? snapshot.weeklyWindow.resetsAt, hours: hours, cached: aligned.profile)
         projectedUse = WorkloadOutlook(snapshot: snapshot, deadline: model.plannedStoppingTime ?? snapshot.weeklyWindow.resetsAt,
-                                      hours: hours, rate: forecast?.projectedRate ?? model.hourlyRates?.recentPerHour)?.projected
+                                      hours: hours, rate: model.hourlyRates?.recentPerHour, forecast: forecast)?.projected
         stale = !model.hasCurrentUsageReading
         balance = snapshot.weeklyWindow.usageRemainingPercent
         ghost = aligned.ghost(at: snapshot.fetchedAt)

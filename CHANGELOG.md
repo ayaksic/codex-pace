@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.24.0 — 2026-12-12
+
+- Blend recent use with local history for the first hour of Adaptive forecasts, then use historical pace. Keep Recent and the allowance budgets unchanged.
+
 ## 2.23.2 — 2026-12-12
 
 - Restore the percent sign on the pace gauge and the custom per-hour symbol beside the Recent value in History.

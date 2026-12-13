@@ -99,3 +99,50 @@ private func profile(_ days: Int = 3) -> HourlyUsage {
     #expect(model.historyMode == .all)
     #expect(model.historyForecast(using: chart.comparison) == nil)
 }
+
+@Test func adaptiveForecastLetsRecentActivityExpireAfterOneHour() throws {
+    let end = noon.addingTimeInterval(48 * 3600)
+    let snapshot = PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: 28, durationMinutes: 10080,
+                                                          resetsAt: end), fetchedAt: noon)
+    let hours = ActiveHours(start: noon, deadline: end, profile: profile(0))
+    func forecast(_ recent: Double, _ historical: Double?, fresh: Bool = true) -> ActiveForecast {
+        ActiveForecast(hours: hours, snapshot: snapshot, now: noon, fresh: fresh, recent: recent,
+                       allowsStop: true, basis: .adaptive(historical))
+    }
+    let idle = forecast(0, 2)
+    let busy = forecast(4, 2)
+    #expect(idle.rates?.recentPerHour == 0)
+    #expect(idle.nextHourBudget == busy.nextHourBudget)
+    #expect(idle.projectedUse(units: 3600) == 0.5)
+    #expect(busy.projectedUse(units: 3600) == 3.5)
+    #expect(busy.projectedUse(units: 21600) == 13.5)
+    let plan = try #require(WorkloadOutlook(snapshot: snapshot, deadline: end, hours: hours, rate: 0, forecast: idle))
+    #expect(plan.projected == 10.5)
+    let runout = try #require(idle.runout)
+    #expect(idle.projectedUse(units: hours.units(from: noon, to: runout)) == 72)
+    #expect(idle.projectedBalance == 0)
+    #expect(forecast(0, 1).projectedBalance == 31.75)
+    #expect(forecast(0, nil).projectedBalance == nil)
+    #expect(forecast(0, nil).rates?.recentPerHour == 0)
+    #expect(forecast(0, 2, fresh: false).projectedBalance == nil)
+    let overnight = noon.addingTimeInterval(15 * 3600)
+    #expect(idle.projectedUse(units: hours.units(from: noon, to: overnight)) ==
+            idle.projectedUse(units: hours.units(from: noon, to: overnight.addingTimeInterval(12600))))
+}
+
+@Test func adaptiveBaselineCountsIdleTimeAndIgnoresFutureAndExhaustedHours() throws {
+    let end = noon.addingTimeInterval(86400)
+    let points = (0...48).map { index in
+        WeeklyUsageReading(date: noon.addingTimeInterval(Double(index - 48) * 3600),
+                           remainingPercent: Double(48 - index), resetsAt: end)
+    }
+    let uniform = profile(0)
+    let rate = try #require(uniform.historicalRate(readings: points, asOf: noon))
+    #expect(rate == 1)
+    let after = WeeklyUsageReading(date: end, remainingPercent: 0, resetsAt: end)
+    #expect(uniform.historicalRate(readings: points + [after], asOf: noon) == rate)
+    #expect(uniform.historicalRate(readings: points + [after], asOf: end) == rate)
+    #expect(uniform.historicalRate(readings: Array(points.prefix(12)), asOf: noon) == nil)
+    let idle = points.map { WeeklyUsageReading(date: $0.date, remainingPercent: max(12, $0.remainingPercent), resetsAt: end) }
+    #expect(try #require(uniform.historicalRate(readings: idle, asOf: noon)) < rate)
+}

@@ -18,10 +18,14 @@ struct HistoryComparison: Sendable {
     let points: [WeeklyUsageReading]
     let previousReset: Date?
     let profile: HourlyUsage
+    let historicalRate: Double?
     private let ghostCount: Int
 
     init(history: WeeklyUsageHistory, window: UsageWindow, asOf: Date? = nil) {
-        profile = HourlyUsage(readings: history.readings, asOf: asOf ?? history.readings.last?.date ?? window.startedAt)
+        let cutoff = asOf ?? history.readings.last?.date ?? window.startedAt
+        profile = HourlyUsage(readings: history.readings, asOf: cutoff)
+        historicalRate = history.isPartial ? nil : profile.historicalRate(
+            readings: history.readings, asOf: cutoff)
         reset = window.resetsAt
         let previous = history.readings.last {
             $0.date < window.startedAt && $0.resetsAt < window.resetsAt.addingTimeInterval(-1)
@@ -157,7 +161,7 @@ struct WorkloadOutlook {
     let budget: Double
     let projected: Double?
 
-    init?(snapshot: PaceSnapshot, deadline: Date, hours: ActiveHours?, rate: Double?) {
+    init?(snapshot: PaceSnapshot, deadline: Date, hours: ActiveHours?, rate: Double?, forecast: ActiveForecast? = nil) {
         let start = snapshot.fetchedAt
         let balance = snapshot.weeklyWindow.usageRemainingPercent
         func units(_ end: Date) -> Double {
@@ -169,6 +173,10 @@ struct WorkloadOutlook {
         span = min(2, Int(deadline.timeIntervalSince(start) / 10800)) * 3
         let amount = units(start.addingTimeInterval(Double(span) * 3600))
         budget = balance * amount / remaining
-        projected = rate.map { min(balance, $0 * amount / 3600) }
+        if let forecast {
+            projected = forecast.projectedUse(units: amount).map { min(balance, $0) }
+        } else {
+            projected = rate.map { min(balance, $0 * amount / 3600) }
+        }
     }
 }

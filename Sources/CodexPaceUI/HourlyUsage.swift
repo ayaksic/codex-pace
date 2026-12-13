@@ -94,3 +94,43 @@ struct HourlyUsage: Sendable {
         return (cost, days, preliminary)
     }
 }
+
+extension HourlyUsage {
+    /// Allowance spent per weighted hour. Equal balances spanning a break
+    /// count as idle time. Never bridge resets, refills or gaps over 12 hours.
+    func historicalRate(readings: [WeeklyUsageReading], asOf now: Date) -> Double? {
+        let cutoff = now.addingTimeInterval(-35 * 86400)
+        let weights = AdaptivePace.weights(self)
+        let calendar = UsagePatterns.eastern
+        var cost = 0.0
+        var exposure = 0.0
+        var low = 0.0
+        var previous: WeeklyUsageReading?
+        for point in readings where point.date >= cutoff && point.date <= now {
+            defer { previous = point }
+            guard let prior = previous, prior.remainingPercent > 0, prior.date < prior.resetsAt,
+                  point.date <= point.resetsAt, abs(point.resetsAt.timeIntervalSince(prior.resetsAt)) <= 1,
+                  point.date.timeIntervalSince(prior.date) <= 43200, point.remainingPercent <= low + 1 else {
+                low = point.remainingPercent
+                continue
+            }
+            defer { low = min(low, point.remainingPercent) }
+            var cursor = prior.date
+            let span = point.date.timeIntervalSince(cursor)
+            while cursor < point.date {
+                let hour = calendar.component(.hour, from: cursor)
+                let start = floor(cursor.timeIntervalSince1970 / 3600) * 3600
+                let end = min(point.date, Date(timeIntervalSince1970: start + 3600))
+                let lower = Date(timeIntervalSince1970: start + (hour == 6 ? 1800 : 0))
+                let active = max(0, end.timeIntervalSince(max(cursor, lower)))
+                if !(3...5).contains(hour) {
+                    exposure += active * weights[hour]
+                    cost += max(0, low - point.remainingPercent) * active / span
+                }
+                cursor = end
+            }
+        }
+        guard exposure >= 24 * 3600, cost > 0 else { return nil }
+        return 3600 * cost / exposure
+    }
+}

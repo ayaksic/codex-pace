@@ -70,11 +70,19 @@ struct ActiveForecast {
     let runout: Date?
     let stop: Date?
     let projectedRate: Double?
+    enum Basis {
+        case recent
+        case adaptive(Double?)
+    }
+
+    let basis: Basis
+    private let firstHourUnits: Double
     let nextHourBudget: Double?
     let projectedBalance: Double?
 
     init(hours: ActiveHours, snapshot: PaceSnapshot, now: Date, fresh: Bool,
-         recent: Double?, allowsStop: Bool, recentStart: Date? = nil) {
+         recent: Double?, allowsStop: Bool, recentStart: Date? = nil, basis: Basis = .recent) {
+        self.basis = basis
         self.hours = hours
         remaining = hours.seconds(from: now, to: hours.deadline)
         let balance = snapshot.weeklyWindow.usageRemainingPercent
@@ -82,8 +90,9 @@ struct ActiveForecast {
         position = fresh && remaining > 0 && balance > 0 ? (-gap * 10).rounded() / 10 : nil
         let reading = snapshot.fetchedAt
         let available = hours.units(from: reading, to: hours.deadline)
+        firstHourUnits = hours.units(from: reading, to: min(reading.addingTimeInterval(3600), hours.deadline))
         nextHourBudget = hours.adaptive != nil && available > 0 && fresh && remaining > 0
-            ? balance * hours.units(from: reading, to: min(reading.addingTimeInterval(3600), hours.deadline)) / available : nil
+            ? balance * firstHourUnits / available : nil
         guard position != nil, let recent, available > 0 else {
             rates = nil
             projectedRate = nil
@@ -101,13 +110,53 @@ struct ActiveForecast {
             factor = (hours.units(from: recentStart, to: reading) + quiet) / span
         }
         let rate = recent / factor
-        projectedRate = rate
         let budget = balance * 3600 / available
         rates = PaceHourlyRates(recentPerHour: recent, remainingPerHour: budget * factor)
-        projectedBalance = max(0, balance - rate * available / 3600)
-        runout = rate > budget ? hours.advancing(reading, by: balance * 3600 / rate) : nil
-        stop = allowsStop && rate > budget && gap > 0
+        if case .adaptive(nil) = basis, rate == 0 {
+            projectedRate = nil
+            projectedBalance = nil
+            runout = nil
+            stop = nil
+            return
+        }
+        let initial: Double
+        let later: Double
+        if case .adaptive(let baseline?) = basis {
+            initial = 0.75 * rate + 0.25 * baseline
+            later = baseline
+        } else {
+            initial = rate
+            later = rate
+        }
+        projectedRate = initial
+        let first = initial * firstHourUnits / 3600
+        let total = first + later * (available - firstHourUnits) / 3600
+        projectedBalance = max(0, balance - total)
+        if total > balance {
+            let units = first >= balance ? balance * 3600 / initial
+                : firstHourUnits + (balance - first) * 3600 / later
+            runout = hours.advancing(reading, by: units)
+        } else {
+            runout = nil
+        }
+        stop = allowsStop && total > balance && gap > 0
             ? hours.advancing(now, by: hours.units(from: now, to: hours.deadline) - hours.duration * balance / 100) : nil
+    }
+
+    func projectedUse(units: Double) -> Double? {
+        guard let projectedRate else { return nil }
+        if case .adaptive(let baseline?) = basis {
+            return (projectedRate * min(firstHourUnits, units) + baseline * max(0, units - firstHourUnits)) / 3600
+        }
+        return projectedRate * units / 3600
+    }
+
+    var forecastExplanation: String {
+        switch basis {
+        case .recent: return ""
+        case .adaptive(nil): return "Limited history. Only the recent rate is available."
+        case .adaptive(.some): return "First hour uses 75% recent pace and 25% history. Later hours use history."
+        }
     }
 
     var help: String {

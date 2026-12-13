@@ -160,8 +160,12 @@ struct WeeklyHistoryChart: View {
         if snapshot.weeklyWindow.usageRemainingPercent == 0 { return "Allowance exhausted" }
         guard fresh else { return "Waiting for fresh usage" }
         if let runoutAt { return "Runout \(timestamp(runoutAt))" }
+        if let forecast, case .adaptive(nil) = forecast.basis, forecast.rates?.recentPerHour == 0 {
+            return "Forecast unavailable · Limited history"
+        }
         if let amount = forecast?.projectedBalance {
-            return "At this rate · ≈\(percent(amount)) left at \(stoppingTime == reset.date ? "reset" : "stop")"
+            let prefix = forecast?.hours.adaptive == nil ? "At this rate" : "Forecast"
+            return "\(prefix) · ≈\(percent(amount)) left at \(stoppingTime == reset.date ? "reset" : "stop")"
         }
         return hourlyRates == nil ? "Forecast unavailable" : "On track through \(stoppingTime == reset.date ? "reset" : "stop")"
     }
@@ -174,7 +178,7 @@ struct WeeklyHistoryChart: View {
     private var outlook: WorkloadOutlook? {
         guard fresh else { return nil }
         return WorkloadOutlook(snapshot: snapshot, deadline: stoppingTime, hours: forecast?.hours,
-                               rate: forecast?.projectedRate ?? hourlyRates?.recentPerHour)
+                               rate: hourlyRates?.recentPerHour, forecast: forecast)
     }
 
     private var budgetColumn: some View {
@@ -431,10 +435,16 @@ struct WeeklyHistoryChart: View {
             case .balance(let amount): amount
             }
             var track = HistoryProjectionTrack(projection: projection, origin: origin, endpoint: point(projection.date, percent))
-            if projection.kind != .stop, let forecast, let rate = forecast.projectedRate {
+            if projection.kind != .stop, let forecast, forecast.projectedRate != nil {
                 let from = snapshot.fetchedAt
-                track.waypoints = forecast.hours.boundaries(from: from, to: projection.date).map { date in
-                    let used = rate * forecast.hours.units(from: from, to: date) / 3600
+                var dates = forecast.hours.boundaries(from: from, to: projection.date)
+                let transition = from.addingTimeInterval(3600)
+                if case .adaptive(.some) = forecast.basis, transition < projection.date {
+                    dates.append(transition)
+                    dates.sort()
+                }
+                track.waypoints = dates.compactMap { date in
+                    guard let used = forecast.projectedUse(units: forecast.hours.units(from: from, to: date)) else { return nil }
                     return point(date, snapshot.weeklyWindow.usageRemainingPercent - used)
                 }
             }
@@ -516,6 +526,7 @@ struct WeeklyHistoryChart: View {
             } else { description += " " + hourlyRates.summary }
         }
         description += " " + outcome + "."
+        if let forecast, !forecast.forecastExplanation.isEmpty { description += " " + forecast.forecastExplanation }
         if let plan = outlook, plan.span > 0 {
             description += " \(plan.span) hour budget \(percent(plan.budget))."
             if let amount = plan.projected { description += " Forecast \(percent(amount))." }
