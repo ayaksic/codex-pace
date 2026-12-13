@@ -180,7 +180,7 @@ struct WeeklyHistoryChart: View {
     private var budgetColumn: some View {
         let plan = outlook
         return VStack(spacing: 3 * scale) {
-            metric("Recent /h", hourlyRates?.recentPercent)
+            metric("Recent", hourlyRates?.recentPercent, hourly: true)
             metric("Next 1h budget", plan.map { percent($0.next) })
             if let plan, plan.span > 0 {
                 metric("\(plan.span)h budget", percent(plan.budget))
@@ -191,12 +191,20 @@ struct WeeklyHistoryChart: View {
         .frame(width: 135 * scale)
     }
 
-    private func metric(_ title: String, _ amount: String?, warning: Bool = false) -> some View {
+    private func metric(_ title: String, _ amount: String?, hourly: Bool = false, warning: Bool = false) -> some View {
         HStack(spacing: 2 * scale) {
             Text(title).foregroundStyle(PaceColors.secondary)
             Spacer(minLength: 0)
-            Text(amount ?? "—").monospacedDigit().fontWeight(.semibold)
-                .foregroundStyle(warning ? Color.orange : Color.primary)
+            Group {
+                if hourly, let amount {
+                    HourlyRateLabel(percent: amount, scale: scale)
+                } else {
+                    Text(amount ?? "—")
+                }
+            }
+            .monospacedDigit()
+            .fontWeight(.semibold)
+            .foregroundStyle(warning ? Color.orange : Color.primary)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.85)

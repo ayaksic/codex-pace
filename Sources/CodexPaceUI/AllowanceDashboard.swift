@@ -79,7 +79,7 @@ struct AllowanceGaugeRow: View {
         let label = forecast?.hours.adaptive != nil
             ? (ahead ? "Above target" : "Below target")
             : (ahead ? "Room to spend" : "Slow down")
-        return (gap + " pts", label,
+        return (gap + "%", label,
                 Self.needlePosition(for: position), ahead ? PaceColors.success : PaceColors.warning)
     }
 

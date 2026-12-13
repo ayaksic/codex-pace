@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.23.2 — 2026-12-12
+
+- Restore the percent sign on the pace gauge and the custom per-hour symbol beside the Recent value in History.
+
 ## 2.23.1 — 2026-12-12
 
 - Scale the toolbar menus with the dashboard and give History larger dials beside their readings.
