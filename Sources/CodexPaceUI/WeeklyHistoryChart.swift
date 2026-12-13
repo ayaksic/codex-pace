@@ -264,8 +264,9 @@ public enum PaceComparisonMode: CaseIterable {
                     context.draw(Text(text).font(tickFont).foregroundColor(color),
                                  at: point, anchor: anchor)
                 }
-                for pause in forecast?.hours.breaks ?? [] where pause.end > now {
-                    let left = x(max(now, pause.start))
+                // Quiet hours are time references across the whole pacing window.
+                for pause in forecast?.hours.breaks ?? [] {
+                    let left = x(pause.start)
                     let band = CGRect(x: left, y: chart.minY, width: x(pause.end) - left, height: chart.height)
                     context.fill(Path(band), with: .color(.secondary.opacity(0.14)))
                 }

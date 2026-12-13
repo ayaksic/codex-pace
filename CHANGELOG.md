@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.2.1 — 2026-12-13
+
+- Keep the 3:00–6:30 AM Eastern bands visible after each morning passes in History’s Active hours and Adaptive modes.
+
 ## 3.2.0 — 2026-12-13
 
 - Extend Patterns and Adaptive to 13 weeks. Give the newest five weeks twice the weight without changing sample counts.
