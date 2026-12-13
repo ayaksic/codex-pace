@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.27.0 — 2026-12-12
+
+- Move countdowns beneath the hourly budgets in every History mode and extend the plot to the bottom of the window.
+
 ## 2.26.0 — 2026-12-12
 
 - Show seconds only in the final hour of countdown rows. Click the sweeping toolbar dial to refresh, and switch between 1× and 2× window sizes in the View menu.

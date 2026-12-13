@@ -98,6 +98,8 @@ available banked reset expirations and the saved credit expiration. A banked res
 Using it early can change the next reported reset and move the projected bands.
 Click the API credit expiration marker to edit the saved balance.
 
+In all three History modes, countdowns and dates appear under the budgets on the right. Click the credit entry there to edit its expiration.
+
 Countdown rows show seconds only when less than an hour remains. Fixed-width
 columns keep the units aligned without leading zeroes. The toolbar dial sweeps
 clockwise as the gold arc shrinks. Click it to refresh now or hover to see

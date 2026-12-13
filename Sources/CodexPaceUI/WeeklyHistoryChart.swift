@@ -22,7 +22,7 @@ public enum PaceComparisonMode: CaseIterable {
     }
 }
 
-struct WeeklyHistoryChart: View {
+@MainActor struct WeeklyHistoryChart {
     let history: WeeklyUsageHistory?
     let comparison: HistoryComparison?
     let snapshot: PaceSnapshot
@@ -126,7 +126,8 @@ struct WeeklyHistoryChart: View {
         }
     }
 
-    var body: some View {
+    func dashboard<Countdowns: View>(showForecast: @escaping () -> Void,
+                                     @ViewBuilder countdowns: () -> Countdowns) -> some View {
         VStack(spacing: PaceMenuLayout.pairGap * scale) {
             HStack {
                 Text(outcome).foregroundStyle(runoutAt == nil ? Color.primary : runoutColor)
@@ -144,8 +145,20 @@ struct WeeklyHistoryChart: View {
             .minimumScaleFactor(0.82)
             HStack(spacing: 7 * scale) {
                 plot
+                    .contentShape(Rectangle())
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Weekly usage history")
+                    .accessibilityValue(accessibilitySummary)
+                    .accessibilityAction(named: "Forecast details", showForecast)
+                    .contextMenu { Button("Forecast details", action: showForecast) }
                 Divider()
-                budgetColumn
+                VStack(spacing: PaceMenuLayout.pairGap * scale) {
+                    budgetColumn
+                    Divider()
+                    countdowns()
+                }
+                .frame(width: 150 * scale)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .font(.system(size: PaceMenuLayout.historyLabelSize * scale))
@@ -178,7 +191,7 @@ struct WeeklyHistoryChart: View {
 
     private var budgetColumn: some View {
         let plan = outlook
-        return VStack(spacing: 3 * scale) {
+        return VStack(spacing: 2 * scale) {
             metric("Recent", hourlyRates?.recentPercent, hourly: true)
             metric("Next 1h budget", plan.map { percent($0.next) })
             if let plan, plan.span > 0 {
@@ -187,7 +200,6 @@ struct WeeklyHistoryChart: View {
                        warning: (plan.projected ?? 0) > plan.budget)
             }
         }
-        .frame(width: 135 * scale)
     }
 
     private func metric(_ title: String, _ amount: String?, hourly: Bool = false, warning: Bool = false) -> some View {

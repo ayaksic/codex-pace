@@ -586,7 +586,7 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     #expect(hit(110, 30).isEmpty)
 }
 
-@Test @MainActor func historyFitsAboveAllThreeCountdownRows() throws {
+@Test @MainActor func historyFillsWindowBesideThreeCountdownRows() throws {
     let suite = "HistoryFit.\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -648,6 +648,21 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
                     try range.contains { x in try color(x, y).brightnessComponent > 0.65 }
                 }
                 #expect(rows.count >= 7)
+            }
+            // The orange runout endpoint sits on the zero line near the window bottom.
+            let endpoint = try (232...244).contains { y in
+                try (65...140).contains { x in
+                    let c = try color(x, y)
+                    return c.redComponent > 0.85 && c.greenComponent > 0.4 && c.blueComponent < 0.35
+                }
+            }
+            #expect(endpoint)
+            // Each expiry has a bright duration above its secondary timestamp.
+            for center in [181, 206, 232] {
+                let hasDuration = try (center - 5...center + 5).contains { y in
+                    try (405...451).contains { x in try color(x, y).brightnessComponent > 0.79 }
+                }
+                #expect(hasDuration)
             }
             if let directory = ProcessInfo.processInfo.environment["CODEX_PACE_RESIZE_RENDER_DIRECTORY"] {
                 try bitmap.representation(using: .png, properties: [:])?.write(to:

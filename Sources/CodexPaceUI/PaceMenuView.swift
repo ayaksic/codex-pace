@@ -211,12 +211,14 @@ public struct PaceMenuView: View {
         if !model.syncConflicts.isEmpty {
             Button("Choose settings to sync") { isChoosingSyncSettings = true }
         }
-        if let snapshot = model.snapshot { details(snapshot) }
-        ForEach(model.visibleExpirationRows) { row in
-            switch row {
-            case .apiCredits: apiCredits
-            case .usageCredits: usageCredits
-            case .bankedReset(let credit): bankedReset(credit)
+        if comparisonMode != .history || model.snapshot == nil {
+            if let snapshot = model.snapshot { details(snapshot) }
+            ForEach(model.visibleExpirationRows) { row in
+                switch row {
+                case .apiCredits: apiCredits
+                case .usageCredits: usageCredits
+                case .bankedReset(let credit): bankedReset(credit)
+                }
             }
         }
         if model.bankedResetCountWithoutDetails > 0 {
@@ -428,6 +430,13 @@ public struct PaceMenuView: View {
                 APICreditPanel.shared.show(model: model)
             }
             .padding(.horizontal, PaceMenuLayout.barInset * displayScale)
+        } else if comparisonMode == .history {
+            let aligned = comparison?.reset == snapshot.weeklyWindow.resetsAt ? comparison : nil
+            let chart = WeeklyHistoryChart(history: history, snapshot: snapshot, model: model, scale: displayScale,
+                                           stopUntil: showsStopUntil ? model.stoppageEndsAt : nil, comparison: aligned)
+            chart.dashboard(showForecast: { showsForecast = true }) {
+                historyCountdowns
+            }
         } else if comparisonMode == .allowance {
             AllowanceDashboard(snapshot: snapshot, history: history, model: model,
                                scale: displayScale)
@@ -476,14 +485,8 @@ public struct PaceMenuView: View {
             window: weeklyWindow,
             at: model.now
         )
-        let aligned = comparison?.reset == snapshot.weeklyWindow.resetsAt ? comparison : nil
-        let chart = WeeklyHistoryChart(history: comparisonMode == .history ? history : nil, snapshot: snapshot,
-                                      model: model, scale: displayScale,
-                                      stopUntil: showsStopUntil ? model.stoppageEndsAt : nil, comparison: aligned)
         return Group {
-            if comparisonMode == .history {
-                chart
-            } else if comparisonMode == .timeline {
+            if comparisonMode == .timeline {
                 VStack(spacing: 0) {
                     HStack {
                         Text("● \(Int((timelineProgress.usageUsedFraction * 100).rounded()))% used").foregroundStyle(PaceColors.usage)
@@ -514,23 +517,11 @@ public struct PaceMenuView: View {
                 .transition(.opacity)
             }
         }
-        .frame(height: comparisonMode == .history ? nil : PaceMenuLayout.comparisonHeight * displayScale)
-        .contentShape(Rectangle())
+        .frame(height: PaceMenuLayout.comparisonHeight * displayScale)
         .accessibilityElement(children: .ignore)
-        .padding(.horizontal, comparisonMode == .history ? 0 : PaceMenuLayout.barInset * displayScale)
-        .contextMenu {
-            if comparisonMode == .history {
-                Button("Forecast details") { showsForecast = true }
-            }
-        }
-        .accessibilityActions {
-            if comparisonMode == .history {
-                Button("Forecast details") { showsForecast = true }
-            }
-        }
-        .accessibilityLabel(comparisonMode == .history ? "Weekly usage history" :
-            comparisonMode == .timeline ? model.timelineDescription : "Usage and time remaining")
-        .accessibilityValue(comparisonMode == .history ? chart.accessibilitySummary :
+        .padding(.horizontal, PaceMenuLayout.barInset * displayScale)
+        .accessibilityLabel(comparisonMode == .timeline ? model.timelineDescription : "Usage and time remaining")
+        .accessibilityValue(
             comparisonMode == .timeline && model.plannedIdleSeconds == 0
                 ? timelineProgress.accessibilityValue : comparisonAccessibilityValue(for: weeklyWindow))
     }
@@ -541,28 +532,90 @@ public struct PaceMenuView: View {
         return "\(usageRemaining) usage remaining, \(timeRemaining) time remaining. \(model.timelineDescription)"
     }
 
+    private var historyCountdowns: some View {
+        VStack(spacing: 3 * displayScale) {
+            if model.plannedIdleSeconds > 0 {
+                historyItem("Planned idle", fields: model.plannedIdleFields)
+                let active = model.activeForecast.map {
+                    model.remainingTimeFields(until: model.now.addingTimeInterval($0.remaining))
+                } ?? model.activeTimeRemainingFields
+                historyItem("Active time left", fields: active)
+            }
+            if !model.historyActiveHours, !showsStopUntil,
+               let label = model.visiblePaceTimeLabel, let fields = model.paceTimeFields {
+                historyItem(label == "Stoppage time" ? "Extra pause" : label,
+                            fields: fields, date: model.stoppageEndsAt)
+            }
+            ForEach(model.visibleResetCountdownTargets, id: \.date) { target in
+                historyItem(resetLabel(for: target.kind), date: target.date)
+            }
+            ForEach(model.visibleExpirationRows) { row in
+                switch row {
+                case .bankedReset(let credit):
+                    historyItem("Banked expiry", date: credit.expiresAt, fallback: "No expiry reported")
+                case .usageCredits(let date):
+                    Button { isShowingCreditEditor = true } label: {
+                        let balance = model.compactUsageCreditBalanceText.map { "\($0) credits" } ?? "Credits unavailable"
+                        let stale = model.usageCreditReadingLabel == "Last known balance"
+                        historyItem(stale ? "Last known · \(balance)" : balance, date: date, fallback: "Set expiration")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Edit credit expiration date")
+                    .help("\(model.usageCreditReadingLabel): \(model.usageCreditBalanceText)\nEdit credit expiration date")
+                case .apiCredits(let date):
+                    if let record = model.visibleAPICredit {
+                        Button { APICreditPanel.shared.show(model: model) } label: {
+                            historyItem("API credits", value: record.balanceText, date: date, fallback: "Set expiration")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Update API credits")
+                        .help("Last checked \(record.checkedAt.formatted(date: .abbreviated, time: .shortened))")
+                    }
+                }
+            }
+        }
+    }
+
+    private func historyItem(_ title: String, fields: DurationFields? = nil, value: String? = nil,
+                             date: Date? = nil, fallback: String? = nil) -> some View {
+        let duration = (fields ?? date.map { model.remainingTimeFields(until: $0) }).map {
+            DurationDisplay(fields: $0, omitSecondsWithHours: true)
+        }
+        return VStack(alignment: .trailing, spacing: 0) {
+            HStack(spacing: 2 * displayScale) {
+                Text(title).foregroundStyle(PaceColors.secondary)
+                Spacer(minLength: 0)
+                if let value {
+                    Text(value).fontWeight(.semibold)
+                } else if let duration {
+                    Text(duration.compactText).fontWeight(.semibold).lineLimit(1).layoutPriority(1)
+                        .accessibilityLabel(duration.accessibilityLabel)
+                }
+            }
+            if let detail = date?.formatted(.dateTime.month(.abbreviated).day().hour().minute()) ?? fallback {
+                Text(detail).font(.system(size: 9 * displayScale)).foregroundStyle(PaceColors.secondary)
+            }
+        }
+        .monospacedDigit().lineLimit(2).minimumScaleFactor(0.85)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
     @ViewBuilder private func details(_: PaceSnapshot) -> some View {
         if model.plannedIdleSeconds > 0 {
             PaceColumns { detailLabel("Planned idle") } middle: {
                 durationValue(model.plannedIdleFields)
             } trailing: { EmptyView() }
             PaceColumns { detailLabel("Active time left") } middle: {
-                if comparisonMode == .history, let forecast = model.activeForecast {
-                    durationValue(model.remainingTimeFields(until: model.now.addingTimeInterval(forecast.remaining)))
-                } else {
-                    durationValue(model.activeTimeRemainingFields)
-                }
+                durationValue(model.activeTimeRemainingFields)
             } trailing: { EmptyView() }
         }
-        // Active History draws both projections on its own time scale.
-        if comparisonMode != .history || !model.historyActiveHours {
-            if runoutPrecedesStoppage(runout: model.projectedRunoutAt, stoppage: model.stoppageEndsAt) {
-                runoutRow
-                paceTimeRow
-            } else {
-                paceTimeRow
-                runoutRow
-            }
+        if runoutPrecedesStoppage(runout: model.projectedRunoutAt, stoppage: model.stoppageEndsAt) {
+            runoutRow
+            paceTimeRow
+        } else {
+            paceTimeRow
+            runoutRow
         }
         ForEach(model.visibleResetCountdownTargets, id: \.date) { target in
             PaceColumns { detailLabel(resetLabel(for: target.kind)) } middle: {
