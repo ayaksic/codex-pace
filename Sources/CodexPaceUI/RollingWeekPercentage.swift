@@ -94,7 +94,7 @@ struct WeekReel: View {
 }
 
 // A menu window can remain mounted while ordered out.
-private struct WindowVisibility: NSViewRepresentable {
+struct WindowVisibility: NSViewRepresentable {
     @Binding var visible: Bool
 
     func makeNSView(context: Context) -> Probe { Probe() }

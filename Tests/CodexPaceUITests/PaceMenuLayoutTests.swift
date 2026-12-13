@@ -493,14 +493,11 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     }
 }
 
-@Test func comparisonCyclesThroughAllSixViews() {
-    #expect(PaceComparisonMode.upcomingDates.next(spending: false) == .allowance)
-    #expect(PaceComparisonMode.bars.next(spending: true) == .timeline)
-    #expect(PaceComparisonMode.timeline.next(spending: true) == .history)
-    #expect(PaceComparisonMode.history.next(spending: true) == .upcomingDates)
-    #expect(PaceComparisonMode.upcomingDates.next(spending: true) == .creditConsumption)
-    #expect(PaceComparisonMode.creditConsumption.next(spending: true) == .allowance)
-    #expect(PaceComparisonMode.allowance.next(spending: true) == .bars)
+@Test func topMenuOffersEveryAvailableViewInOrder() {
+    #expect(PaceComparisonMode.available(spending: true) ==
+            [.bars, .timeline, .history, .upcomingDates, .creditConsumption, .allowance])
+    #expect(PaceComparisonMode.available(spending: false) ==
+            [.bars, .timeline, .history, .upcomingDates, .allowance])
 }
 
 @Test @MainActor func historyLabelsTheFirstMiddleAndLastMidnightTicks() throws {

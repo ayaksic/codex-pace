@@ -89,8 +89,6 @@ struct UpcomingDateSchedule {
 struct UpcomingDatesChart: View {
     let schedule: UpcomingDateSchedule
     let scale: CGFloat
-    let nextHint: String
-    let advance: () -> Void
     let editAPICredits: () -> Void
 
     // Both menu and window use the same fixed content width before magnification.
@@ -136,56 +134,47 @@ struct UpcomingDatesChart: View {
 
     var body: some View {
         if schedule.events.isEmpty {
-            Button(action: advance) {
-                Text("No upcoming dates available.").foregroundStyle(.secondary)
-                    .font(.system(size: 11 * scale)).padding(.vertical, 8 * scale)
-                    .frame(maxWidth: .infinity).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(Text(nextHint))
+            Text("No upcoming dates available.").foregroundStyle(.secondary)
+                .font(.system(size: 11 * scale)).padding(.vertical, 8 * scale)
+                .frame(maxWidth: .infinity)
         } else {
             let markers = placeMarkers()
             let lanes = (markers.map(\.lane).max() ?? 0) + 1
             let top = CGFloat((lanes + 1) / 2) * laneHeight + 4
             let band = schedule.anchor == nil ? 0 : bandHeight
             ZStack(alignment: .topLeading) {
-                Button(action: advance) {
-                    Canvas { context, _ in
-                        context.scaleBy(x: scale, y: scale)
-                        if let currentWeek = schedule.currentWeek {
-                            drawCurrentWeek(currentWeek, in: context, top: top)
-                        } else {
-                            let y = top + band / 2
-                            var rail = Path()
-                            rail.move(to: CGPoint(x: inset, y: y))
-                            rail.addLine(to: CGPoint(x: schedule.anchor.map(x) ?? width - inset, y: y))
-                            context.stroke(rail, with: .color(.secondary), lineWidth: 1)
-                        }
-                        if let anchor = schedule.anchor {
-                            drawWeeks(context, from: anchor, top: top)
-                        }
-                        // A leader for a distant lane can pass through a nearer label.
-                        // Clip the leaders to the space between the label rectangles.
-                        var leaders = context
-                        var clearSpace = Path(CGRect(x: 0, y: 0, width: width,
-                                                     height: CGFloat(lanes) * laneHeight + band + 8))
-                        for marker in markers {
-                            clearSpace.addRect(CGRect(x: marker.labelX - marker.labelWidth / 2,
-                                                      y: labelCenter(marker, top: top, band: band) - 12,
-                                                      width: marker.labelWidth, height: 24))
-                        }
-                        leaders.clip(to: clearSpace, style: FillStyle(eoFill: true))
-                        for marker in markers {
-                            drawMarker(marker, in: context, leaders: leaders, top: top, band: band)
-                        }
+                Canvas { context, _ in
+                    context.scaleBy(x: scale, y: scale)
+                    if let currentWeek = schedule.currentWeek {
+                        drawCurrentWeek(currentWeek, in: context, top: top)
+                    } else {
+                        let y = top + band / 2
+                        var rail = Path()
+                        rail.move(to: CGPoint(x: inset, y: y))
+                        rail.addLine(to: CGPoint(x: schedule.anchor.map(x) ?? width - inset, y: y))
+                        context.stroke(rail, with: .color(.secondary), lineWidth: 1)
                     }
-                    .contentShape(Rectangle())
+                    if let anchor = schedule.anchor {
+                        drawWeeks(context, from: anchor, top: top)
+                    }
+                    // A leader for a distant lane can pass through a nearer label.
+                    // Clip the leaders to the space between the label rectangles.
+                    var leaders = context
+                    var clearSpace = Path(CGRect(x: 0, y: 0, width: width,
+                                                 height: CGFloat(lanes) * laneHeight + band + 8))
+                    for marker in markers {
+                        clearSpace.addRect(CGRect(x: marker.labelX - marker.labelWidth / 2,
+                                                  y: labelCenter(marker, top: top, band: band) - 12,
+                                                  width: marker.labelWidth, height: 24))
+                    }
+                    leaders.clip(to: clearSpace, style: FillStyle(eoFill: true))
+                    for marker in markers {
+                        drawMarker(marker, in: context, leaders: leaders, top: top, band: band)
+                    }
                 }
-                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Upcoming Dates")
                 .accessibilityValue(schedule.summary)
-                .accessibilityHint(Text(nextHint))
-                .help(Text(nextHint))
                 if let marker = markers.first(where: { $0.event.kind == .apiCredits }) {
                     let edge = marker.lane.isMultiple(of: 2) ? top : top + band
                     Button(action: editAPICredits) {

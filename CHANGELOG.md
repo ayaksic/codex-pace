@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.26.0 — 2026-12-12
+
+- Show seconds only in the final hour of countdown rows. Click the sweeping toolbar dial to refresh, and switch between 1× and 2× window sizes in the View menu.
+- Switch views from the top menu. Clicking a chart or gauge leaves the current view in place.
+
 ## 2.25.0 — 2026-12-12
 
 - Open History with Adaptive as the default, roll Target left to four decimal places and match the runout path and endpoint to the orange date.

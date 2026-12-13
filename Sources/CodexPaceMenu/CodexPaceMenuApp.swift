@@ -17,6 +17,13 @@ struct CodexPaceMenuApp: App {
         }
         .windowResizability(.automatic)
         .defaultSize(width: 466, height: 380)
+        .commands {
+            CommandGroup(after: .toolbar) {
+                Button("Toggle Window Size (1× / 2×)") {
+                    isLargeDisplay.toggle()
+                }
+            }
+        }
 
         MenuBarExtra {
             MenuBarContent(model: model)

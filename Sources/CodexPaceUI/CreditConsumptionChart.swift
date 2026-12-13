@@ -4,7 +4,6 @@ struct CreditConsumptionChart: View {
     @State private var hoverPosition: CGFloat?
     let history: CreditConsumptionHistory
     let scale: CGFloat
-    let advance: () -> Void
 
     private var labelRowHeight: CGFloat { 10 * scale }
 
@@ -25,49 +24,44 @@ struct CreditConsumptionChart: View {
     }
 
     var body: some View {
-        Button(action: advance) {
-            VStack(spacing: 2 * scale) {
-                GeometryReader { geometry in
-                    bars
-                        .contentShape(Rectangle())
-                        .onContinuousHover { phase in
-                            switch phase {
-                            case .active(let point):
-                                let width = geometry.size.width
-                                guard width > 0 else { return }
-                                hoverPosition = min(1, max(0, point.x / width))
-                            case .ended:
-                                hoverPosition = nil
-                            }
+        VStack(spacing: 2 * scale) {
+            GeometryReader { geometry in
+                bars
+                    .contentShape(Rectangle())
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case .active(let point):
+                            let width = geometry.size.width
+                            guard width > 0 else { return }
+                            hoverPosition = min(1, max(0, point.x / width))
+                        case .ended:
+                            hoverPosition = nil
                         }
-                }
-                .frame(height: 32 * scale)
-                HStack {
-                    Text("10m ago")
-                    Spacer()
-                    Text("Latest")
-                }
-                .frame(height: labelRowHeight)
-                .overlay {
-                    Text(reading)
-                        .font(.system(size: 8 * scale, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .padding(.horizontal, 5 * scale)
-                        .frame(height: labelRowHeight)
-                        .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4 * scale))
-                        .allowsHitTesting(false)
-                }
+                    }
             }
-            .font(.system(size: 5.5 * scale))
-            .foregroundStyle(.secondary)
-            .contentShape(Rectangle())
+            .frame(height: 32 * scale)
+            HStack {
+                Text("10m ago")
+                Spacer()
+                Text("Latest")
+            }
+            .frame(height: labelRowHeight)
+            .overlay {
+                Text(reading)
+                    .font(.system(size: 8 * scale, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 5 * scale)
+                    .frame(height: labelRowHeight)
+                    .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4 * scale))
+                    .allowsHitTesting(false)
+            }
         }
-        .buttonStyle(.plain)
-        .help("Show allowance gauges")
+        .font(.system(size: 5.5 * scale))
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Credit consumption")
         .accessibilityValue(reading)
-        .accessibilityHint("Show allowance gauges")
     }
 
     private var bars: some View {

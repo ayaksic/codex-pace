@@ -236,7 +236,11 @@ private func creditReading(
     defer { defaults.removePersistentDomain(forName: suite) }
     let model = PaceViewModel(snapshot: creditReading(), now: alertFixtureDate, pollingEnabled: false,
                               defaults: defaults, creditConsumptionAlert: {})
-    let host = NSHostingView(rootView: PaceMenuView(model: model, fixedHistory: WeeklyUsageHistory(readings: [])))
+    func content(_ mode: PaceComparisonMode) -> some View {
+        PaceMenuView(model: model, initialComparison: mode,
+                     fixedHistory: WeeklyUsageHistory(readings: [])).id(mode)
+    }
+    let host = NSHostingView(rootView: content(.bars))
     let panel = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
                         styleMask: [.borderless], backing: .buffered, defer: false)
     panel.isReleasedWhenClosed = false
@@ -286,11 +290,20 @@ private func creditReading(
     #expect(allowanceHeight != creditChartHeight)
     #expect(allowanceHeight != creditBarsHeight)
     try click(atDepth: 135) // Credit chart
+    #expect(host.fittingSize.height == creditChartHeight)
+
+    // Start each explicit selection in the same panel to test subsequent spending updates.
+    host.rootView = content(.allowance)
+    settle()
     #expect(host.fittingSize.height == allowanceHeight)
     record("98", 30)
     #expect(host.fittingSize.height == allowanceHeight)
 
     try click(atDepth: 70) // Allowance gauge panel
+    #expect(host.fittingSize.height == allowanceHeight)
+    host.rootView = content(.bars)
+    settle()
+    try click(atDepth: 135) // Bars
     #expect(host.fittingSize.height == creditBarsHeight)
     record("97", 45)
     #expect(host.fittingSize.height == creditBarsHeight)

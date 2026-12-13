@@ -17,15 +17,8 @@ public enum PaceComparisonMode: CaseIterable {
 
     var showsProjectionRows: Bool { self == .bars || self == .timeline }
 
-    func next(spending: Bool) -> Self {
-        switch self {
-        case .bars: .timeline
-        case .timeline: .history
-        case .history: .upcomingDates
-        case .upcomingDates: spending ? .creditConsumption : .allowance
-        case .creditConsumption: .allowance
-        case .allowance: .bars
-        }
+    static func available(spending: Bool) -> [Self] {
+        allCases.filter { $0 != .creditConsumption || spending }
     }
 }
 
@@ -499,7 +492,6 @@ struct WeeklyHistoryChart: View {
             legendKey("Current \(Int(snapshot.weeklyWindow.usageRemainingPercent.rounded()))%", symbol: "circle.fill", color: PaceColors.usage)
             legendKey("\(targetLabel) \(evenPaceText)", symbol: "line.diagonal", color: PaceColors.time)
         }
-        .help("Show Upcoming Dates")
     }
 
     private func status(hasReadings: Bool) -> String? {

@@ -67,3 +67,15 @@ func adaptiveRefreshMatchesDisplayedRemainingUsage(usedPercent: Double) {
     #expect(model.isAutoRefreshDue(at: next))
     #expect(!model.isRefreshing)
 }
+
+@Test(arguments: [15.0, 60.0]) @MainActor
+func refreshDialTracksFractionalSecondsAndClampsAtDeadline(interval: TimeInterval) {
+    let deadline = Date(timeIntervalSince1970: 2_000_000_000)
+    func fraction(_ seconds: Double) -> Double {
+        RefreshDial.remaining(at: deadline.addingTimeInterval(-seconds), deadline: deadline, interval: interval)
+    }
+    #expect(fraction(interval + 1) == 1)
+    #expect(fraction(interval / 2) == 0.5)
+    #expect(fraction(0.25) == 0.25 / interval)
+    #expect(fraction(-1) == 0)
+}

@@ -191,3 +191,15 @@ func rowGlyphsMatchNativeTextAtOnePixelPerPoint(scale: CGFloat) throws {
     #expect(native.contains { $0 > 0.9 })
     #expect(optical.elementsEqual(native))
 }
+
+@Test @MainActor func countdownRowsShowSecondsOnlyInTheLastHour() {
+    func row(_ days: Int, _ hours: Int, _ minutes: Int, _ seconds: Int) -> DurationDisplay {
+        AlignedCountdown(fields: DurationFields(days: days, hours: hours, minutes: minutes, seconds: seconds)).display
+    }
+    #expect(row(1, 0, 0, 30).compactText == "1d 0h 0m")
+    #expect(row(0, 1, 0, 0).compactText == "1h 0m")
+    #expect(!row(0, 1, 0, 0).accessibilityLabel.contains("seconds"))
+    #expect(row(0, 0, 59, 59).compactText == "59m 59s")
+    #expect(row(0, 0, 0, 1).compactText == "1s")
+    #expect(row(0, 0, 0, 0).compactText == "0s")
+}

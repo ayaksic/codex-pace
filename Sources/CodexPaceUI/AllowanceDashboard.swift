@@ -6,7 +6,6 @@ struct AllowanceDashboard: View {
     let history: WeeklyUsageHistory?
     @ObservedObject var model: PaceViewModel
     let scale: CGFloat
-    let advance: () -> Void
 
     var body: some View {
         let gauges = AllowanceGaugeRow(snapshot: snapshot, model: model, scale: scale)
@@ -17,24 +16,19 @@ struct AllowanceDashboard: View {
             stoppingTime: model.plannedStoppingTime ?? snapshot.weeklyWindow.resetsAt,
             scale: scale
         )
-        Button(action: advance) {
-            VStack(spacing: PaceMenuLayout.creditChartGap * scale) {
-                gauges
-                chart.padding(.horizontal, PaceMenuLayout.barInset * scale)
-                if history?.isPartial == true {
-                    Text("Some local readings are unavailable.")
-                        .font(.system(size: 10 * scale))
-                        .foregroundStyle(.secondary)
-                }
+        VStack(spacing: PaceMenuLayout.creditChartGap * scale) {
+            gauges
+            chart.padding(.horizontal, PaceMenuLayout.barInset * scale)
+            if history?.isPartial == true {
+                Text("Some local readings are unavailable.")
+                    .font(.system(size: 10 * scale))
+                    .foregroundStyle(.secondary)
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .help("Show remaining usage and time bars")
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Allowance gauges")
         .accessibilityValue("\(gauges.summary). \(chart.accessibilitySummary)"
                             + (history?.isPartial == true ? " Some local readings are unavailable." : ""))
-        .accessibilityHint("Show remaining usage and time bars")
     }
 }
 

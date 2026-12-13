@@ -52,7 +52,7 @@ Runway is the time until the balance reaches zero at the corresponding pace.
 It shows seconds below one hour and minutes for longer estimates. Unavailable
 runway values are blank.
 
-While spending credits, click the comparison chart to cycle through **Bars → Timeline → History → Upcoming Dates → Credit Consumption → Allowance Gauges → Bars**.
+Use the menu named for the current view at the top to select **Bars**, **Timeline**, **History**, **Dates**, **Credits** (while spending credits) or **Allowance**.
 Credit Consumption shows the last ten minutes of balance readings, with the latest on the right.
 Each bar spans the time between two readings. Hover to see the total credits and elapsed time.
 An orange bar shows the combined balance drop across a polling gap.
@@ -64,7 +64,7 @@ Week left rolls continuously to four decimal places while visible. With Reduce M
 allowance runs out, the pace gauge shows the reset countdown. The weekly step
 chart combines current-window readings from local session logs and recent app
 refreshes. It begins at the first available reading and ends at the latest
-refresh. Click the gauges or chart to return to Bars.
+refresh.
 The dashboard and menu open in **History** unless credit consumption takes priority. The first launch switches All hours to **Adaptive** and preserves Active hours. Later choices are remembered. **Target left** rolls to four decimal places using the same weighted time as the pink line and pauses during quiet hours. Reduce Motion updates the number without rolling. Choose **Active hours** to exclude 3:00–6:30 AM Eastern daily. This Mac remembers the selection for History only. Shading marks upcoming quiet hours. The even-pace line and gauges use the active portion of the full pacing window. Remaining divides the latest balance by the active hours ahead. Runout pauses during quiet hours and Stop until marks where the even-pace line reaches the current balance. The gauge tooltip shows the immediate reduction needed at the measured recent rate. Actual readings, Recent, the reset and other views stay unchanged. Planned idle still cuts off the end of the window, so overlapping hours count only once.
 
 Use the pacing menu to choose **All hours**, **Active hours** or **Adaptive**. Adaptive uses the same 3:00–6:30 AM Eastern exclusion and final planned idle cutoff as Active hours. The clock countdown always reports actual active time.
@@ -96,11 +96,12 @@ allowance is exhausted. The current week ends at the next estimated or reported
 reset, where the projected 168-hour windows begin. The same date axis shows
 available banked reset expirations and the saved credit expiration. A banked reset expiration is a deadline to use it.
 Using it early can change the next reported reset and move the projected bands.
-Click the API credit expiration marker to edit the saved balance. Clicking elsewhere advances to Credit Consumption while spending credits and to Allowance Gauges otherwise.
+Click the API credit expiration marker to edit the saved balance.
 
-Countdowns keep seconds visible and reserve fixed-width number columns without
-displaying leading zeroes. The next-update countdown appears in the toolbar;
-its exact timestamp is available in its help text. Build details and the update
+Countdown rows show seconds only when less than an hour remains. Fixed-width
+columns keep the units aligned without leading zeroes. The toolbar dial sweeps
+clockwise as the gold arc shrinks. Click it to refresh now or hover to see
+the next update time. Build details and the update
 check open from the compact version and status icon in the toolbar. The status icon retains update status without a separate Latest label or information icon.
 
 The projected runout calculation uses the latest usage reading’s timestamp as its
@@ -133,9 +134,9 @@ does not trigger an alert. Reset estimates and countdowns alone do not trigger i
 Use the window button in the popover header to focus the main Codex Pace window.
 The window shares the menu bar's live reading and refresh cycle. Closing it
 leaves the app running; click its Dock icon to reopen the window.
-Use the `2×` control in the main window to double the window and everything
-inside it for viewing from farther away. The selection is remembered; use `1×`
-to return to the standard size. Both presets keep the window's left edge fixed.
+Choose **View → Toggle Window Size (1× / 2×)** in the macOS menu bar to
+switch between standard and double size. Pace remembers the selection.
+Both presets keep the window's left edge fixed.
 Near a display's right edge, expansion moves the window left to fit; subsequent
 toggles retain that adjusted left edge without drifting horizontally. The menu-bar
 popover stays compact. You can also drag the main window's edges or corners to
