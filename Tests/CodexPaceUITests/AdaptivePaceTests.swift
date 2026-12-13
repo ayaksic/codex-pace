@@ -146,3 +146,36 @@ private func profile(_ days: Int = 3) -> HourlyUsage {
     let idle = points.map { WeeklyUsageReading(date: $0.date, remainingPercent: max(12, $0.remainingPercent), resetsAt: end) }
     #expect(try #require(uniform.historicalRate(readings: idle, asOf: noon)) < rate)
 }
+
+@Test @MainActor func dashboardOpensAdaptiveAndRemembersLaterChoices() throws {
+    let suite = "DashboardLaunch.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    func launch() -> PaceViewModel {
+        PaceViewModel(now: noon, pollingEnabled: false, opensAdaptiveHistory: true, defaults: defaults)
+    }
+    for prior in [nil, "all", "active", "adaptive"] as [String?] {
+        defaults.removePersistentDomain(forName: suite)
+        defaults.set(prior, forKey: "historyPaceMode")
+        let model = launch()
+        #expect(model.launchComparison() == .history)
+        #expect(model.historyMode == (prior == "active" ? .active : .adaptive))
+        model.historyMode = .all
+        #expect(launch().historyMode == .all)
+    }
+}
+
+@Test @MainActor func targetReelUsesWeightedTimeAndPausesOvernight() {
+    let end = noon.addingTimeInterval(86400)
+    let hours = ActiveHours(start: noon, deadline: end, profile: profile())
+    let reel = RollingWeekPercentage(value: "", window: nil, fontSize: 13, target: hours)
+    func units(_ offset: Double) -> Double {
+        reel.units(at: noon.addingTimeInterval(offset * 3600))
+    }
+    #expect(units(0) == 1_000_000)
+    #expect(units(24) == 0)
+    #expect(units(15) == units(18.5))
+    #expect(units(18.51) < units(18.5))
+    #expect(abs((units(3) - units(4)) - 2 * (units(0) - units(1))) < 0.000001)
+    #expect(units(1.00001) < units(1))
+}

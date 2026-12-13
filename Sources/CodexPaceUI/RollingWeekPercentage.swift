@@ -6,18 +6,23 @@ struct RollingWeekPercentage: View {
     let value: String
     let window: UsageWindow?
     let fontSize: CGFloat
+    var target: ActiveHours? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = false
 
+    func units(at date: Date) -> Double {
+        (target?.percent(at: date) ?? window?.timeRemainingPercent(at: date) ?? 0) * 10_000
+    }
+
     var body: some View {
         let text = Text(value).font(.system(size: fontSize, weight: .semibold).monospacedDigit())
-        if let window, !reduceMotion {
+        if (window != nil || target != nil), !reduceMotion {
             text.frame(maxWidth: .infinity)
                 .opacity(visible ? 0 : 1)
                 .overlay {
                     if visible {
                         TimelineView(.animation(minimumInterval: 1.0 / 60)) { tick in
-                            WeekReel(units: window.timeRemainingPercent(at: tick.date) * 10_000,
+                            WeekReel(units: units(at: tick.date),
                                       fontSize: fontSize)
                         }
                         .accessibilityHidden(true)

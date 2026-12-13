@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.25.0 — 2026-12-12
+
+- Open History with Adaptive as the default, roll Target left to four decimal places and match the runout path and endpoint to the orange date.
+
 ## 2.24.0 — 2026-12-12
 
 - Blend recent use with local history for the first hour of Adaptive forecasts, then use historical pace. Keep Recent and the allowance budgets unchanged.

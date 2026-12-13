@@ -74,9 +74,11 @@ struct WeeklyHistoryChart: View {
         return DateInterval(start: stoppingTime, end: pacingTarget.date)
     }
 
+    private var runoutColor: Color { .orange }
+
     private var axisMarkers: [(date: Date, title: String, color: Color)] {
         var markers = [(reset.date, reset.kind == .manualEstimate ? "Est. reset" : "Reset", Color.primary)]
-        if let runoutAt { markers.append((runoutAt, "Runout", PaceColors.usage)) }
+        if let runoutAt { markers.append((runoutAt, "Runout", runoutColor)) }
         if pacingTarget.kind == .bankedResetExpiry {
             markers.append((pacingTarget.date, "Banked expiry", Color.secondary))
         }
@@ -134,7 +136,7 @@ struct WeeklyHistoryChart: View {
     var body: some View {
         VStack(spacing: PaceMenuLayout.pairGap * scale) {
             HStack {
-                Text(outcome).foregroundStyle(runoutAt == nil ? Color.primary : Color.orange)
+                Text(outcome).foregroundStyle(runoutAt == nil ? Color.primary : runoutColor)
                 Spacer(minLength: 2 * scale)
                 if let stopUntil {
                     let duration = Duration.seconds(max(0, stopUntil.timeIntervalSince(now))).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
@@ -316,14 +318,15 @@ struct WeeklyHistoryChart: View {
                     }
                     let tracks = projectionTracks(in: chart, start: start, duration: duration)
                     for track in tracks {
-                        dashedPath([track.origin] + track.waypoints + [track.bend], PaceColors.usage)
+                        let color = track.projection.kind == .runout ? runoutColor : PaceColors.usage
+                        dashedPath([track.origin] + track.waypoints + [track.bend], color)
                         if track.bend != track.endpoint {
                             line(track.bend, track.endpoint, PaceColors.time, dashed: true)
                         }
                         let radius = 2 * scale
                         let dot = Path(ellipseIn: CGRect(x: track.endpoint.x - radius, y: track.endpoint.y - radius,
                                                         width: 2 * radius, height: 2 * radius))
-                        context.fill(dot, with: .color(PaceColors.usage))
+                        context.fill(dot, with: .color(color))
                         if track.projection.kind == .stop {
                             context.stroke(dot, with: .color(PaceColors.time), lineWidth: scale)
                         }

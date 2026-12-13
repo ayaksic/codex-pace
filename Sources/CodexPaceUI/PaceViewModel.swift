@@ -89,6 +89,14 @@ public final class PaceViewModel: ObservableObject {
     @Published var syncConflicts: [SettingConflict] = []
     private(set) var settingsSync: PaceSettingsSync?
     private var sharedReminderAt: Date?
+    let opensAdaptiveHistory: Bool
+
+    func launchComparison(timeline: Bool = false) -> PaceComparisonMode {
+        if creditsPerSecond != nil { return .creditConsumption }
+        if timeline { return .timeline }
+        return opensAdaptiveHistory ? .history : .bars
+    }
+
     @Published public var historyMode: HistoryPaceMode {
         didSet { defaults.set(historyMode.rawValue, forKey: "historyPaceMode") }
     }
@@ -164,6 +172,8 @@ public final class PaceViewModel: ObservableObject {
         return week
     }
 
+    var hasLiveClock: Bool { timer != nil }
+
     private var timer: Timer?
     private var lastAttempt: Date?
     private var lastWeeklyUsageRemainingPercent: Double?
@@ -185,6 +195,7 @@ public final class PaceViewModel: ObservableObject {
         now: Date = Date(),
         pollingEnabled: Bool = true,
         enableCloudSync: Bool = false,
+        opensAdaptiveHistory: Bool = false,
         defaults: UserDefaults = .standard,
         appBuildInfo: AppBuildInfo = AppBuildInfo(),
         snapshotProvider: @escaping @Sendable () async throws -> PaceSnapshot = {
@@ -207,8 +218,18 @@ public final class PaceViewModel: ObservableObject {
         self.snapshot = snapshot
         self.now = now
         self.defaults = defaults
-        self.historyMode = defaults.string(forKey: "historyPaceMode").flatMap(HistoryPaceMode.init(rawValue:))
+        self.opensAdaptiveHistory = opensAdaptiveHistory
+        let savedMode = defaults.string(forKey: "historyPaceMode").flatMap(HistoryPaceMode.init(rawValue:))
             ?? (defaults.bool(forKey: "historyActiveHours") ? .active : .all)
+        // Migrate All hours once, then respect subsequent explicit choices.
+        if opensAdaptiveHistory && !defaults.bool(forKey: "adaptiveHistoryDefaultApplied") {
+            let migrated: HistoryPaceMode = savedMode == .all ? .adaptive : savedMode
+            self.historyMode = migrated
+            defaults.set(migrated.rawValue, forKey: "historyPaceMode")
+            defaults.set(true, forKey: "adaptiveHistoryDefaultApplied")
+        } else {
+            self.historyMode = savedMode
+        }
         self.idlePlan = defaults.data(forKey: Self.idlePlanKey)
             .flatMap { try? JSONDecoder().decode(IdlePlan.self, from: $0) }
         self.appBuildInfo = appBuildInfo

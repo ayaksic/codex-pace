@@ -40,8 +40,7 @@ public struct PaceMenuView: View {
     ) {
         self.model = model
         self._isLargeDisplay = isLargeDisplay ?? .constant(false)
-        let initialMode = initialComparison ?? (model.creditsPerSecond != nil
-            ? .creditConsumption : showsWeeklyTimelineInitially ? .timeline : .bars)
+        let initialMode = initialComparison ?? model.launchComparison(timeline: showsWeeklyTimelineInitially)
         self._comparisonMode = State(initialValue: initialMode == .creditConsumption && model.creditsPerSecond == nil ? .allowance : initialMode)
         self._history = State(initialValue: fixedHistory)
         if let fixedHistory, let window = model.snapshot?.weeklyWindow {
@@ -52,6 +51,11 @@ public struct PaceMenuView: View {
         self.popOutAction = popOutAction
         self.maximumHeight = maximumHeight
         self.scaleOverride = displayScale
+    }
+
+    private struct HistoryRequest: Equatable {
+        let mode: PaceComparisonMode
+        let reset: Date?
     }
 
     public var body: some View {
@@ -69,8 +73,8 @@ public struct PaceMenuView: View {
                     comparisonMode = .allowance
                 }
             }
-            .task(id: comparisonMode) {
-                guard usesSessionLogs, comparisonMode == .history || comparisonMode == .allowance else { return }
+            .task(id: HistoryRequest(mode: comparisonMode, reset: model.snapshot?.weeklyWindow.resetsAt)) {
+                guard usesSessionLogs, model.snapshot != nil, comparisonMode == .history || comparisonMode == .allowance else { return }
                 while !Task.isCancelled {
                     do {
                         let isHistory = comparisonMode == .history
