@@ -32,7 +32,7 @@ public struct WeeklyUsageHistory: Sendable {
 /// so select rollouts by modification time rather than their creation directory.
 public actor SessionHistoryReader {
     public static let shared = SessionHistoryReader()
-    public static let history = SessionHistoryReader(lookbackDays: 36)
+    public static let history = SessionHistoryReader(lookbackDays: HistoryWindow.days + 1)
     private let lookbackDays: Int
     private let codexHome: URL
     private struct FileIndex {

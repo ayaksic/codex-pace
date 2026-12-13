@@ -96,23 +96,26 @@ struct UsagePatterns {
         let remaining = available(now, deadline)
         let balance = snapshot.weeklyWindow.usageRemainingPercent
         func block(_ start: Date, _ end: Date) -> Block {
-            var all: [Double] = []
-            var weekday: [Double] = []
-            for days in 1...35 {
+            var all: [(Double, Int)] = []
+            var weekday: [(Double, Int)] = []
+            for days in 1...HistoryWindow.days {
                 guard let a = calendar.date(byAdding: .day, value: -days, to: start),
                       let b = calendar.date(byAdding: .day, value: -days, to: end),
                       b <= now, b.timeIntervalSince(a) == end.timeIntervalSince(start),
                       let used = Self.consumption(readings, from: a, to: b) else { continue }
-                all.append(used)
-                if days.isMultiple(of: 7) { weekday.append(used) }
+                let sample = (used, HistoryWindow.weight(age: start.timeIntervalSince(a)))
+                all.append(sample)
+                if days.isMultiple(of: 7) { weekday.append(sample) }
             }
             let matched = weekday.count >= 3
-            let values = (matched ? weekday : all).sorted()
-            let n = values.count
-            let median = n >= 3 ? (values[n / 2] + values[(n - 1) / 2]) / 2 : nil
+            let samples = matched ? weekday : all
+            let values = samples.flatMap { Array(repeating: $0.0, count: $0.1) }.sorted()
+            let n = samples.count
+            let m = values.count
+            let limited = m > 0 ? (values[m / 2] + values[(m - 1) / 2]) / 2 : nil
+            let median = n >= 3 ? limited : nil
             let budget = remaining > 0 ? balance * available(start, end) / remaining : 0
             let fallback = median == nil ? hourly.estimate(from: start, to: end) : nil
-            let limited = n > 0 ? (values[n / 2] + values[(n - 1) / 2]) / 2 : nil
             let estimate = median ?? fallback?.cost ?? limited
             return Block(start: start, samples: fallback?.days ?? n, sameWeekday: matched,
                          typical: median, budget: budget, estimate: estimate,

@@ -54,6 +54,8 @@ public struct PaceMenuView: View {
     private struct HistoryRequest: Equatable {
         let mode: PaceComparisonMode
         let reset: Date?
+        let account: String?
+        let revision: Int
     }
 
     public var body: some View {
@@ -71,13 +73,19 @@ public struct PaceMenuView: View {
                     comparisonMode = .allowance
                 }
             }
-            .task(id: HistoryRequest(mode: comparisonMode, reset: model.snapshot?.weeklyWindow.resetsAt)) {
+            .task(id: HistoryRequest(mode: comparisonMode, reset: model.snapshot?.weeklyWindow.resetsAt,
+                                     account: model.snapshot?.accountID, revision: model.combinedRevision)) {
                 guard usesSessionLogs, model.snapshot != nil, comparisonMode == .history || comparisonMode == .allowance else { return }
                 while !Task.isCancelled {
                     do {
                         let isHistory = comparisonMode == .history
                         let reader = isHistory ? SessionHistoryReader.history : SessionHistoryReader.shared
-                        let updated = try await reader.load(asOf: model.now)
+                        let updated: WeeklyUsageHistory
+                        if let shared = model.combined {
+                            updated = shared.weekly
+                        } else {
+                            updated = try await reader.load(asOf: model.now)
+                        }
                         try Task.checkCancellation()
                         let window = model.snapshot?.weeklyWindow
                         let readingDate = model.snapshot?.fetchedAt

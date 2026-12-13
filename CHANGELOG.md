@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.2.0 — 2026-12-13
+
+- Extend Patterns and Adaptive to 13 weeks. Give the newest five weeks twice the weight without changing sample counts.
+- Combine account-matched activity and allowance history across Macs via iCloud. Show the latest peer timestamp and let Workload switch between All Macs and This Mac.
+
 ## 3.1.0 — 2026-12-13
 
 - Keep account-specific workload and balance history on this Mac. Show hourly coverage and daily activity in Patterns, including updates after allowance exhaustion. Adaptive forecasts remain separate.

@@ -21,7 +21,7 @@ struct HourlyUsage: Sendable {
     init(readings: [WeeklyUsageReading], asOf now: Date) {
         let calendar = UsagePatterns.eastern
         let end = calendar.dateInterval(of: .hour, for: now)!.start
-        let cutoff = calendar.date(byAdding: .day, value: -35, to: end)!
+        let cutoff = calendar.date(byAdding: .day, value: -HistoryWindow.days, to: end)!
         var samples = [Date: Observation]()
         var previous: WeeklyUsageReading?
         var low = 0.0
@@ -65,11 +65,15 @@ struct HourlyUsage: Sendable {
             bins[index][day] = combined
         }
         hours = bins.enumerated().map { index, days in
-            let full = days.values.filter { $0.seconds >= 2700 }
-            let selected = full.count >= 3 ? full : Array(days.values)
-            let rates = selected.map { min(100, $0.cost * 3600 / $0.seconds) }.sorted()
-            let n = rates.count
-            let rate = n == 0 ? nil : (rates[n / 2] + rates[(n - 1) / 2]) / 2
+            let full = days.filter { $0.value.seconds >= 2700 }
+            let selected = full.count >= 3 ? full : days
+            let rates: [Double] = selected.flatMap { day, sample in
+                Array(repeating: min(100, sample.cost * 3600 / sample.seconds),
+                      count: HistoryWindow.weight(age: now.timeIntervalSince(day)))
+            }.sorted()
+            let n = selected.count
+            let m = rates.count
+            let rate = m == 0 ? nil : (rates[m / 2] + rates[(m - 1) / 2]) / 2
             return Hour(hour: index, rate: rate, days: n, shortened: selected.count > full.count)
         }
     }
@@ -99,11 +103,12 @@ extension HourlyUsage {
     /// Allowance spent per weighted hour. Equal balances spanning a break
     /// count as idle time. Never bridge resets, refills or gaps over 12 hours.
     func historicalRate(readings: [WeeklyUsageReading], asOf now: Date) -> Double? {
-        let cutoff = now.addingTimeInterval(-35 * 86400)
+        let cutoff = now.addingTimeInterval(-HistoryWindow.duration)
         let weights = AdaptivePace.weights(self)
         let calendar = UsagePatterns.eastern
         var cost = 0.0
         var exposure = 0.0
+        var coverage = 0.0
         var low = 0.0
         var previous: WeeklyUsageReading?
         for point in readings where point.date >= cutoff && point.date <= now {
@@ -124,13 +129,15 @@ extension HourlyUsage {
                 let lower = Date(timeIntervalSince1970: start + (hour == 6 ? 1800 : 0))
                 let active = max(0, end.timeIntervalSince(max(cursor, lower)))
                 if !(3...5).contains(hour) {
-                    exposure += active * weights[hour]
-                    cost += max(0, low - point.remainingPercent) * active / span
+                    let recency = Double(HistoryWindow.weight(age: now.timeIntervalSince(cursor)))
+                    coverage += active * weights[hour]
+                    exposure += active * weights[hour] * recency
+                    cost += max(0, low - point.remainingPercent) * active / span * recency
                 }
                 cursor = end
             }
         }
-        guard exposure >= 24 * 3600, cost > 0 else { return nil }
+        guard coverage >= 24 * 3600, cost > 0 else { return nil }
         return 3600 * cost / exposure
     }
 }

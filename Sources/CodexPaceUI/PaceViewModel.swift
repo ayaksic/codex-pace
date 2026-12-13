@@ -116,7 +116,7 @@ public final class PaceViewModel: ObservableObject {
         return ActiveForecast(hours: hours, snapshot: snapshot, now: now, fresh: hasCurrentUsageReading,
                               recent: hourlyRates?.recentPerHour,
                               allowsStop: resetCountdownTarget?.kind != .bankedResetExpiry,
-                              recentStart: recentUsage?.observationStart,
+                              recentStart: rateHistory?.observationStart,
                               basis: historyMode == .adaptive
                                   ? .adaptive(profile == nil ? nil : comparison?.historicalRate) : .recent)
     }
@@ -194,10 +194,52 @@ public final class PaceViewModel: ObservableObject {
     @Published private(set) var workload: WorkloadHistory?
     @Published private(set) var workloadFailed = false
 
+    private(set) var combinedRevision = 0
+    @Published private(set) var combined: CombinedHistory? {
+        didSet { combinedRevision += 1 }
+    }
+    @Published private(set) var historyExchange = HistoryExchange(status: "Local only")
+    private var historyGeneration = 0
+
+    func refreshSharedHistory() {
+        historyGeneration += 1
+        let generation = historyGeneration
+        guard let workload, let packet = workload.packet, let settingsSync, let account = snapshot?.accountID,
+              packet.owner == HistoryPacket.identity(account) else {
+            combined = nil
+            return
+        }
+        let result = settingsSync.exchange(packet, encoded: workload.encodedPacket,
+                                           partial: workload.partial, now: workload.asOf)
+        historyExchange = result
+        guard !result.peers.isEmpty else {
+            combined = nil
+            return
+        }
+        let packets = [packet] + result.peers
+        Task { [weak self] in
+            let value = await Task.detached(priority: .utility) {
+                CombinedHistory(local: workload, packets: packets)
+            }.value
+            guard self?.historyGeneration == generation else { return }
+            self?.combined = value
+        }
+    }
+
+    // Use a peer's earlier account sample to fill a short local observation
+    // window after wake. The endpoint always comes from this Mac's live poll.
+    private var rateHistory: RecentUsage? {
+        guard let current = snapshot, let polls = combined?.polls, !polls.isEmpty else { return recentUsage }
+        return recentUsage?.including(polls, through: current)
+    }
+
     private func recordWorkload(_ fresh: PaceSnapshot) {
         guard let workloadStore else { return }
         if snapshot?.accountID != fresh.accountID {
             workload = nil
+            historyGeneration += 1
+            combined = nil
+            historyExchange = HistoryExchange(status: "Local only")
             workloadFailed = false
         }
         guard fresh.accountID?.isEmpty == false else { return }
@@ -206,7 +248,9 @@ public final class PaceViewModel: ObservableObject {
                 let result = try await workloadStore.refresh(fresh)
                 guard self?.snapshot?.accountID == fresh.accountID,
                       (self?.workload?.asOf ?? .distantPast) <= result.asOf else { return }
+                guard self?.workload?.asOf != result.asOf || self?.workloadFailed == true else { return }
                 self?.workload = result
+                self?.refreshSharedHistory()
                 self?.workloadFailed = false
             } catch {
                 if self?.snapshot?.accountID == fresh.accountID { self?.workloadFailed = true }
@@ -751,7 +795,7 @@ public final class PaceViewModel: ObservableObject {
 
     private var paceEstimate: PaceEstimate? {
         guard hasCurrentUsageReading, activeTimeRemainingSeconds > 0, let snapshot,
-              snapshot.weeklyWindow.usageRemainingPercent > 0, let rate = recentUsage?.percentUsedPerSecond,
+              snapshot.weeklyWindow.usageRemainingPercent > 0, let rate = rateHistory?.percentUsedPerSecond,
               let stoppingTime = plannedStoppingTime else { return nil }
         // Anchor both the rate and remaining time to the latest reading.
         return PaceEstimate(remainingPercent: snapshot.weeklyWindow.usageRemainingPercent,

@@ -523,12 +523,12 @@ public enum PaceComparisonMode: CaseIterable {
     private func status(hasReadings: Bool) -> String? {
         guard let history else { return "Loading local readings…" }
         if history.isPartial { return "Some local session logs could not be read." }
-        return hasReadings ? nil : "No local history in this interval."
+        return hasReadings ? nil : "No history in this interval."
     }
 
     var accessibilitySummary: String {
         let points = readings
-        let summary = status(hasReadings: !points.isEmpty) ?? "\(points.count) local readings."
+        let summary = status(hasReadings: !points.isEmpty) ?? "\(points.count) history readings."
         var description = "\(summary) \(Int(snapshot.weeklyWindow.usageRemainingPercent.rounded()))% remaining at the latest refresh."
         description += " \(ghostLabel) at the same elapsed time in the previous observed period."
         if now >= snapshot.weeklyWindow.startedAt {

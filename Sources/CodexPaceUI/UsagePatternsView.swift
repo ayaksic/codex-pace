@@ -160,13 +160,24 @@ public struct UsagePatternsView: View {
 struct WorkloadPanel: View {
     @ObservedObject var model: PaceViewModel
     var fixture: WorkloadHistory? = nil
+    @State private var allMacs = true
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if model.workloadFailed {
                 Text("Workload refresh failed. Saved data may be out of date.").foregroundStyle(.orange)
             }
             if let history = fixture ?? model.workload {
-                WorkloadView(history)
+                HStack {
+                    Picker("Workload source", selection: $allMacs) {
+                        Text("All Macs").tag(true)
+                        Text("This Mac").tag(false)
+                    }.pickerStyle(.segmented).labelsHidden().frame(width: 168)
+                    Spacer()
+                    Text(model.historyExchange.label).font(.caption).foregroundStyle(.secondary)
+                        .help(model.historyExchange.received.map { "Peer history read from iCloud cache " + $0.formatted() } ?? "No matching peer history received.")
+                }
+                WorkloadView(allMacs ? (model.combined?.workload ?? history) : history,
+                             allMacs: allMacs && model.combined != nil)
             } else if model.snapshot?.accountID?.isEmpty != false {
                 Text("Waiting for a verified Codex account.")
             } else if !model.workloadFailed {

@@ -1,4 +1,5 @@
 import AppKit
+import CodexPaceCore
 import Combine
 import Foundation
 import Security
@@ -128,12 +129,81 @@ final class PaceSettingsSync {
         return true
     }
 
+    private static let historyPrefix = "pace.history.v1."
+    private var lastPublished: Date?
+    private var sentOwner: String?
+    private var received = [String: (data: Data, packet: HistoryPacket, received: Date)]()
+
+    // Keep history out of the settings conflict journal. Each Mac replaces
+    // only its own bounded snapshot, never a copy of the merged result.
+    func exchange(_ local: HistoryPacket, encoded: Data?, partial: Bool, now: Date) -> HistoryExchange {
+        guard activeAccount() else {
+            received.removeAll()
+            return HistoryExchange(status: "iCloud unavailable · This Mac only")
+        }
+        let values = cloud.read()
+        let key = Self.historyPrefix + writer
+        var status: String?
+        var peers: [HistoryPacket] = []
+        var latest: Date?
+        var seen: Date?
+        for (name, raw) in values where name.hasPrefix(Self.historyPrefix) && name != key {
+            guard UUID(uuidString: String(name.dropFirst(Self.historyPrefix.count))) != nil,
+                  let data = raw as? Data else { status = "Unrecognized iCloud history"; continue }
+            if received[name]?.data != data {
+                guard let packet = HistoryPacket.decode(data, now: now) else {
+                    status = "Unreadable iCloud history"
+                    continue
+                }
+                if packet.stamp >= (received[name]?.packet.stamp ?? 0) {
+                    received[name] = (data,packet,now)
+                }
+            }
+            guard let item = received[name], item.packet.owner == local.owner,
+                  Double(item.packet.stamp) >= now.timeIntervalSince1970 - HistoryWindow.duration else { continue }
+            peers.append(item.packet)
+            latest = max(latest ?? .distantPast, Date(timeIntervalSince1970: Double(item.packet.stamp)))
+            seen = max(seen ?? .distantPast, item.received)
+        }
+        // Decode our previous record only on startup or account change.
+        let previous = sentOwner == local.owner ? nil :
+            (values[key] as? Data).flatMap { HistoryPacket.decode($0, now: now) }
+        if let previous, previous.owner == local.owner {
+            sentOwner = local.owner
+            lastPublished = Date(timeIntervalSince1970: Double(previous.stamp))
+        }
+        let last = sentOwner == local.owner ? lastPublished : nil
+        let latestWrite = last ?? .distantPast
+        if quotaExceeded {
+            status = "iCloud quota exceeded · Upload paused"
+        } else if partial {
+            status = "Incomplete import · Upload paused"
+        } else if encoded == nil {
+            status = "History too large · Upload paused"
+        } else if let encoded, now.timeIntervalSince(latestWrite) >= 600 {
+            // Reserve space for settings and property-list overhead. Never evict a peer.
+            var proposed = values
+            proposed[key] = encoded
+            let size = try? PropertyListSerialization.data(fromPropertyList: proposed, format: .binary, options: 0).count
+            if let size, size <= 860_000, proposed.count < 950 {
+                cloud.put(encoded, key: key)
+                sentOwner = local.owner
+                lastPublished = now
+            } else {
+                status = "iCloud space low · Upload paused"
+            }
+        }
+        return HistoryExchange(peers: peers, status: status, latest: latest, received: seen)
+    }
+
     private func updated(reason: Int?) {
+        defer { model?.refreshSharedHistory() }
         quotaExceeded = reason == NSUbiquitousKeyValueStoreQuotaViolationChange
         reconcile()
     }
 
     func refresh() {
+        defer { model?.refreshSharedHistory() }
         guard activeAccount() else { return }
         let available = cloud.refresh()
         reconcile()
@@ -198,5 +268,18 @@ final class PaceSettingsSync {
             if previous != local, let data = try? encoder.encode(local) { cloud.put(data, key: key) }
         }
         model.syncStatus = conflicts.isEmpty ? "iCloud settings sync enabled" : "Choose settings to sync"
+    }
+}
+
+struct HistoryExchange {
+    var peers: [HistoryPacket] = []
+    var status: String?
+    var latest: Date?
+    var received: Date?
+
+    var label: String {
+        if let status { return status }
+        guard let latest else { return "Waiting for another Mac" }
+        return "Peer data · " + latest.formatted(.dateTime.month(.abbreviated).day().hour().minute())
     }
 }

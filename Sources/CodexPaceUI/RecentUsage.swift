@@ -55,4 +55,18 @@ struct RecentUsage: Codable {
         guard (Self.minimumSpan...Self.lookback).contains(span) else { return nil }
         return (latest.usedPercent - first.usedPercent) / span
     }
+
+    func including(_ peers: [WeeklyUsageReading], through snapshot: PaceSnapshot) -> Self {
+        guard accountID == snapshot.accountID, let start = observationStart else { return self }
+        let candidates = peers.filter {
+            $0.date < start && $0.date >= snapshot.fetchedAt.addingTimeInterval(-Self.lookback) &&
+            $0.date >= snapshot.weeklyWindow.startedAt && $0.matches(window: snapshot.weeklyWindow)
+        }
+        var result = self
+        for point in candidates.reversed() {
+            guard let first = result.readings.first, 100 - point.remainingPercent <= first.usedPercent else { break }
+            result.readings.insert(Reading(date: point.date, usedPercent: 100 - point.remainingPercent), at: 0)
+        }
+        return result
+    }
 }

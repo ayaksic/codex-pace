@@ -98,6 +98,8 @@ public struct WorkloadHour: Sendable {
 }
 
 public struct WorkloadHistory: Sendable {
+    package var packet: HistoryPacket?
+    package var encodedPacket: Data?
     public let hours: [WorkloadHour]
     public let partial: Bool
     public let skipped: Int
@@ -155,7 +157,10 @@ public actor WorkloadStore {
             return cached
         }
         try scan(db, owner: owner)
-        let value = try history(db, owner: owner, now: now)
+        var value = try history(db, owner: owner, now: now)
+        let local = try packet(db, owner: owner, account: accountID, now: now)
+        value.packet = local
+        value.encodedPacket = local.encoded()
         lastOwner = owner
         cached = value
         return value
@@ -176,7 +181,12 @@ public actor WorkloadStore {
         skipped = 0
         for folder in ["sessions", "archived_sessions"] {
             let root = home.appendingPathComponent(folder)
-            if folder == "archived_sessions", !FileManager.default.fileExists(atPath: root.path) { continue }
+            // A receiving Mac may never have opened a local session.
+            var directory = stat()
+            if stat(root.path, &directory) != 0 {
+                if errno != ENOENT { partial = true }
+                continue
+            }
             var failed = false
             guard let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil,
                     options: [.skipsHiddenFiles], errorHandler: { _,_ in failed = true; return true })
@@ -283,6 +293,60 @@ public actor WorkloadStore {
         }
     }
 
+
+    // Read only account-scoped rows. Polling while idle must never count as
+    // work or supply activity coverage for the allowance heatmap.
+    private func packet(_ db: Database, owner: String, account: String, now: Date) throws -> HistoryPacket {
+        var packet = HistoryPacket(account: account, now: now)
+        let end = now.timeIntervalSince1970
+        let start = end - HistoryWindow.duration
+        try db.run("""
+            SELECT CAST(stamp/3600 AS INTEGER)*3600,session,count(*),sum(fresh),sum(cached),
+                   sum(output),sum(reasoning),sum(exhausted)
+            FROM usage WHERE owner=? AND stamp BETWEEN ? AND ? GROUP BY 1,2 ORDER BY 1,2
+            """, [owner, start, end]) { row in
+                let session = String(cString: sqlite3_column_text(row,1))
+                guard let id = Data(base64Encoded: session), id.count >= 8 else { return }
+                let tag = id.withUnsafeBytes { Int($0.loadUnaligned(as: Int64.self).littleEndian) }
+                var values = [Int(sqlite3_column_int64(row,0)),tag]
+                for column: Int32 in 2...7 { values.append(Int(sqlite3_column_int64(row,column))) }
+                packet.activity.append(values)
+            }
+        // Preserve the start and end of observed stretches, including sparse
+        // hours. Account polls must not turn idle hours into activity.
+        try db.run("""
+            SELECT stamp,used,reset FROM readings
+            WHERE owner=? AND stamp BETWEEN ? AND ? AND source != 'poll'
+              AND used BETWEEN 0 AND 100 AND reset BETWEEN stamp AND stamp+604801
+            ORDER BY stamp,source
+            """, [owner,start-3600,end]) { row in
+                let point = [Int(sqlite3_column_double(row,0)), Int((sqlite3_column_double(row,1)*1000).rounded()),
+                             Int(sqlite3_column_double(row,2))]
+                packet.observe(point)
+            }
+        try db.run("""
+            SELECT max(stamp),used,reset FROM readings
+            WHERE owner=? AND stamp BETWEEN ? AND ? AND source = 'poll'
+              AND used BETWEEN 0 AND 100 AND reset BETWEEN stamp AND stamp+604801
+            GROUP BY CAST(stamp/60 AS INTEGER) ORDER BY 1
+            """, [owner,end-3600,end]) { row in
+                packet.polls.append([Int(sqlite3_column_double(row,0)), Int((sqlite3_column_double(row,1)*1000).rounded()),
+                                     Int(sqlite3_column_double(row,2))])
+            }
+        for endpoint in ["min","max"] {
+            try db.run("""
+                SELECT \(endpoint)(stamp),credits FROM readings
+                WHERE owner=? AND stamp BETWEEN ? AND ? AND credits IS NOT NULL
+                GROUP BY CAST(stamp/86400 AS INTEGER) ORDER BY 1
+                """, [owner,start,end]) { row in
+                    guard let amount = Double(String(cString: sqlite3_column_text(row,1))),
+                          (0...1_000_000_000).contains(amount) else { return }
+                    packet.credits.append([Int(sqlite3_column_double(row,0)), Int((amount * 1e6).rounded())])
+                }
+        }
+        return packet
+    }
+
     private func history(_ db: Database, owner: String, now: Date) throws -> WorkloadHistory {
         var hours = [WorkloadHour]()
         let end = now.timeIntervalSince1970
@@ -301,7 +365,7 @@ public actor WorkloadStore {
             try db.run("""
                 SELECT credits,stamp FROM readings WHERE owner=? AND stamp BETWEEN ? AND ?
                 AND credits IS NOT NULL ORDER BY stamp \(order) LIMIT 1
-                """, [owner, end - 35 * 86400, end]) { row in
+                """, [owner, end - HistoryWindow.duration, end]) { row in
                 if let value = Double(String(cString: sqlite3_column_text(row,0))), value.isFinite {
                     balances.append((value,sqlite3_column_double(row,1)))
                 }

@@ -17,7 +17,7 @@ struct WorkloadSummary {
         let calendar = UsagePatterns.eastern
         let grouped = Dictionary(grouping: history.hours) { calendar.startOfDay(for: $0.date) }
         days = grouped.map { Day(id: $0.key, hours: $0.value) }.sorted { $0.id > $1.id }
-        let start = history.asOf.addingTimeInterval(-35 * 86400)
+        let start = history.asOf.addingTimeInterval(-HistoryWindow.duration)
         recent = history.hours.filter { $0.date >= start && $0.date <= history.asOf }
         var observed = Array(repeating: Set<Date>(), count: 24)
         for point in recent {
@@ -30,7 +30,9 @@ struct WorkloadSummary {
 struct WorkloadView: View {
     let history: WorkloadHistory
     private let summary: WorkloadSummary
-    init(_ history: WorkloadHistory) {
+    let allMacs: Bool
+    init(_ history: WorkloadHistory, allMacs: Bool = false) {
+        self.allMacs = allMacs
         self.history = history
         summary = WorkloadSummary(history)
     }
@@ -65,10 +67,10 @@ struct WorkloadView: View {
                 Text("Unidentified logs skipped · \(history.skipped)").font(.caption).foregroundStyle(.secondary)
             }
             if summary.days.isEmpty {
-                Text("No matching workload recorded on this Mac.")
+                Text(allMacs ? "No activity recorded in 13 weeks." : "No matching workload recorded on this Mac.")
             } else {
                 HStack {
-                    Text("This Mac · Last 35 days").fontWeight(.semibold)
+                    Text("Last 13 weeks").fontWeight(.semibold)
                     Spacer()
                     Text("ET · \(history.asOf.formatted(Self.time))").foregroundStyle(.secondary)
                 }
@@ -100,7 +102,7 @@ struct WorkloadView: View {
                 }.font(.caption)
                 if let net = history.creditChange {
                     HStack {
-                        Text("Account credit change · 35 days")
+                        Text("Account credit change · 13 weeks")
                         Spacer()
                         Text(net.formatted(.number.sign(strategy: .always()).precision(.fractionLength(0...2))))
                     }.help("Last balance minus first observed balance. Includes all devices and adjustments.")
