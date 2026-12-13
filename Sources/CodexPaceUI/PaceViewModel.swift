@@ -89,16 +89,26 @@ public final class PaceViewModel: ObservableObject {
     @Published var syncConflicts: [SettingConflict] = []
     private(set) var settingsSync: PaceSettingsSync?
     private var sharedReminderAt: Date?
-    @Published public var historyActiveHours: Bool {
-        didSet { defaults.set(historyActiveHours, forKey: "historyActiveHours") }
+    @Published public var historyMode: HistoryPaceMode {
+        didSet { defaults.set(historyMode.rawValue, forKey: "historyPaceMode") }
     }
 
-    var activeForecast: ActiveForecast? {
+    public var historyActiveHours: Bool {
+        get { historyMode != .all }
+        set { historyMode = newValue ? .active : .all }
+    }
+
+    var activeForecast: ActiveForecast? { historyForecast(using: nil) }
+
+    func historyForecast(using comparison: HistoryComparison?) -> ActiveForecast? {
         guard historyActiveHours, let snapshot, let deadline = plannedStoppingTime else { return nil }
-        let hours = ActiveHours(start: min(snapshot.weeklyWindow.startedAt, snapshot.fetchedAt), deadline: deadline)
+        let window = snapshot.weeklyWindow
+        let profile = historyMode == .adaptive && comparison?.reset == window.resetsAt ? comparison?.profile : nil
+        let hours = ActiveHours(start: min(window.startedAt, snapshot.fetchedAt), deadline: deadline, profile: profile)
         return ActiveForecast(hours: hours, snapshot: snapshot, now: now, fresh: hasCurrentUsageReading,
                               recent: hourlyRates?.recentPerHour,
-                              allowsStop: resetCountdownTarget?.kind != .bankedResetExpiry)
+                              allowsStop: resetCountdownTarget?.kind != .bankedResetExpiry,
+                              recentStart: recentUsage?.observationStart)
     }
 
     private static let idlePlanKey = "plannedIdleTime"
@@ -195,7 +205,8 @@ public final class PaceViewModel: ObservableObject {
         self.snapshot = snapshot
         self.now = now
         self.defaults = defaults
-        self.historyActiveHours = defaults.bool(forKey: "historyActiveHours")
+        self.historyMode = defaults.string(forKey: "historyPaceMode").flatMap(HistoryPaceMode.init(rawValue:))
+            ?? (defaults.bool(forKey: "historyActiveHours") ? .active : .all)
         self.idlePlan = defaults.data(forKey: Self.idlePlanKey)
             .flatMap { try? JSONDecoder().decode(IdlePlan.self, from: $0) }
         self.appBuildInfo = appBuildInfo

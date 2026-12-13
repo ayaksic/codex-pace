@@ -1,12 +1,16 @@
 import SwiftUI
 
 struct HistoryProjection: Equatable {
-    enum Kind { case runout, stop }
+    enum Kind: Equatable { case runout, stop, balance(Double) }
     let kind: Kind
     let date: Date
 
     func description(at now: Date) -> String {
-        let title = kind == .runout ? "Run out at" : "Stop until"
+        let title = switch kind {
+        case .runout: "Run out at"
+        case .stop: "Stop until"
+        case .balance(let amount): "Projected \(amount.formatted(.number.precision(.fractionLength(1))))% left"
+        }
         let stamp = date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
         let remaining = Duration.seconds(max(0, floor(date.timeIntervalSince(now))))
         let countdown = remaining.formatted(.units(allowed: [.days, .hours, .minutes, .seconds], width: .narrow))

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.22.0 — 2026-12-12
+
+- Add Adaptive to History. Weight the target, runout and workload budgets by local hourly usage, preserving quiet hours and the actual reset.
+
 ## 2.21.0 — 2026-12-12
 
 - Add a 24-hour usage heatmap and preliminary workload estimates from shorter observations. Ignore one-point reporting fluctuations and leave missing hours unknown.

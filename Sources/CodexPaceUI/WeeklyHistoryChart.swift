@@ -35,11 +35,11 @@ struct WeeklyHistoryChart: View {
 
     init(history: WeeklyUsageHistory?, snapshot: PaceSnapshot, model: PaceViewModel, scale: CGFloat,
          stopUntil: Date? = nil, comparison: HistoryComparison? = nil) {
-        self.comparison = comparison ?? history.map { HistoryComparison(history: $0, window: snapshot.weeklyWindow) }
+        self.comparison = comparison ?? history.map { HistoryComparison(history: $0, window: snapshot.weeklyWindow, asOf: snapshot.fetchedAt) }
         self.history = history
         self.snapshot = snapshot
         self.scale = scale
-        forecast = model.activeForecast
+        forecast = model.historyForecast(using: self.comparison)
         now = model.now
         if let forecast {
             self.stopUntil = forecast.stop
@@ -71,7 +71,12 @@ struct WeeklyHistoryChart: View {
     }
 
     func axisTitle(_ title: String, at date: Date) -> String {
-        date == countdownDate ? title : "\(title) · \(timestamp(date))"
+        let text = date == countdownDate ? title : "\(title) · \(timestamp(date))"
+        if forecast?.hours.adaptive != nil, runoutAt == nil, date == stoppingTime,
+           let amount = forecast?.projectedBalance {
+            return "\(text) · ≈\(amount.formatted(.number.precision(.fractionLength(1))))% left"
+        }
+        return text
     }
 
     private func timestamp(_ date: Date) -> String {
@@ -79,8 +84,11 @@ struct WeeklyHistoryChart: View {
     }
 
     private var projections: [HistoryProjection] {
-        [runoutAt.map { HistoryProjection(kind: .runout, date: $0) },
-         stopUntil.map { HistoryProjection(kind: .stop, date: $0) }].compactMap { $0 }
+        if let forecast, forecast.hours.adaptive != nil, runoutAt == nil, let amount = forecast.projectedBalance {
+            return [HistoryProjection(kind: .balance(amount), date: forecast.hours.deadline)]
+        }
+        return [runoutAt.map { HistoryProjection(kind: .runout, date: $0) },
+                stopUntil.map { HistoryProjection(kind: .stop, date: $0) }].compactMap { $0 }
     }
 
     func evenPacePercent(at date: Date) -> Double {
@@ -133,6 +141,12 @@ struct WeeklyHistoryChart: View {
                     context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 0.75 * scale,
                         dash: dashed ? [3 * scale, 2 * scale] : []))
                 }
+                func dashedPath(_ points: [CGPoint], _ color: Color) {
+                    var path = Path()
+                    path.addLines(points)
+                    context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 0.75 * scale,
+                        dash: [3 * scale, 2 * scale]))
+                }
                 func label(_ text: String, _ point: CGPoint, anchor: UnitPoint, color: Color = .secondary) {
                     context.draw(Text(text).font(tickFont).foregroundColor(color),
                                  at: point, anchor: anchor)
@@ -167,12 +181,10 @@ struct WeeklyHistoryChart: View {
                     let marker = x(windowStart)
                     let deadline = max(windowStart, stoppingTime)
                     let turns = forecast?.hours.boundaries(from: windowStart, to: deadline) ?? []
-                    var previous = CGPoint(x: marker, y: y(evenPacePercent(at: windowStart)))
-                    for date in turns + [deadline] {
-                        let next = CGPoint(x: x(date), y: y(evenPacePercent(at: date)))
-                        line(previous, next, PaceColors.time, dashed: true)
-                        previous = next
+                    let target = ([windowStart] + turns + [deadline]).map { date in
+                        CGPoint(x: x(date), y: y(evenPacePercent(at: date)))
                     }
+                    dashedPath(target, PaceColors.time)
                     if deadline < pacingTarget.date {
                         line(CGPoint(x: x(deadline), y: y(0)), CGPoint(x: x(pacingTarget.date), y: y(0)),
                              PaceColors.time, dashed: true)
@@ -212,11 +224,7 @@ struct WeeklyHistoryChart: View {
                     }
                     let tracks = projectionTracks(in: chart, start: start, duration: duration)
                     for track in tracks {
-                        var previous = track.origin
-                        for next in track.waypoints + [track.bend] {
-                            line(previous, next, PaceColors.usage, dashed: true)
-                            previous = next
-                        }
+                        dashedPath([track.origin] + track.waypoints + [track.bend], PaceColors.usage)
                         if track.bend != track.endpoint {
                             line(track.bend, track.endpoint, PaceColors.time, dashed: true)
                         }
@@ -303,7 +311,7 @@ struct WeeklyHistoryChart: View {
         let font = Font.system(size: PaceMenuLayout.historyLabelSize * scale)
         let unlimited = CGSize(width: CGFloat.infinity, height: CGFloat.infinity)
         let left = ceil(context.resolve(Text("100%").font(font)).measure(in: unlimited).width) + 5 * scale
-        let width = size.width - left - scale / 2
+        let width = size.width - left - (forecast?.hours.adaptive == nil ? 0.5 : 2.5) * scale
         // Use the same label positions for the plot and hover layer. Only
         // overlapping event timestamps need another line below the axis.
         var labels: [CGRect] = []
@@ -329,12 +337,16 @@ struct WeeklyHistoryChart: View {
         }
         let origin = point(snapshot.fetchedAt, snapshot.weeklyWindow.usageRemainingPercent)
         return projections.map { projection in
-            let percent = projection.kind == .runout ? 0 : evenPacePercent(at: projection.date)
+            let percent = switch projection.kind {
+            case .runout: 0.0
+            case .stop: evenPacePercent(at: projection.date)
+            case .balance(let amount): amount
+            }
             var track = HistoryProjectionTrack(projection: projection, origin: origin, endpoint: point(projection.date, percent))
-            if projection.kind == .runout, let forecast, let rates = forecast.rates {
+            if projection.kind != .stop, let forecast, let rate = forecast.projectedRate {
                 let from = snapshot.fetchedAt
                 track.waypoints = forecast.hours.boundaries(from: from, to: projection.date).map { date in
-                    let used = rates.recentPerHour * forecast.hours.seconds(from: from, to: date) / 3600
+                    let used = rate * forecast.hours.units(from: from, to: date) / 3600
                     return point(date, snapshot.weeklyWindow.usageRemainingPercent - used)
                 }
             }
@@ -367,18 +379,25 @@ struct WeeklyHistoryChart: View {
         .foregroundStyle(color)
     }
 
+    private var nextBudgetText: String {
+        guard let amount = forecast?.nextHourBudget else { return "—" }
+        return amount.formatted(.number.precision(.significantDigits(1...3))) + "%"
+    }
+
     private var ghostLabel: String {
         guard comparison?.previousReset != nil else { return "No ghost" }
         guard let value = comparison?.ghost(at: snapshot.fetchedAt) else { return "Ghost —" }
         return "Ghost ≈\(Int(value.rounded()))%"
     }
 
+    private var targetLabel: String { forecast?.hours.adaptive == nil ? "Even pace" : "Target" }
+
     private var legendKeys: some View {
         HStack(spacing: 5 * scale) {
             Text("History").fontWeight(.medium)
             legendKey(ghostLabel, symbol: "square.fill", color: PaceColors.secondary)
             legendKey("Current \(Int(snapshot.weeklyWindow.usageRemainingPercent.rounded()))%", symbol: "circle.fill", color: PaceColors.usage)
-            legendKey("Even pace \(evenPaceText)", symbol: "line.diagonal", color: PaceColors.time)
+            legendKey("\(targetLabel) \(evenPaceText)", symbol: "line.diagonal", color: PaceColors.time)
         }
         .help("Show Upcoming Dates")
     }
@@ -387,7 +406,11 @@ struct WeeklyHistoryChart: View {
         if let hourlyRates {
             let rates = HStack(spacing: 6 * scale) {
                 RecentRateLegend(rates: hourlyRates, scale: scale)
-                HourlyRateLabel(title: "Remaining", percent: hourlyRates.remainingPercent, scale: scale)
+                if forecast?.nextHourBudget != nil {
+                    Text("Next 1h \(nextBudgetText)").help("Allowance budget for the next 60 minutes")
+                } else {
+                    HourlyRateLabel(title: "Remaining", percent: hourlyRates.remainingPercent, scale: scale)
+                }
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6 * scale) {
@@ -399,6 +422,12 @@ struct WeeklyHistoryChart: View {
                     legendKeys
                     rates
                 }
+            }
+        } else if forecast?.nextHourBudget != nil {
+            HStack {
+                legendKeys
+                Spacer(minLength: 0)
+                Text("Next 1h \(nextBudgetText)")
             }
         } else {
             legendKeys
@@ -417,7 +446,7 @@ struct WeeklyHistoryChart: View {
         var description = "\(summary) \(Int(snapshot.weeklyWindow.usageRemainingPercent.rounded()))% remaining at the latest refresh."
         description += " \(ghostLabel) at the same elapsed time in the previous observed period."
         if now >= snapshot.weeklyWindow.startedAt {
-            description += " Even pace: \(evenPaceText)."
+            description += " \(targetLabel): \(evenPaceText)."
         }
         if forecast != nil { description += " Active hours exclude 3 to 6:30 AM Eastern daily." }
         if let idlePeriod {
@@ -426,7 +455,11 @@ struct WeeklyHistoryChart: View {
         for marker in axisMarkers where marker.date != runoutAt {
             description += " \(marker.title): \(timestamp(marker.date))."
         }
-        if let hourlyRates { description += " " + hourlyRates.summary }
+        if let hourlyRates {
+            if forecast?.hours.adaptive != nil {
+                description += " Adaptive. Recent: \(hourlyRates.recentPercent)/hour. Next hour budget: \(nextBudgetText)."
+            } else { description += " " + hourlyRates.summary }
+        }
         for projection in projections { description += "\n" + projection.description(at: now) }
         return description
     }

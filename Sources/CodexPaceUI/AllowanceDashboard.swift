@@ -50,7 +50,10 @@ struct AllowanceGaugeRow: View {
         return model.weeklyPositionPoints
     }
 
-    private var timeLabel: String { forecast == nil ? model.timeRemainingLabel : "Active time left" }
+    private var timeLabel: String {
+        if forecast?.hours.adaptive != nil { return "Target left" }
+        return forecast == nil ? model.timeRemainingLabel : "Active time left"
+    }
     private var timeWindow: UsageWindow { model.effectiveWeeklyWindow ?? snapshot.weeklyWindow }
 
     private var pace: (title: String, detail: String, position: Double?, color: Color) {
@@ -72,7 +75,10 @@ struct AllowanceGaugeRow: View {
         if position == 0 { return ("0%", "On pace", 0.5, PaceColors.secondary) }
         let ahead = position > 0
         let gap = position.formatted(.number.sign(strategy: .always()).precision(.fractionLength(0...1)))
-        return (gap + "%", ahead ? "Room to spend" : "Slow down",
+        let label = forecast?.hours.adaptive != nil
+            ? (ahead ? "Above target" : "Below target")
+            : (ahead ? "Room to spend" : "Slow down")
+        return (gap + "%", label,
                 Self.needlePosition(for: position), ahead ? PaceColors.success : PaceColors.warning)
     }
 
@@ -92,7 +98,7 @@ struct AllowanceGaugeRow: View {
         let description = positionPoints.map { points in
             let direction = points > 0 ? "above" : "below"
             return points == 0 ? "On pace" :
-                "\(abs(points).formatted()) percentage points \(direction) even pace. \(reading.detail)"
+                "\(abs(points).formatted()) percentage points \(direction) \(forecast?.hours.adaptive == nil ? "even pace" : "adaptive target"). \(reading.detail)"
         } ?? "\(reading.title). \(reading.detail)"
         return "\(snapshot.weeklyWindow.usageRemainingPercent.formatted()) percent usage left, "
             + "\(timeText) \(timeLabel), "

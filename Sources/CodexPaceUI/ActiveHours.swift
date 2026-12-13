@@ -6,8 +6,9 @@ struct ActiveHours {
     let start: Date
     let deadline: Date
     let breaks: [DateInterval]
+    let adaptive: AdaptivePace?
 
-    init(start: Date, deadline: Date) {
+    init(start: Date, deadline: Date, profile: HourlyUsage? = nil) {
         self.start = start
         self.deadline = deadline
         var calendar = Calendar(identifier: .gregorian)
@@ -23,6 +24,7 @@ struct ActiveHours {
             day = next
         }
         breaks = intervals
+        adaptive = profile.map { AdaptivePace(profile: $0, start: start, deadline: deadline, breaks: intervals) }
     }
 
     func seconds(from date: Date, to end: Date) -> TimeInterval {
@@ -32,14 +34,21 @@ struct ActiveHours {
         })
     }
 
-    var duration: TimeInterval { seconds(from: start, to: deadline) }
+    // Clock time stays literal for countdowns. Only the spending calculations use weights.
+    func units(from date: Date, to end: Date) -> Double {
+        guard let adaptive else { return seconds(from: date, to: end) }
+        return max(0, adaptive.offset(at: end) - adaptive.offset(at: date))
+    }
+
+    var duration: TimeInterval { units(from: start, to: deadline) }
 
     func percent(at date: Date) -> Double {
         guard duration > 0 else { return 0 }
-        return min(100, 100 * seconds(from: date, to: deadline) / duration)
+        return min(100, 100 * units(from: date, to: deadline) / duration)
     }
 
     func advancing(_ date: Date, by seconds: TimeInterval) -> Date {
+        if let adaptive { return adaptive.advancing(date, by: seconds) }
         var result = date.addingTimeInterval(seconds)
         for pause in breaks where pause.end > date && pause.start < result {
             result.addTimeInterval(pause.end.timeIntervalSince(max(date, pause.start)))
@@ -48,7 +57,8 @@ struct ActiveHours {
     }
 
     func boundaries(from date: Date, to end: Date) -> [Date] {
-        breaks.flatMap { [$0.start, $0.end] }.filter { date < $0 && $0 < end }
+        if let adaptive { return adaptive.segments.map(\.end).filter { date < $0 && $0 < end } }
+        return breaks.flatMap { [$0.start, $0.end] }.filter { date < $0 && $0 < end }
     }
 }
 
@@ -59,32 +69,54 @@ struct ActiveForecast {
     let rates: PaceHourlyRates?
     let runout: Date?
     let stop: Date?
+    let projectedRate: Double?
+    let nextHourBudget: Double?
+    let projectedBalance: Double?
 
     init(hours: ActiveHours, snapshot: PaceSnapshot, now: Date, fresh: Bool,
-         recent: Double?, allowsStop: Bool) {
+         recent: Double?, allowsStop: Bool, recentStart: Date? = nil) {
         self.hours = hours
         remaining = hours.seconds(from: now, to: hours.deadline)
         let balance = snapshot.weeklyWindow.usageRemainingPercent
         let gap = hours.percent(at: now) - balance
         position = fresh && remaining > 0 && balance > 0 ? (-gap * 10).rounded() / 10 : nil
-        let available = hours.seconds(from: snapshot.fetchedAt, to: hours.deadline)
+        let reading = snapshot.fetchedAt
+        let available = hours.units(from: reading, to: hours.deadline)
+        nextHourBudget = hours.adaptive != nil && available > 0 && fresh && remaining > 0
+            ? balance * hours.units(from: reading, to: min(reading.addingTimeInterval(3600), hours.deadline)) / available : nil
         guard position != nil, let recent, available > 0 else {
             rates = nil
+            projectedRate = nil
+            projectedBalance = nil
             runout = nil
             stop = nil
             return
         }
+        // Remove the historical multiplier already represented in Recent. Treat actual
+        // use during quiet hours as neutral evidence so a short overlap cannot amplify it.
+        var factor = 1.0
+        if hours.adaptive != nil, let recentStart, recentStart < reading {
+            let span = reading.timeIntervalSince(recentStart)
+            let quiet = span - hours.seconds(from: recentStart, to: reading)
+            factor = (hours.units(from: recentStart, to: reading) + quiet) / span
+        }
+        let rate = recent / factor
+        projectedRate = rate
         let budget = balance * 3600 / available
-        rates = PaceHourlyRates(recentPerHour: recent, remainingPerHour: budget)
-        runout = recent > budget ? hours.advancing(snapshot.fetchedAt, by: balance * 3600 / recent) : nil
-        stop = allowsStop && recent > budget && gap > 0
-            ? hours.advancing(now, by: remaining - hours.duration * balance / 100) : nil
+        rates = PaceHourlyRates(recentPerHour: recent, remainingPerHour: budget * factor)
+        projectedBalance = max(0, balance - rate * available / 3600)
+        runout = rate > budget ? hours.advancing(reading, by: balance * 3600 / rate) : nil
+        stop = allowsStop && rate > budget && gap > 0
+            ? hours.advancing(now, by: hours.units(from: now, to: hours.deadline) - hours.duration * balance / 100) : nil
     }
 
     var help: String {
         guard let rates else { return remaining == 0 ? "No active time left" : "Recent rate unavailable" }
         let reduction = rates.recentPerHour > rates.remainingPerHour
             ? "Slow down (\(Int(ceil(100 * (1 - rates.remainingPerHour / rates.recentPerHour))))%)\n" : ""
+        if let nextHourBudget {
+            return reduction + "Recent usage: \(rates.recentPercent)/hour\nNext hour budget: \(nextHourBudget.formatted(.number.precision(.fractionLength(0...3))))%"
+        }
         return reduction + rates.summary
     }
 }

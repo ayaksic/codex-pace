@@ -5,7 +5,9 @@ public struct UsagePatternsView: View {
     private let patterns: UsagePatterns
     private let stale: Bool
     private let balance: Double
-    private let active: Bool
+    private let mode: HistoryPaceMode
+    private let coverage: Int
+    private let adaptiveUse: Double?
     private let ghost: Double?
 
     public init(history: WeeklyUsageHistory, snapshot: PaceSnapshot, model: PaceViewModel) {
@@ -14,11 +16,20 @@ public struct UsagePatternsView: View {
 
     init(history: WeeklyUsageHistory, snapshot: PaceSnapshot, model: PaceViewModel,
          comparison: HistoryComparison?) {
-        let hours = model.activeForecast?.hours
-        active = hours != nil
         let aligned = comparison ?? HistoryComparison(history: history, window: snapshot.weeklyWindow, asOf: snapshot.fetchedAt)
+        let forecast = model.historyForecast(using: aligned)
+        let hours = forecast?.hours
+        mode = model.historyMode
+        coverage = hours?.adaptive?.observedHours ?? 0
         patterns = UsagePatterns(history: history, snapshot: snapshot,
                                  deadline: model.plannedStoppingTime ?? snapshot.weeklyWindow.resetsAt, hours: hours, cached: aligned.profile)
+        if mode == .adaptive, let rate = forecast?.projectedRate, let hours {
+            let end = snapshot.fetchedAt.addingTimeInterval(Double(min(2, patterns.blocks.count)) * 10800)
+            adaptiveUse = min(snapshot.weeklyWindow.usageRemainingPercent,
+                              rate * hours.units(from: snapshot.fetchedAt, to: end) / 3600)
+        } else {
+            adaptiveUse = nil
+        }
         stale = model.errorMessage != nil || !(0...2 * model.autoRefreshInterval).contains(model.now.timeIntervalSince(snapshot.fetchedAt))
         balance = snapshot.weeklyWindow.usageRemainingPercent
         ghost = aligned.ghost(at: snapshot.fetchedAt)
@@ -39,6 +50,12 @@ public struct UsagePatternsView: View {
         let budget = next.reduce(0) { $0 + $1.budget }
         let span = next.count * 3
         let amounts = next.compactMap(\.estimate)
+        if let adaptiveUse {
+            let summary = "Next \(span)h · Projected \(percent(adaptiveUse)) · Budget \(percent(budget))"
+            guard amounts.count == next.count else { return summary }
+            let qualifier = next.contains { $0.preliminary } ? " (preliminary)" : ""
+            return summary + "\nHistorical estimate \(percent(amounts.reduce(0, +)))\(qualifier)"
+        }
         guard amounts.count == next.count else {
             return "Next \(span)h · Budget \(percent(budget)) · \(amounts.count) of \(next.count) blocks estimated"
         }
@@ -57,9 +74,14 @@ public struct UsagePatternsView: View {
             HStack {
                 Text("Usage patterns").font(.headline)
                 Spacer()
-                Text(active ? "Active hours" : "All hours").foregroundStyle(.secondary)
+                Text(mode.title).foregroundStyle(.secondary)
             }
             UsageHeatmap(profile: patterns.profile)
+            if mode == .adaptive {
+                Text(coverage < 2 ? "Using Active hours until more history is available." :
+                    "Hourly history coverage · \(coverage)/21 outside quiet hours")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if stale {
                 Text("Waiting for a fresh allowance reading.")
             } else {
@@ -81,7 +103,7 @@ public struct UsagePatternsView: View {
                         GridRow {
                             Text("Start (ET)").frame(maxWidth: .infinity, alignment: .leading).gridColumnAlignment(.leading)
                             Text("Days")
-                            Text("Estimate")
+                            Text(mode == .adaptive ? "Historical" : "Estimate")
                             Text("Budget")
                             Text("Difference")
                         }
@@ -94,7 +116,7 @@ public struct UsagePatternsView: View {
                                     .help(block.hourly ? "Hourly medians weighted by time. Days shows the smallest hourly sample." : "Median change across matching three-hour periods.")
                                 Text(percent(block.budget))
                                 if let delta = block.difference {
-                                    Text(delta.formatted(.number.sign(strategy: .always()).precision(.fractionLength(1))) + " pt")
+                                    Text(abs(delta) < 0.05 ? "0.0 pt" : delta.formatted(.number.sign(strategy: .always()).precision(.fractionLength(1))) + " pt")
                                         .foregroundStyle(delta > 0.5 ? Color.orange : delta < -0.5 ? Color.green : Color.secondary)
                                 } else { Text("—") }
                             }

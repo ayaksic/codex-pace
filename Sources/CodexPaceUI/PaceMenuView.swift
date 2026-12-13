@@ -336,7 +336,7 @@ public struct PaceMenuView: View {
         if let current = model.currentCreditGauges {
             creditMetrics(current)
         } else {
-            let forecast = comparisonMode == .history ? model.activeForecast : nil
+            let forecast = comparisonMode == .history ? model.historyForecast(using: comparison) : nil
             AllowanceGaugeRow(snapshot: snapshot, model: model, scale: displayScale, forecast: forecast)
                 .help(forecast?.help ?? "\(model.paceText)\n\(model.paceBadgeHelp)")
         }
@@ -424,15 +424,16 @@ public struct PaceMenuView: View {
     }
 
     private var historyHoursControl: some View {
-        let active = model.historyActiveHours
+        let mode = model.historyMode
+        let active = mode != .all
         let remaining = model.activeForecast?.remaining ?? model.activeTimeRemainingSeconds
         let time = Duration.seconds(floor(remaining)).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
         return Button {
-            model.historyActiveHours.toggle()
+            model.historyMode = mode.next
         } label: {
             HStack(spacing: 3 * displayScale) {
-                Image(systemName: active ? "moon.fill" : "clock")
-                Text(active ? "Active hours" : "All hours")
+                Image(systemName: mode == .adaptive ? "waveform.path.ecg" : active ? "moon.fill" : "clock")
+                Text(mode.title)
             }
             .font(.system(size: PaceMenuLayout.historyLabelSize * displayScale, weight: .medium))
             .frame(width: 82 * displayScale, height: 15 * displayScale)
@@ -440,9 +441,14 @@ public struct PaceMenuView: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityValue(active ? "Active hours" : "All hours")
-        .accessibilityHint(active ? "Switch to all hours" : "Exclude 3 to 6:30 AM Eastern daily")
-        .help("\(time) left. Active hours skips 3:00–6:30 AM Eastern daily. Click for \(active ? "All hours" : "Active hours").")
+        .contextMenu {
+            ForEach(HistoryPaceMode.allCases, id: \.self) { choice in
+                Button(choice.title) { model.historyMode = choice }
+            }
+        }
+        .accessibilityLabel(mode.title)
+        .accessibilityHint("Switch to \(mode.next.title)")
+        .help("\(time) left. Click for \(mode.next.title). Active hours and Adaptive skip 3–6:30 AM Eastern. Adaptive weights hours by past usage.")
     }
 
     private var nextComparison: PaceComparisonMode {

@@ -46,6 +46,8 @@ struct RecentUsage: Codable {
         }
     }
 
+    var observationStart: Date? { readings.first?.date }
+
     var percentUsedPerSecond: Double? {
         guard let first = readings.first, let latest = readings.last,
               (0...100).contains(first.usedPercent), (0...100).contains(latest.usedPercent) else { return nil }

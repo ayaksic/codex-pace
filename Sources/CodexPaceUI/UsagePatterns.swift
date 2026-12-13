@@ -87,7 +87,7 @@ struct UsagePatterns {
         profile = hourly
         partial = history.isPartial
         func available(_ from: Date, _ to: Date) -> Double {
-            hours?.seconds(from: from, to: to) ?? max(0, to.timeIntervalSince(from))
+            hours?.units(from: from, to: to) ?? max(0, to.timeIntervalSince(from))
         }
         let remaining = available(now, deadline)
         let balance = snapshot.weeklyWindow.usageRemainingPercent

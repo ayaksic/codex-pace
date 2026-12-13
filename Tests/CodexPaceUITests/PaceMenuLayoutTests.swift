@@ -613,8 +613,8 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
                            resetsAt: reset.addingTimeInterval(-604800)),
         WeeklyUsageReading(date: now, remainingPercent: 97, resetsAt: reset)
     ])
-    for active in [false, true] {
-        model.historyActiveHours = active
+    for mode in HistoryPaceMode.allCases {
+        model.historyMode = mode
         for size in [CGSize(width: 1845, height: 1039), CGSize(width: 932, height: 524)] {
             let host = NSHostingView(rootView: PaceMenuView(model: model, isLargeDisplay: .constant(true),
                 maximumHeight: size.height, displayScale: size.width / PaceMenuLayout.width,
@@ -635,7 +635,7 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
                 let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
                 host.cacheDisplay(in: host.bounds, to: bitmap)
                 try bitmap.representation(using: .png, properties: [:])?.write(to:
-                    URL(fileURLWithPath: directory).appendingPathComponent("history-\(active ? "active-" : "")\(Int(size.height)).png"))
+                    URL(fileURLWithPath: directory).appendingPathComponent("history-\(mode == .all ? "" : mode.rawValue + "-")\(Int(size.height)).png"))
             }
         }
     }
