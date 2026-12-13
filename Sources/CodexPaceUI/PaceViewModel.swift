@@ -683,7 +683,7 @@ public final class PaceViewModel: ObservableObject {
         return estimate.rateRatio > 1 ? .behind : .onPace
     }
 
-    private var hasCurrentUsageReading: Bool {
+    var hasCurrentUsageReading: Bool {
         guard let snapshot, errorMessage == nil else { return false }
         return (0...(2 * autoRefreshInterval)).contains(now.timeIntervalSince(snapshot.fetchedAt))
     }

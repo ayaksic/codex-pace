@@ -1,8 +1,19 @@
 import CodexPaceCore
 import SwiftUI
 
-public enum PaceComparisonMode {
+public enum PaceComparisonMode: CaseIterable {
     case bars, timeline, history, upcomingDates, creditConsumption, allowance
+
+    var title: String {
+        switch self {
+        case .bars: "Bars"
+        case .timeline: "Timeline"
+        case .history: "History"
+        case .upcomingDates: "Dates"
+        case .creditConsumption: "Credits"
+        case .allowance: "Allowance"
+        }
+    }
 
     var showsProjectionRows: Bool { self == .bars || self == .timeline }
 
@@ -31,6 +42,7 @@ struct WeeklyHistoryChart: View {
     let stopUntil: Date?
     let reset: ResetCountdownTarget
     let pacingTarget: ResetCountdownTarget
+    let fresh: Bool
     private let countdownDate: Date?
 
     init(history: WeeklyUsageHistory?, snapshot: PaceSnapshot, model: PaceViewModel, scale: CGFloat,
@@ -40,6 +52,7 @@ struct WeeklyHistoryChart: View {
         self.snapshot = snapshot
         self.scale = scale
         forecast = model.historyForecast(using: self.comparison)
+        fresh = model.hasCurrentUsageReading
         now = model.now
         if let forecast {
             self.stopUntil = forecast.stop
@@ -71,12 +84,8 @@ struct WeeklyHistoryChart: View {
     }
 
     func axisTitle(_ title: String, at date: Date) -> String {
-        let text = date == countdownDate ? title : "\(title) · \(timestamp(date))"
-        if forecast?.hours.adaptive != nil, runoutAt == nil, date == stoppingTime,
-           let amount = forecast?.projectedBalance {
-            return "\(text) · ≈\(amount.formatted(.number.precision(.fractionLength(1))))% left"
-        }
-        return text
+        if date == runoutAt { return "Runout" }
+        return date == countdownDate ? title : "\(title) · \(timestamp(date))"
     }
 
     private func timestamp(_ date: Date) -> String {
@@ -123,12 +132,83 @@ struct WeeklyHistoryChart: View {
     }
 
     var body: some View {
+        VStack(spacing: PaceMenuLayout.pairGap * scale) {
+            HStack {
+                Text(outcome).foregroundStyle(runoutAt == nil ? Color.primary : Color.orange)
+                Spacer(minLength: 2 * scale)
+                if let stopUntil {
+                    let duration = Duration.seconds(max(0, stopUntil.timeIntervalSince(now))).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+                    Text("Pause \(duration)").foregroundStyle(PaceColors.secondary)
+                        .help("Pause until \(timestamp(stopUntil)) to return to target")
+                    Spacer(minLength: 2 * scale)
+                }
+                Text("\(reset.kind == .manualEstimate ? "Est. reset" : "Reset") \(timestamp(reset.date))")
+            }
+            .font(.system(size: 11 * scale, weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.82)
+            HStack(spacing: 7 * scale) {
+                plot
+                Divider()
+                budgetColumn
+            }
+        }
+        .font(.system(size: PaceMenuLayout.historyLabelSize * scale))
+    }
+
+    private var outcome: String {
+        if snapshot.weeklyWindow.usageRemainingPercent == 0 { return "Allowance exhausted" }
+        guard fresh else { return "Waiting for fresh usage" }
+        if let runoutAt { return "Runout \(timestamp(runoutAt))" }
+        if let amount = forecast?.projectedBalance {
+            return "At this rate · ≈\(percent(amount)) left at \(stoppingTime == reset.date ? "reset" : "stop")"
+        }
+        return hourlyRates == nil ? "Forecast unavailable" : "On track through \(stoppingTime == reset.date ? "reset" : "stop")"
+    }
+
+    private func percent(_ amount: Double) -> String {
+        if amount > 0 && amount < 0.01 { return "<0.01%" }
+        return amount.formatted(.number.precision(.fractionLength(0...2))) + "%"
+    }
+
+    private var outlook: WorkloadOutlook? {
+        guard fresh else { return nil }
+        return WorkloadOutlook(snapshot: snapshot, deadline: stoppingTime, hours: forecast?.hours,
+                               rate: forecast?.projectedRate ?? hourlyRates?.recentPerHour)
+    }
+
+    private var budgetColumn: some View {
+        let plan = outlook
+        return VStack(spacing: 3 * scale) {
+            metric("Recent /h", hourlyRates?.recentPercent)
+            metric("Next 1h budget", plan.map { percent($0.next) })
+            if let plan, plan.span > 0 {
+                metric("\(plan.span)h budget", percent(plan.budget))
+                metric("\(plan.span)h forecast", plan.projected.map(percent),
+                       warning: (plan.projected ?? 0) > plan.budget)
+            }
+        }
+        .frame(width: 135 * scale)
+    }
+
+    private func metric(_ title: String, _ amount: String?, warning: Bool = false) -> some View {
+        HStack(spacing: 2 * scale) {
+            Text(title).foregroundStyle(PaceColors.secondary)
+            Spacer(minLength: 0)
+            Text(amount ?? "—").monospacedDigit().fontWeight(.semibold)
+                .foregroundStyle(warning ? Color.orange : Color.primary)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
+    }
+
+    private var plot: some View {
         let points = readings
         let start = self.start
         let duration = max(1, end.timeIntervalSince(start))
         let windowStart = snapshot.weeklyWindow.startedAt
-        VStack(alignment: .leading, spacing: PaceMenuLayout.pairGap * scale) {
-            legend.zIndex(1)
+        return VStack(alignment: .leading, spacing: PaceMenuLayout.pairGap * scale) {
+            legendKeys.lineLimit(1).minimumScaleFactor(0.85)
             Canvas { context, size in
                 let tickFont = Font.system(size: PaceMenuLayout.historyLabelSize * scale)
                 let chart = plotBounds(in: context, size: size, start: start, duration: duration)
@@ -264,7 +344,7 @@ struct WeeklyHistoryChart: View {
     private var topInset: CGFloat { idlePeriod == nil ? 7 : 20 }
 
     // Each event has a row available if its timestamp collides with another event.
-    private var axisHeight: CGFloat { 5 + CGFloat(axisMarkers.count) * 13 }
+    private var axisHeight: CGFloat { 5 + CGFloat(axisMarkers.count - (runoutAt == nil ? 0 : 1)) * 13 }
 
     private func axisLabelRect(width: CGFloat, size: CGSize, x: CGFloat, y: CGFloat) -> CGRect {
         CGRect(x: min(width - size.width, max(0, x - size.width / 2)), y: y,
@@ -296,7 +376,7 @@ struct WeeklyHistoryChart: View {
             let position = x(marker.date)
             let top = marker.date == runoutAt ? chart.maxY : chart.minY
             tick(position, from: top, to: chart.maxY + 4 * scale, color: marker.color.opacity(0.7))
-            draw(axisTitle(marker.title, at: marker.date), at: position, color: marker.color, required: true)
+            draw(axisTitle(marker.title, at: marker.date), at: position, color: marker.color, required: marker.date != runoutAt)
         }
         for day in Self.dayTicks(from: start, through: end, calendar: .current) {
             let position = x(day.date)
@@ -315,7 +395,7 @@ struct WeeklyHistoryChart: View {
         // Use the same label positions for the plot and hover layer. Only
         // overlapping event timestamps need another line below the axis.
         var labels: [CGRect] = []
-        for marker in axisMarkers {
+        for marker in axisMarkers where marker.date != runoutAt {
             let x = left + marker.date.timeIntervalSince(start) / duration * width
             let title = axisTitle(marker.title, at: marker.date)
             let measured = context.resolve(Text(title).font(font)).measure(in: unlimited)
@@ -373,10 +453,10 @@ struct WeeklyHistoryChart: View {
 
     private func legendKey(_ title: String, symbol: String, color: Color) -> some View {
         HStack(spacing: 2 * scale) {
-            Image(systemName: symbol).imageScale(.small)
+            Image(systemName: symbol).imageScale(.small).foregroundStyle(color)
             Text(title)
         }
-        .foregroundStyle(color)
+        .foregroundStyle(.primary)
     }
 
     private var nextBudgetText: String {
@@ -394,44 +474,11 @@ struct WeeklyHistoryChart: View {
 
     private var legendKeys: some View {
         HStack(spacing: 5 * scale) {
-            Text("History").fontWeight(.medium)
             legendKey(ghostLabel, symbol: "square.fill", color: PaceColors.secondary)
             legendKey("Current \(Int(snapshot.weeklyWindow.usageRemainingPercent.rounded()))%", symbol: "circle.fill", color: PaceColors.usage)
             legendKey("\(targetLabel) \(evenPaceText)", symbol: "line.diagonal", color: PaceColors.time)
         }
         .help("Show Upcoming Dates")
-    }
-
-    @ViewBuilder private var legend: some View {
-        if let hourlyRates {
-            let rates = HStack(spacing: 6 * scale) {
-                RecentRateLegend(rates: hourlyRates, scale: scale)
-                if forecast?.nextHourBudget != nil {
-                    Text("Next 1h \(nextBudgetText)").help("Allowance budget for the next 60 minutes")
-                } else {
-                    HourlyRateLabel(title: "Remaining", percent: hourlyRates.remainingPercent, scale: scale)
-                }
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6 * scale) {
-                    legendKeys
-                    Spacer(minLength: 0)
-                    rates
-                }
-                VStack(alignment: .leading, spacing: PaceMenuLayout.pairGap * scale) {
-                    legendKeys
-                    rates
-                }
-            }
-        } else if forecast?.nextHourBudget != nil {
-            HStack {
-                legendKeys
-                Spacer(minLength: 0)
-                Text("Next 1h \(nextBudgetText)")
-            }
-        } else {
-            legendKeys
-        }
     }
 
     private func status(hasReadings: Bool) -> String? {
@@ -460,30 +507,12 @@ struct WeeklyHistoryChart: View {
                 description += " Adaptive. Recent: \(hourlyRates.recentPercent)/hour. Next hour budget: \(nextBudgetText)."
             } else { description += " " + hourlyRates.summary }
         }
+        description += " " + outcome + "."
+        if let plan = outlook, plan.span > 0 {
+            description += " \(plan.span) hour budget \(percent(plan.budget))."
+            if let amount = plan.projected { description += " Forecast \(percent(amount))." }
+        }
         for projection in projections { description += "\n" + projection.description(at: now) }
         return description
-    }
-}
-
-private struct RecentRateLegend: View {
-    let rates: PaceHourlyRates
-    let scale: CGFloat
-    @State private var hovering = false
-
-    var body: some View {
-        HourlyRateLabel(title: "Recent", percent: rates.recentLegendPercent, scale: scale)
-            .onHover { hovering = $0 }
-            .overlay(alignment: .top) {
-                if hovering {
-                    HourlyRateLabel(percent: rates.recentPercent, scale: scale)
-                        .fixedSize()
-                        .padding(4 * scale)
-                        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 4 * scale))
-                        .overlay { RoundedRectangle(cornerRadius: 4 * scale).stroke(.secondary, lineWidth: 0.5 * scale) }
-                        .offset(y: 15 * scale)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-            }
     }
 }

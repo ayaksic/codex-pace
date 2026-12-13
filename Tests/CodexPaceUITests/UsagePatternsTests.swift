@@ -144,3 +144,20 @@ private func observedHour(_ values: [Double], start: Date = evening, span: Doubl
     #expect(block.estimate == 12)
     #expect(report(2).blocks.first?.estimate == nil)
 }
+
+@Test func dashboardBudgetMatchesPatternsAcrossQuietHours() throws {
+    let now = try #require(ISO8601DateFormatter().date(from: "2026-12-13T07:30:00Z"))
+    let snapshot = PaceSnapshot(weeklyWindow: window, fetchedAt: now)
+    let hours = ActiveHours(start: window.startedAt, deadline: window.resetsAt)
+    let history = WeeklyUsageHistory(readings: [])
+    let blocks = UsagePatterns(history: history, snapshot: snapshot, deadline: window.resetsAt, hours: hours).blocks
+    let plan = try #require(WorkloadOutlook(snapshot: snapshot, deadline: window.resetsAt, hours: hours, rate: 2))
+    #expect(plan.span == 6)
+    #expect(plan.projected == 5)
+    #expect(abs(plan.budget - blocks.prefix(2).reduce(0) { $0 + $1.budget }) < 0.000001)
+    #expect(abs(plan.next * 5 - plan.budget) < 0.000001)
+    let short = try #require(WorkloadOutlook(snapshot: snapshot, deadline: now.addingTimeInterval(14000), hours: nil, rate: nil))
+    #expect(short.span == 3)
+    #expect(short.projected == nil)
+    #expect(WorkloadOutlook(snapshot: snapshot, deadline: now, hours: nil, rate: nil) == nil)
+}

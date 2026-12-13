@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.23.0 — 2026-12-12
+
+- Add named view and pacing menus, compare runout with reset and show near-term budgets beside weekly history.
+- Separate projected and historical usage in Patterns, add keyboard focus and clarify chart units, sample quality and expirations.
+
 ## 2.22.0 — 2026-12-12
 
 - Add Adaptive to History. Weight the target, runout and workload budgets by local hourly usage, preserving quiet hours and the actual reset.

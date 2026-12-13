@@ -149,3 +149,26 @@ struct UsagePatterns {
         return first.remainingPercent - last.remainingPercent
     }
 }
+
+/// Use the same full three-hour blocks as the Patterns table.
+struct WorkloadOutlook {
+    let next: Double
+    let span: Int
+    let budget: Double
+    let projected: Double?
+
+    init?(snapshot: PaceSnapshot, deadline: Date, hours: ActiveHours?, rate: Double?) {
+        let start = snapshot.fetchedAt
+        let balance = snapshot.weeklyWindow.usageRemainingPercent
+        func units(_ end: Date) -> Double {
+            hours?.units(from: start, to: end) ?? end.timeIntervalSince(start)
+        }
+        let remaining = units(deadline)
+        guard balance > 0, remaining > 0 else { return nil }
+        next = balance * units(min(deadline, start.addingTimeInterval(3600))) / remaining
+        span = min(2, Int(deadline.timeIntervalSince(start) / 10800)) * 3
+        let amount = units(start.addingTimeInterval(Double(span) * 3600))
+        budget = balance * amount / remaining
+        projected = rate.map { min(balance, $0 * amount / 3600) }
+    }
+}

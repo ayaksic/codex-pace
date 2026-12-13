@@ -44,6 +44,7 @@ struct AllowanceGaugeRow: View {
     let scale: CGFloat
 
     var forecast: ActiveForecast? = nil
+    var compact = false
 
     private var positionPoints: Double? {
         if let forecast { return forecast.position }
@@ -78,7 +79,7 @@ struct AllowanceGaugeRow: View {
         let label = forecast?.hours.adaptive != nil
             ? (ahead ? "Above target" : "Below target")
             : (ahead ? "Room to spend" : "Slow down")
-        return (gap + "%", label,
+        return (gap + " pts", label,
                 Self.needlePosition(for: position), ahead ? PaceColors.success : PaceColors.warning)
     }
 
@@ -117,10 +118,12 @@ struct AllowanceGaugeRow: View {
                            style: .time(forecast?.hours.percent(at: model.now) ?? timeWindow.timeRemainingPercent(at: model.now)),
                            scale: scale, rollingWeek: forecast == nil ? model.rollingWeekWindow : nil)
             divider
-            AllowanceGauge(value: reading.title, label: reading.detail,
+            AllowanceGauge(value: reading.title, label: reading.position == nil || usage == 0 || reading.position == 0.5 ? reading.detail :
+                            ((reading.position ?? 0) < 0.5 ? "Below " : "Above ") + (forecast?.hours.adaptive == nil ? "pace" : "target"),
                            style: .pace(reading.position, reading.color),
                            scale: scale)
         }
+        .environment(\.compactDials, compact)
         .padding(.vertical, 3 * scale)
         .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8 * scale))
         .accessibilityElement(children: .ignore)
@@ -135,7 +138,12 @@ struct AllowanceGaugeRow: View {
     }
 }
 
+private extension EnvironmentValues {
+    @Entry var compactDials = false
+}
+
 private struct AllowanceGauge: View {
+    @Environment(\.compactDials) private var compact
     enum Style {
         case usage(Double)
         case time(Double)
@@ -198,7 +206,7 @@ private struct AllowanceGauge: View {
                                  width: 6 * scale, height: 6 * scale)
                 context.fill(Path(ellipseIn: hub), with: .color(style.labelColor))
             }
-            .frame(height: 29 * scale)
+            .frame(height: (compact ? 20 : 29) * scale)
             .accessibilityHidden(true)
             RollingWeekPercentage(value: value, window: rollingWeek, fontSize: 17 * scale)
                 .frame(height: 20 * scale)

@@ -19,7 +19,9 @@ public struct PaceMenuView: View {
     @State private var comparisonMode: PaceComparisonMode
     @State private var history: WeeklyUsageHistory?
     @State private var comparison: HistoryComparison?
+    @FocusState private var patternsFocused: Bool
     @State private var showsPatterns = false
+    @State private var showsForecast = false
     private let usesSessionLogs: Bool
     private let showsDisplaySizeControl: Bool
     private let popOutAction: (() -> Void)?
@@ -85,6 +87,15 @@ public struct PaceMenuView: View {
                         comparison = aligned
                         try await Task.sleep(for: .seconds(60))
                     } catch { return }
+                }
+            }
+            .popover(isPresented: $showsForecast) {
+                if let snapshot = model.snapshot {
+                    let chart = WeeklyHistoryChart(history: history, snapshot: snapshot, model: model, scale: displayScale,
+                                                   stopUntil: showsStopUntil ? model.stoppageEndsAt : nil,
+                                                   comparison: comparison?.reset == snapshot.weeklyWindow.resetsAt ? comparison : nil)
+                    Text(chart.accessibilitySummary).frame(width: 300, alignment: .leading).padding()
+                        .onExitCommand { showsForecast = false }
                 }
             }
             .sheet(isPresented: $isChoosingSyncSettings) {
@@ -222,7 +233,7 @@ public struct PaceMenuView: View {
     }
 
     private func header(presentsBuildDetails: Bool) -> some View {
-        HStack(spacing: 12 * displayScale) {
+        HStack(spacing: (comparisonMode == .history ? 5 : 7) * displayScale) {
             Button {
                 NSApplication.shared.terminate(nil)
             } label: {
@@ -260,22 +271,44 @@ public struct PaceMenuView: View {
             .help("Update API credit balance and expiration")
             .accessibilityLabel("Update API credit balance")
             versionStatus(presentsBuildDetails: presentsBuildDetails)
+            if model.snapshot != nil {
+                Menu {
+                    if comparisonMode == .history {
+                        Button("Forecast details") { showsForecast = true }
+                        Divider()
+                    }
+                    ForEach(PaceComparisonMode.allCases.filter { $0 != .creditConsumption || model.creditsPerSecond != nil }, id: \.self) { choice in
+                        Button(choice.title) { comparisonMode = choice }
+                    }
+                } label: {
+                    menuTitle(comparisonMode.title)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel("View, \(comparisonMode.title)")
+            }
             if comparisonMode == .history {
                 HStack(spacing: 4 * displayScale) {
                     historyHoursControl
                     Button { showsPatterns.toggle() } label: {
-                        Image(systemName: "chart.bar.xaxis")
-                            .font(.system(size: 11 * displayScale))
-                            .frame(width: 18 * displayScale, height: 15 * displayScale)
+                        Text("Patterns").fixedSize()
+                            .font(.system(size: 10 * displayScale, weight: .medium))
+                            .frame(height: 15 * displayScale)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .focused($patternsFocused)
+                    .onChange(of: showsPatterns) { open in
+                        if !open && presentsBuildDetails { patternsFocused = true }
+                    }
                     .help("Usage patterns and next six hours")
                     .accessibilityLabel("Usage patterns")
                     .popover(isPresented: presentsBuildDetails ? $showsPatterns : .constant(false)) {
                         if let snapshot = model.snapshot, let history {
                             UsagePatternsView(history: history, snapshot: snapshot, model: model,
                                               comparison: comparison?.reset == snapshot.weeklyWindow.resetsAt ? comparison : nil)
+                                .onExitCommand { showsPatterns = false }
                         } else {
                             Text("Loading local readings…").padding()
                         }
@@ -283,7 +316,12 @@ public struct PaceMenuView: View {
                 }
                 .frame(maxWidth: .infinity)
             } else {
-                Spacer(minLength: 8 * displayScale)
+                Text(comparisonMode == .upcomingDates ? "Calendar week" :
+                         comparisonMode == .allowance ? "All hours · ╌ Even pace" :
+                         comparisonMode == .creditConsumption ? "Credits/min" : "All hours")
+                    .font(.system(size: 10 * displayScale))
+                    .foregroundStyle(PaceColors.secondary)
+                Spacer(minLength: 0)
             }
             if let countdown = model.nextRefreshCountdownFields {
                 Text(DurationDisplay(fields: countdown).compactText)
@@ -337,7 +375,7 @@ public struct PaceMenuView: View {
             creditMetrics(current)
         } else {
             let forecast = comparisonMode == .history ? model.historyForecast(using: comparison) : nil
-            AllowanceGaugeRow(snapshot: snapshot, model: model, scale: displayScale, forecast: forecast)
+            AllowanceGaugeRow(snapshot: snapshot, model: model, scale: displayScale, forecast: forecast, compact: comparisonMode == .history && fillsDashboardWindow)
                 .help(forecast?.help ?? "\(model.paceText)\n\(model.paceBadgeHelp)")
         }
     }
@@ -357,7 +395,7 @@ public struct PaceMenuView: View {
         let rollingRunway = model.creditRunwayFields.map { DurationDisplay(fields: $0, omitSecondsWithHours: true) }
         return HStack(spacing: 0) {
             CreditDial(label: "Credits/min", window: "15s",
-                       value: collectionRate.map { $0.formatted(CreditGaugeChange.rateStyle($0)) } ?? "—",
+                       value: collectionRate.map { $0.formatted(CreditGaugeChange.rateStyle($0)) } ?? "No sample",
                        change: collectionRate.flatMap { .rate($0, from: previousCollectionRate) },
                        runway: collectionRunway.map { DurationDisplay(fields: $0, omitSecondsWithHours: true) },
                        peak: collectionPeak.map { $0.formatted(CreditGaugeChange.rateStyle($0)) } ?? "—",
@@ -428,27 +466,29 @@ public struct PaceMenuView: View {
         let active = mode != .all
         let remaining = model.activeForecast?.remaining ?? model.activeTimeRemainingSeconds
         let time = Duration.seconds(floor(remaining)).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
-        return Button {
-            model.historyMode = mode.next
-        } label: {
-            HStack(spacing: 3 * displayScale) {
-                Image(systemName: mode == .adaptive ? "waveform.path.ecg" : active ? "moon.fill" : "clock")
-                Text(mode.title)
-            }
-            .font(.system(size: PaceMenuLayout.historyLabelSize * displayScale, weight: .medium))
-            .frame(width: 82 * displayScale, height: 15 * displayScale)
-            .background(active ? Color.accentColor.opacity(0.22) : Color.primary.opacity(0.07), in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
+        return Menu {
             ForEach(HistoryPaceMode.allCases, id: \.self) { choice in
                 Button(choice.title) { model.historyMode = choice }
             }
+        } label: {
+            menuTitle(mode.title)
+                .padding(.horizontal, 5 * displayScale)
+                .background(active ? Color.accentColor.opacity(0.22) : Color.primary.opacity(0.07), in: Capsule())
         }
-        .accessibilityLabel(mode.title)
-        .accessibilityHint("Switch to \(mode.next.title)")
-        .help("\(time) left. Click for \(mode.next.title). Active hours and Adaptive skip 3–6:30 AM Eastern. Adaptive weights hours by past usage.")
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel("Pacing, \(mode.title)")
+        .help("\(time) left. Active hours and Adaptive skip 3–6:30 AM Eastern. Adaptive weights hours by past usage.")
+    }
+
+    private func menuTitle(_ title: String) -> some View {
+        HStack(spacing: 3 * displayScale) {
+            Text(title)
+            Image(systemName: "chevron.down").imageScale(.small)
+        }
+        .font(.system(size: 10 * displayScale, weight: .medium))
+        .frame(height: 15 * displayScale)
     }
 
     private var nextComparison: PaceComparisonMode {
@@ -484,18 +524,32 @@ public struct PaceMenuView: View {
                 if comparisonMode == .history {
                     chart
                 } else if comparisonMode == .timeline {
-                    WeeklyTimelineBar(progress: timelineProgress)
-                        .transition(.opacity)
+                    VStack(spacing: 0) {
+                        HStack {
+                            Text("● \(Int((timelineProgress.usageUsedFraction * 100).rounded()))% used").foregroundStyle(PaceColors.usage)
+                            Spacer()
+                            Text("◆ Now · \(Int((timelineProgress.elapsedFraction * 100).rounded()))% elapsed").foregroundStyle(.primary)
+                        }
+                        .font(.system(size: 10 * displayScale))
+                        WeeklyTimelineBar(progress: timelineProgress)
+                    }
+                    .transition(.opacity)
                 } else {
                     VStack(spacing: PaceMenuLayout.pairGap * displayScale) {
-                        ComparisonBar(
-                            value: weeklyWindow.usageRemainingPercent,
-                            color: PaceColors.usage
-                        )
-                        ComparisonBar(
-                            value: weeklyWindow.timeRemainingPercent(at: model.now),
-                            color: PaceColors.time
-                        )
+                        HStack(spacing: 4 * displayScale) {
+                            ComparisonBar(
+                                value: weeklyWindow.usageRemainingPercent,
+                                color: PaceColors.usage
+                            )
+                            Text("Usage left").font(.system(size: 10 * displayScale)).frame(width: 56 * displayScale, height: PaceMenuLayout.barHeight * displayScale, alignment: .leading)
+                        }
+                        HStack(spacing: 4 * displayScale) {
+                            ComparisonBar(
+                                value: weeklyWindow.timeRemainingPercent(at: model.now),
+                                color: PaceColors.time
+                            )
+                            Text("Time left").font(.system(size: 10 * displayScale)).frame(width: 56 * displayScale, height: PaceMenuLayout.barHeight * displayScale, alignment: .leading)
+                        }
                     }
                     .transition(.opacity)
                 }
@@ -505,7 +559,17 @@ public struct PaceMenuView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, comparisonMode == .history ? 0 : PaceMenuLayout.barInset * displayScale)
-        .help(comparisonMode == .history ? "" : nextHelp)
+        .contextMenu {
+            if comparisonMode == .history {
+                Button("Forecast details") { showsForecast = true }
+            }
+        }
+        .accessibilityActions {
+            if comparisonMode == .history {
+                Button("Forecast details") { showsForecast = true }
+            }
+        }
+        .help(comparisonMode == .history ? "Click for Dates or open the context menu for forecast details" : nextHelp)
         .accessibilityLabel(comparisonMode == .history ? "Weekly usage history" :
             comparisonMode == .timeline ? model.timelineDescription : "Usage and time remaining")
         .accessibilityValue(comparisonMode == .history ? chart.accessibilitySummary :
@@ -630,7 +694,7 @@ public struct PaceMenuView: View {
     }
 
     private func bankedReset(_ credit: RateLimitResetCredit) -> some View {
-        PaceColumns { detailLabel("Banked reset") } middle: {
+        PaceColumns { detailLabel("Banked expiry") } middle: {
             if let date = credit.expiresAt { durationValue(model.remainingTimeFields(until: date)) }
             else { PaceInkText(value: "—") }
         } trailing: {
@@ -664,7 +728,7 @@ public struct PaceMenuView: View {
             if isShowingBuildDetails { Task { await model.checkForUpdates() } }
         } label: {
             HStack(spacing: 8 * displayScale) {
-                Text(model.appBuildInfo.version)
+                if comparisonMode != .history && comparisonMode != .allowance { Text(model.appBuildInfo.version) }
                 Image(systemName: appUpdateStatusSymbol)
                     .foregroundStyle(model.appUpdateStatus.color)
             }
