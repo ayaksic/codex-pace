@@ -116,7 +116,18 @@ struct CodexPacePreview {
         )
         let sampleHistory: WeeklyUsageHistory
         if arguments.contains("--ghost") || arguments.contains("--patterns") {
-            sampleHistory = patternFixture(snapshot)
+            let fixture = patternFixture(snapshot)
+            if arguments.contains("--sparse-patterns") {
+                var eastern = Calendar(identifier: .gregorian)
+                eastern.timeZone = TimeZone(identifier: "America/New_York")!
+                sampleHistory = WeeklyUsageHistory(readings: fixture.readings.filter {
+                    let hour = eastern.component(.hour, from: $0.date)
+                    let age = now.timeIntervalSince($0.date)
+                    return !(3...5).contains(hour) && age < (hour >= 19 ? 2 : 5) * 86400
+                })
+            } else {
+                sampleHistory = fixture
+            }
         } else if showsAllowance {
             let elapsed = now.timeIntervalSince(snapshot.weeklyWindow.startedAt)
             let observationEnd = usedPercent == 100 ? 0.58 : 0.93

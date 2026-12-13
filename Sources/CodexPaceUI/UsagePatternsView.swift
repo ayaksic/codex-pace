@@ -16,11 +16,12 @@ public struct UsagePatternsView: View {
          comparison: HistoryComparison?) {
         let hours = model.activeForecast?.hours
         active = hours != nil
+        let aligned = comparison ?? HistoryComparison(history: history, window: snapshot.weeklyWindow, asOf: snapshot.fetchedAt)
         patterns = UsagePatterns(history: history, snapshot: snapshot,
-                                 deadline: model.plannedStoppingTime ?? snapshot.weeklyWindow.resetsAt, hours: hours)
+                                 deadline: model.plannedStoppingTime ?? snapshot.weeklyWindow.resetsAt, hours: hours, cached: aligned.profile)
         stale = model.errorMessage != nil || !(0...2 * model.autoRefreshInterval).contains(model.now.timeIntervalSince(snapshot.fetchedAt))
         balance = snapshot.weeklyWindow.usageRemainingPercent
-        ghost = (comparison ?? HistoryComparison(history: history, window: snapshot.weeklyWindow)).ghost(at: snapshot.fetchedAt)
+        ghost = aligned.ghost(at: snapshot.fetchedAt)
     }
 
     private func percent(_ amount: Double) -> String {
@@ -35,16 +36,20 @@ public struct UsagePatternsView: View {
 
     private var guidance: String {
         let next = patterns.blocks.prefix(2)
-        guard next.count == 2 else { return "Less than six hours until the pacing deadline." }
-        guard let first = next.first?.typical, let second = next.last?.typical else {
-            return "Too few comparable days for a six-hour estimate."
-        }
-        let typical = first + second
         let budget = next.reduce(0) { $0 + $1.budget }
+        let span = next.count * 3
+        let amounts = next.compactMap(\.estimate)
+        guard amounts.count == next.count else {
+            return "Next \(span)h · Budget \(percent(budget)) · \(amounts.count) of \(next.count) blocks estimated"
+        }
+        let typical = amounts.reduce(0, +)
         let difference = typical - budget
+        let preliminary = next.contains { $0.preliminary }
         let advice = difference > 0.5 ? "Consider deferring heavier work." :
-            difference < -0.5 ? "There’s room for extra work." : "Close to budget."
-        return "Next 6h · Typical \(percent(typical)) · Budget \(percent(budget))\n\(advice)"
+            difference < -0.5 && !preliminary ? "There’s room for extra work." : ""
+        let summary = "Next \(span)h · If active ≈\(percent(typical)) · Budget \(percent(budget))"
+        let note = [preliminary ? "Preliminary estimate." : "", advice].filter { !$0.isEmpty }.joined(separator: " ")
+        return note.isEmpty ? summary : summary + "\n" + note
     }
 
     public var body: some View {
@@ -54,6 +59,7 @@ public struct UsagePatternsView: View {
                 Spacer()
                 Text(active ? "Active hours" : "All hours").foregroundStyle(.secondary)
             }
+            UsageHeatmap(profile: patterns.profile)
             if stale {
                 Text("Waiting for a fresh allowance reading.")
             } else {
@@ -75,7 +81,7 @@ public struct UsagePatternsView: View {
                         GridRow {
                             Text("Start (ET)").frame(maxWidth: .infinity, alignment: .leading).gridColumnAlignment(.leading)
                             Text("Days")
-                            Text("Typical")
+                            Text("Estimate")
                             Text("Budget")
                             Text("Difference")
                         }
@@ -83,8 +89,9 @@ public struct UsagePatternsView: View {
                         ForEach(patterns.blocks, id: \.start) { block in
                             GridRow {
                                 Text(time(block.start))
-                                Text("\(block.samples)\(block.sameWeekday ? "*" : "")")
-                                Text(block.typical.map(percent) ?? "—")
+                                Text(block.samples == 0 ? "—" : "\(block.samples)\(block.sameWeekday ? "*" : "")")
+                                Text(block.estimate.map { (block.preliminary ? "~" : "") + percent($0) } ?? "—")
+                                    .help(block.hourly ? "Hourly medians weighted by time. Days shows the smallest hourly sample." : "Median change across matching three-hour periods.")
                                 Text(percent(block.budget))
                                 if let delta = block.difference {
                                     Text(delta.formatted(.number.sign(strategy: .always()).precision(.fractionLength(1))) + " pt")
@@ -97,7 +104,7 @@ public struct UsagePatternsView: View {
                     if let recent = patterns.recent, let typical = patterns.recentTypical {
                         Text("Last 3h · Used \(percent(recent)) · Typical \(percent(typical))")
                     }
-                    Text("Each row covers 3 hours. Typical is the median of at least 3 observed days over 5 weeks. Long gaps and exhausted periods are excluded." + (patterns.blocks.contains { $0.sameWeekday } ? " * Same weekday only." : ""))
+                    Text("3-hour blocks · ~ Preliminary · Days shows the minimum sample." + (patterns.blocks.contains { $0.sameWeekday } ? " * Same weekday only." : ""))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if patterns.partial { Text("Some local logs could not be read.").foregroundStyle(.orange) }
@@ -105,7 +112,89 @@ public struct UsagePatternsView: View {
         }
         .font(.callout)
         .fixedSize(horizontal: false, vertical: true)
-        .frame(width: 370, alignment: .leading)
+        .frame(width: 410, alignment: .leading)
         .padding(16)
+    }
+}
+
+private struct UsageHeatmap: View {
+    let profile: HourlyUsage
+    @Environment(\.colorScheme) private var scheme
+    @State private var selected: Int?
+
+    private func label(_ hour: Int) -> String {
+        "\(hour % 12 == 0 ? 12 : hour % 12) \(hour < 12 ? "AM" : "PM")"
+    }
+
+    private func rateText(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(0...1)))
+    }
+
+    private func detail(_ hour: HourlyUsage.Hour) -> String {
+        guard let rate = hour.rate else { return "\(label(hour.hour)) · No usable observations" }
+        let count = "\(hour.days) \(hour.days == 1 ? "day" : "days")"
+        let note = hour.shortened ? " · Preliminary, partial hours" : hour.preliminary ? " · Preliminary" : ""
+        return "\(label(hour.hour)) · \(rateText(rate))% per hour · \(count)\(note)"
+    }
+
+    private var summary: String {
+        if let selected { return detail(profile.hours[selected]) }
+        let reliable = profile.hours.filter { $0.rate != nil && !$0.preliminary }
+        let available = reliable.isEmpty ? profile.hours.filter { $0.rate != nil } : reliable
+        guard let high = available.max(by: { ($0.rate ?? 0) < ($1.rate ?? 0) }),
+              let low = available.min(by: { ($0.rate ?? 0) < ($1.rate ?? 0) }),
+              let peak = high.rate, let minimum = low.rate else { return "No observed hours yet." }
+        if peak == minimum { return detail(high) }
+        let prefix = reliable.isEmpty ? "Preliminary · " : "3+ full samples · "
+        return "\(prefix)High \(label(high.hour)) · \(rateText(peak))%     Low \(label(low.hour)) · \(rateText(minimum))%"
+    }
+
+    private func tile(_ hour: HourlyUsage.Hour, peak: Double) -> some View {
+        let fill = hour.rate.map { value in
+            Color.orange.opacity(0.12 + 0.68 * min(1, value / peak))
+        } ?? Color.secondary.opacity(0.09)
+        return Text(hour.rate.map(rateText) ?? "—")
+            .font(.system(size: 10, weight: .medium).monospacedDigit())
+            .foregroundStyle(scheme == .dark && (hour.rate ?? 0) / peak > 0.65 ? Color.black : Color.primary)
+            .frame(maxWidth: .infinity, minHeight: 24)
+            .background(fill, in: RoundedRectangle(cornerRadius: 4))
+            .overlay(alignment: .topTrailing) {
+                if hour.preliminary { Circle().frame(width: 3, height: 3).padding(2) }
+            }
+            .overlay {
+                if selected == hour.hour { RoundedRectangle(cornerRadius: 4).stroke(.primary) }
+            }
+            .accessibilityLabel(detail(hour))
+            .onHover { inside in
+                if inside { selected = hour.hour }
+                else if selected == hour.hour { selected = nil }
+            }
+    }
+
+    var body: some View {
+        let peak = max(1, profile.hours.compactMap(\.rate).max() ?? 1)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text("Observed % per hour · ET").fontWeight(.medium)
+                Spacer()
+                Text("• Preliminary   — Unknown").foregroundStyle(.secondary)
+            }
+            Grid(horizontalSpacing: 3, verticalSpacing: 3) {
+                GridRow {
+                    Text("ET").hidden()
+                    ForEach(0..<12, id: \.self) { i in Text("\(i == 0 ? 12 : i)") }
+                }.foregroundStyle(.secondary)
+                ForEach(0..<2, id: \.self) { row in
+                    GridRow {
+                        Text(row == 0 ? "AM" : "PM").foregroundStyle(.secondary)
+                        ForEach(0..<12, id: \.self) { i in
+                            tile(profile.hours[row * 12 + i], peak: peak)
+                        }
+                    }
+                }
+            }
+            Text(summary).monospacedDigit()
+        }
+        .font(.caption)
     }
 }

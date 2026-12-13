@@ -17,9 +17,11 @@ struct HistoryComparison: Sendable {
     let reset: Date
     let points: [WeeklyUsageReading]
     let previousReset: Date?
+    let profile: HourlyUsage
     private let ghostCount: Int
 
-    init(history: WeeklyUsageHistory, window: UsageWindow) {
+    init(history: WeeklyUsageHistory, window: UsageWindow, asOf: Date? = nil) {
+        profile = HourlyUsage(readings: history.readings, asOf: asOf ?? history.readings.last?.date ?? window.startedAt)
         reset = window.resetsAt
         let previous = history.readings.last {
             $0.date < window.startedAt && $0.resetsAt < window.resetsAt.addingTimeInterval(-1)
@@ -59,7 +61,10 @@ struct UsagePatterns {
         let sameWeekday: Bool
         let typical: Double?
         let budget: Double
-        var difference: Double? { typical.map { $0 - budget } }
+        let estimate: Double?
+        let preliminary: Bool
+        let hourly: Bool
+        var difference: Double? { estimate.map { $0 - budget } }
     }
 
     static var eastern: Calendar {
@@ -68,15 +73,18 @@ struct UsagePatterns {
         return calendar
     }
 
+    let profile: HourlyUsage
     let blocks: [Block]
     let recent: Double?
     let recentTypical: Double?
     let partial: Bool
 
-    init(history: WeeklyUsageHistory, snapshot: PaceSnapshot, deadline: Date, hours: ActiveHours?) {
+    init(history: WeeklyUsageHistory, snapshot: PaceSnapshot, deadline: Date, hours: ActiveHours?, cached: HourlyUsage? = nil) {
         let now = snapshot.fetchedAt
         let calendar = Self.eastern
         let readings = history.readings
+        let hourly = cached ?? HourlyUsage(readings: readings, asOf: now)
+        profile = hourly
         partial = history.isPartial
         func available(_ from: Date, _ to: Date) -> Double {
             hours?.seconds(from: from, to: to) ?? max(0, to.timeIntervalSince(from))
@@ -99,7 +107,12 @@ struct UsagePatterns {
             let n = values.count
             let median = n >= 3 ? (values[n / 2] + values[(n - 1) / 2]) / 2 : nil
             let budget = remaining > 0 ? balance * available(start, end) / remaining : 0
-            return Block(start: start, samples: n, sameWeekday: matched, typical: median, budget: budget)
+            let fallback = median == nil ? hourly.estimate(from: start, to: end) : nil
+            let limited = n > 0 ? (values[n / 2] + values[(n - 1) / 2]) / 2 : nil
+            let estimate = median ?? fallback?.cost ?? limited
+            return Block(start: start, samples: fallback?.days ?? n, sameWeekday: matched,
+                         typical: median, budget: budget, estimate: estimate,
+                         preliminary: fallback?.preliminary ?? (n > 0 && n < 3), hourly: fallback != nil)
         }
         let earlier = now.addingTimeInterval(-10800)
         recent = earlier >= snapshot.weeklyWindow.startedAt
@@ -122,15 +135,17 @@ struct UsagePatterns {
         guard first.date.timeIntervalSince(start) <= 900, first.remainingPercent > 0,
               window.map({ first.matches(window: $0) }) ?? true else { return nil }
         var last = first
+        var low = first.remainingPercent
         for point in readings.dropFirst(lo + 1) {
             if point.date > end { break }
             guard abs(point.resetsAt.timeIntervalSince(first.resetsAt)) <= 1,
                   point.date.timeIntervalSince(last.date) <= 2700,
-                  point.remainingPercent <= last.remainingPercent,
+                  point.remainingPercent <= low + 1,
                   point.remainingPercent > 0 else { return nil }
+            low = min(low, point.remainingPercent)
             last = point
         }
-        guard end.timeIntervalSince(last.date) <= 900, last.date <= first.resetsAt else { return nil }
+        guard end.timeIntervalSince(last.date) <= 900, last.date <= first.resetsAt, last.remainingPercent <= first.remainingPercent else { return nil }
         return first.remainingPercent - last.remainingPercent
     }
 }

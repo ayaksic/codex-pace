@@ -43,7 +43,7 @@ public struct PaceMenuView: View {
         self._comparisonMode = State(initialValue: initialMode == .creditConsumption && model.creditsPerSecond == nil ? .allowance : initialMode)
         self._history = State(initialValue: fixedHistory)
         if let fixedHistory, let window = model.snapshot?.weeklyWindow {
-            self._comparison = State(initialValue: HistoryComparison(history: fixedHistory, window: window))
+            self._comparison = State(initialValue: HistoryComparison(history: fixedHistory, window: window, asOf: model.snapshot?.fetchedAt))
         }
         self.usesSessionLogs = fixedHistory == nil
         self.showsDisplaySizeControl = isLargeDisplay != nil
@@ -76,8 +76,9 @@ public struct PaceMenuView: View {
                         let updated = try await reader.load(asOf: model.now)
                         try Task.checkCancellation()
                         let window = model.snapshot?.weeklyWindow
+                        let readingDate = model.snapshot?.fetchedAt
                         let aligned = await Task.detached(priority: .utility) {
-                            isHistory ? window.map { HistoryComparison(history: updated, window: $0) } : nil
+                            isHistory ? window.map { HistoryComparison(history: updated, window: $0, asOf: readingDate) } : nil
                         }.value
                         try Task.checkCancellation()
                         history = updated

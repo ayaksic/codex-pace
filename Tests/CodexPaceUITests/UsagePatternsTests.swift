@@ -82,3 +82,65 @@ private func samples(_ days: [Int], cost: (Int) -> Double) -> [WeeklyUsageReadin
     #expect(UsagePatterns(history: WeeklyUsageHistory(readings: []), snapshot: snapshot,
                           deadline: anchor.addingTimeInterval(10799), hours: nil).blocks.isEmpty)
 }
+
+private let evening = ISO8601DateFormatter().date(from: "2026-12-11T23:00:00Z")!
+
+private func observedHour(_ values: [Double], start: Date = evening, span: Double = 900) -> [WeeklyUsageReading] {
+    values.enumerated().map { i, value in
+        WeeklyUsageReading(date: start.addingTimeInterval(Double(i) * span), remainingPercent: value,
+                           resetsAt: evening.addingTimeInterval(86400))
+    }
+}
+
+@Test func partialHoursSeparateUnknownFromZeroAndCountOneDayOnce() {
+    let now = evening.addingTimeInterval(86400)
+    func profile(_ values: [WeeklyUsageReading]) -> HourlyUsage.Hour {
+        HourlyUsage(readings: values, asOf: now).hours[18]
+    }
+    let zero = profile(observedHour([64, 64]))
+    #expect(zero.rate == 0 && zero.days == 1 && zero.preliminary && zero.shortened)
+    #expect(profile(observedHour([64, 63], span: 899)).rate == nil)
+    #expect(profile(observedHour([64, 63], span: 1800)).rate == nil)
+    #expect(profile(observedHour([64, 63, 0])).rate == nil)
+    #expect(profile(observedHour([64, 63, 70, 69])).rate == nil)
+    let half = profile(observedHour([64, 63, 62]))
+    #expect(half.rate == 4 && half.days == 1 && half.shortened)
+    var changed = observedHour([64, 63, 62])
+    changed[2] = WeeklyUsageReading(date: changed[2].date, remainingPercent: 62,
+                                    resetsAt: changed[2].resetsAt.addingTimeInterval(60))
+    #expect(profile(changed).rate == nil)
+    #expect(HourlyUsage(readings: changed, asOf: evening.addingTimeInterval(1800)).hours[18].rate == nil)
+}
+
+@Test func wobbleDoesNotCountTheSamePointTwice() {
+    let data = observedHour([64, 63, 64, 63, 62])
+    let hour = HourlyUsage(readings: data, asOf: evening.addingTimeInterval(86400)).hours[18]
+    #expect(hour.rate == 2 && hour.preliminary && !hour.shortened)
+    #expect(UsagePatterns.consumption(data, from: evening, to: evening.addingTimeInterval(3600)) == 2)
+}
+
+@Test func hourlyFallbackNeedsCoverageAndUsesTheSmallestSample() throws {
+    let now = evening.addingTimeInterval(86400)
+    let snapshot = PaceSnapshot(weeklyWindow: window, fetchedAt: now)
+    func report(_ count: Int) -> UsagePatterns {
+        var readings: [WeeklyUsageReading] = []
+        for day in 0..<3 {
+            for hour in 0..<count where hour != 1 || day < 2 {
+                let start = evening.addingTimeInterval(Double(hour * 3600 - day * 86400))
+                let level = Double(80 - hour * 4)
+                readings += observedHour([level, level - 1, level - 2, level - 3], start: start)
+            }
+        }
+        readings.sort { $0.date < $1.date }
+        return UsagePatterns(history: WeeklyUsageHistory(readings: readings), snapshot: snapshot,
+                             deadline: window.resetsAt, hours: nil)
+    }
+    let forecast = report(3)
+    #expect(forecast.profile.hours.count == 24)
+    #expect(!forecast.profile.hours[18].preliminary)
+    #expect(forecast.profile.hours[19].preliminary)
+    let block = try #require(forecast.blocks.first)
+    #expect(block.hourly && block.preliminary && block.samples == 2)
+    #expect(block.estimate == 12)
+    #expect(report(2).blocks.first?.estimate == nil)
+}

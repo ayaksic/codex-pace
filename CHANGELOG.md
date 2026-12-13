@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.21.0 — 2026-12-12
+
+- Add a 24-hour usage heatmap and preliminary workload estimates from shorter observations. Ignore one-point reporting fluctuations and leave missing hours unknown.
+
 ## 2.20.0 — 2026-12-12
 
 - Overlay the preceding observed allowance period on the current week in History. Compare both balances at the same elapsed time.

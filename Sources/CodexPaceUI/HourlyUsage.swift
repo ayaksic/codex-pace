@@ -1,0 +1,96 @@
+import Foundation
+import CodexPaceCore
+
+struct HourlyUsage: Sendable {
+    struct Hour: Sendable {
+        let hour: Int
+        let rate: Double?
+        let days: Int
+        let shortened: Bool
+        var preliminary: Bool { days > 0 && (days < 3 || shortened) }
+    }
+
+    private struct Observation {
+        var seconds = 0.0
+        var cost = 0.0
+        var excluded = false
+    }
+
+    let hours: [Hour]
+
+    init(readings: [WeeklyUsageReading], asOf now: Date) {
+        let calendar = UsagePatterns.eastern
+        let end = calendar.dateInterval(of: .hour, for: now)!.start
+        let cutoff = calendar.date(byAdding: .day, value: -35, to: end)!
+        var samples = [Date: Observation]()
+        var previous: WeeklyUsageReading?
+        var low = 0.0
+        for point in readings where point.date >= cutoff.addingTimeInterval(-1200) && point.date <= now {
+            defer { previous = point }
+            let hour = Date(timeIntervalSince1970: floor(point.date.timeIntervalSince1970 / 3600) * 3600)
+            guard point.remainingPercent > 0, point.date <= point.resetsAt else {
+                samples[hour, default: Observation()].excluded = true
+                low = 0
+                continue
+            }
+            guard let prior = previous else { low = point.remainingPercent; continue }
+            let span = point.date.timeIntervalSince(prior.date)
+            if abs(point.resetsAt.timeIntervalSince(prior.resetsAt)) > 1 || point.remainingPercent > low + 1 {
+                if prior.date >= hour { samples[hour, default: Observation()].excluded = true }
+                low = point.remainingPercent
+                continue
+            }
+            guard span <= 1200, low > 0 else { low = point.remainingPercent; continue }
+            // A one-point wobble and return must never charge the same point twice.
+            let change = max(0, low - point.remainingPercent)
+            low = min(low, point.remainingPercent)
+            guard span > 0 else { continue }
+            func add(_ key: Date, seconds: Double) {
+                guard seconds > 0, key >= cutoff, key < end else { return }
+                samples[key, default: Observation()].seconds += seconds
+                samples[key, default: Observation()].cost += change * seconds / span
+            }
+            let inside = min(span, point.date.timeIntervalSince(hour))
+            add(hour, seconds: inside)
+            add(hour.addingTimeInterval(-3600), seconds: span - inside)
+        }
+        // One vote per local day, including the repeated fall-back hour.
+        var bins = Array(repeating: [Date: Observation](), count: 24)
+        for (date, sample) in samples where !sample.excluded && sample.seconds >= 900 {
+            let index = calendar.component(.hour, from: date)
+            let day = calendar.startOfDay(for: date)
+            var combined = bins[index][day] ?? Observation()
+            combined.cost += sample.cost
+            combined.seconds += sample.seconds
+            bins[index][day] = combined
+        }
+        hours = bins.enumerated().map { index, days in
+            let full = days.values.filter { $0.seconds >= 2700 }
+            let selected = full.count >= 3 ? full : Array(days.values)
+            let rates = selected.map { min(100, $0.cost * 3600 / $0.seconds) }.sorted()
+            let n = rates.count
+            let rate = n == 0 ? nil : (rates[n / 2] + rates[(n - 1) / 2]) / 2
+            return Hour(hour: index, rate: rate, days: n, shortened: selected.count > full.count)
+        }
+    }
+
+    /// Integrate only complete coverage. Never substitute zero for missing hours.
+    func estimate(from start: Date, to end: Date) -> (cost: Double, days: Int, preliminary: Bool)? {
+        let calendar = UsagePatterns.eastern
+        var cursor = start
+        var cost = 0.0
+        var days = Int.max
+        var preliminary = false
+        while cursor < end {
+            let hour = hours[calendar.component(.hour, from: cursor)]
+            guard let rate = hour.rate, let boundary = calendar.dateInterval(of: .hour, for: cursor)?.end,
+                  boundary > cursor else { return nil }
+            let next = min(end, boundary)
+            cost += rate * next.timeIntervalSince(cursor) / 3600
+            days = min(days, hour.days)
+            preliminary = preliminary || hour.preliminary
+            cursor = next
+        }
+        return (cost, days, preliminary)
+    }
+}
