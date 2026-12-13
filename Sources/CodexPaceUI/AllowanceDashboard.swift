@@ -44,7 +44,7 @@ struct AllowanceGaugeRow: View {
     let scale: CGFloat
 
     var forecast: ActiveForecast? = nil
-    var compact = false
+    var horizontal = false
 
     private var positionPoints: Double? {
         if let forecast { return forecast.position }
@@ -123,7 +123,7 @@ struct AllowanceGaugeRow: View {
                            style: .pace(reading.position, reading.color),
                            scale: scale)
         }
-        .environment(\.compactDials, compact)
+        .environment(\.horizontalDials, horizontal)
         .padding(.vertical, 3 * scale)
         .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8 * scale))
         .accessibilityElement(children: .ignore)
@@ -139,11 +139,11 @@ struct AllowanceGaugeRow: View {
 }
 
 private extension EnvironmentValues {
-    @Entry var compactDials = false
+    @Entry var horizontalDials = false
 }
 
 private struct AllowanceGauge: View {
-    @Environment(\.compactDials) private var compact
+    @Environment(\.horizontalDials) private var horizontal
     enum Style {
         case usage(Double)
         case time(Double)
@@ -172,7 +172,9 @@ private struct AllowanceGauge: View {
     var rollingWeek: UsageWindow? = nil
 
     var body: some View {
-        VStack(spacing: 2 * scale) {
+        let layout = horizontal ? AnyLayout(HStackLayout(spacing: 4 * scale))
+                                : AnyLayout(VStackLayout(spacing: 2 * scale))
+        layout {
             Canvas { context, size in
                 let radius = size.height - 7 * scale
                 let center = CGPoint(x: size.width / 2, y: size.height - 3 * scale)
@@ -206,18 +208,21 @@ private struct AllowanceGauge: View {
                                  width: 6 * scale, height: 6 * scale)
                 context.fill(Path(ellipseIn: hub), with: .color(style.labelColor))
             }
-            .frame(height: (compact ? 20 : 29) * scale)
+            .frame(width: horizontal ? 68 * scale : nil, height: (horizontal ? 39 : 29) * scale)
             .accessibilityHidden(true)
-            RollingWeekPercentage(value: value, window: rollingWeek, fontSize: 17 * scale)
-                .frame(height: 20 * scale)
-            Text(label.isEmpty ? " " : label)
-                .font(.system(size: 10 * scale, weight: .medium).monospacedDigit())
-                .foregroundStyle(style.labelColor)
-                .frame(height: 12 * scale)
+            VStack(spacing: 2 * scale) {
+                RollingWeekPercentage(value: value, window: rollingWeek, fontSize: (horizontal && rollingWeek != nil ? 13 : 17) * scale)
+                    .frame(height: 20 * scale)
+                Text(label.isEmpty ? " " : label)
+                    .font(.system(size: (horizontal ? 9 : 10) * scale, weight: .medium).monospacedDigit())
+                    .foregroundStyle(style.labelColor)
+                    .frame(height: 12 * scale)
+            }
+            .frame(maxWidth: .infinity)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         .padding(.horizontal, 3 * scale)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, minHeight: horizontal ? 51 * scale : nil)
     }
 }

@@ -233,138 +233,150 @@ public struct PaceMenuView: View {
     }
 
     private func header(presentsBuildDetails: Bool) -> some View {
-        HStack(spacing: (comparisonMode == .history ? 5 : 7) * displayScale) {
-            Button {
-                NSApplication.shared.terminate(nil)
-            } label: {
-                Image(systemName: "xmark.circle")
-            }
-            .buttonStyle(.plain)
-            .help("Quit Codex Pace")
-            .accessibilityLabel("Quit Codex Pace")
-            Button {
-                isShowingResetEditor = true
-            } label: {
-                Image(systemName: "calendar.badge.clock")
-                    .foregroundStyle(model.isManualResetActive ? Color.accentColor : .primary)
-            }
-            .buttonStyle(.plain)
-            .help(model.isManualResetActive ? "Edit reset estimate" : "Set reset estimate")
-            .accessibilityLabel(
-                model.isManualResetActive ? "Edit reset estimate" : "Set reset estimate"
-            )
-            Button {
-                isShowingIdleEditor = true
-            } label: {
-                Image(systemName: "moon.zzz")
-                    .font(.system(size: 11 * displayScale))
-                    .foregroundStyle(model.plannedIdleSeconds > 0 ? Color.accentColor : .primary)
-            }
-            .buttonStyle(.plain)
-            .help("Adjust planned idle time")
-            .accessibilityLabel("Adjust planned idle time")
-            .disabled(model.remainingTargetSeconds <= 0)
-            Button { APICreditPanel.shared.show(model: model) } label: {
-                Image(systemName: "dollarsign.circle")
-            }
-            .buttonStyle(.plain)
-            .help("Update API credit balance and expiration")
-            .accessibilityLabel("Update API credit balance")
-            versionStatus(presentsBuildDetails: presentsBuildDetails)
-            if model.snapshot != nil {
-                Menu {
-                    if comparisonMode == .history {
-                        Button("Forecast details") { showsForecast = true }
-                        Divider()
-                    }
-                    ForEach(PaceComparisonMode.allCases.filter { $0 != .creditConsumption || model.creditsPerSecond != nil }, id: \.self) { choice in
-                        Button(choice.title) { comparisonMode = choice }
-                    }
+        let inHistory = comparisonMode == .history
+        let gap = (inHistory ? 5 : 7) * displayScale
+        return HStack(spacing: gap) {
+            HStack(spacing: gap) {
+                Button {
+                    NSApplication.shared.terminate(nil)
                 } label: {
-                    menuTitle(comparisonMode.title)
+                    Image(systemName: "xmark.circle")
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .accessibilityLabel("View, \(comparisonMode.title)")
+                .buttonStyle(.plain)
+                .help("Quit Codex Pace")
+                .accessibilityLabel("Quit Codex Pace")
+                Button {
+                    isShowingResetEditor = true
+                } label: {
+                    Image(systemName: "calendar.badge.clock")
+                        .foregroundStyle(model.isManualResetActive ? Color.accentColor : .primary)
+                }
+                .buttonStyle(.plain)
+                .help(model.isManualResetActive ? "Edit reset estimate" : "Set reset estimate")
+                .accessibilityLabel(
+                    model.isManualResetActive ? "Edit reset estimate" : "Set reset estimate"
+                )
+                Button {
+                    isShowingIdleEditor = true
+                } label: {
+                    Image(systemName: "moon.zzz")
+                        .font(.system(size: 11 * displayScale))
+                        .foregroundStyle(model.plannedIdleSeconds > 0 ? Color.accentColor : .primary)
+                }
+                .buttonStyle(.plain)
+                .help("Adjust planned idle time")
+                .accessibilityLabel("Adjust planned idle time")
+                .disabled(model.remainingTargetSeconds <= 0)
+                Button { APICreditPanel.shared.show(model: model) } label: {
+                    Image(systemName: "dollarsign.circle")
+                }
+                .buttonStyle(.plain)
+                .help("Update API credit balance and expiration")
+                .accessibilityLabel("Update API credit balance")
+                versionStatus(presentsBuildDetails: presentsBuildDetails)
             }
-            if comparisonMode == .history {
-                HStack(spacing: 4 * displayScale) {
-                    historyHoursControl
-                    Button { showsPatterns.toggle() } label: {
-                        Text("Patterns").fixedSize()
-                            .font(.system(size: 10 * displayScale, weight: .medium))
-                            .frame(height: 15 * displayScale)
-                            .contentShape(Rectangle())
+            .frame(maxWidth: inHistory ? .infinity : nil, alignment: .leading)
+            if !inHistory { Spacer(minLength: 0) }
+            HStack(spacing: 10 * displayScale) {
+                if model.snapshot != nil {
+                    Menu {
+                        if comparisonMode == .history {
+                            Button("Forecast details") { showsForecast = true }
+                            Divider()
+                        }
+                        ForEach(PaceComparisonMode.allCases.filter { $0 != .creditConsumption || model.creditsPerSecond != nil }, id: \.self) { choice in
+                            Button(choice.title) { comparisonMode = choice }
+                        }
+                    } label: {
+                        menuTitle(comparisonMode.title)
                     }
+                    .menuStyle(.button)
                     .buttonStyle(.plain)
-                    .focused($patternsFocused)
-                    .onChange(of: showsPatterns) { open in
-                        if !open && presentsBuildDetails { patternsFocused = true }
-                    }
-                    .help("Usage patterns and next six hours")
-                    .accessibilityLabel("Usage patterns")
-                    .popover(isPresented: presentsBuildDetails ? $showsPatterns : .constant(false)) {
-                        if let snapshot = model.snapshot, let history {
-                            UsagePatternsView(history: history, snapshot: snapshot, model: model,
-                                              comparison: comparison?.reset == snapshot.weeklyWindow.resetsAt ? comparison : nil)
-                                .onExitCommand { showsPatterns = false }
-                        } else {
-                            Text("Loading local readings…").padding()
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel("View, \(comparisonMode.title)")
+                }
+                if comparisonMode == .history {
+                    HStack(spacing: 10 * displayScale) {
+                        historyHoursControl
+                        Button { showsPatterns.toggle() } label: {
+                            Text("Patterns").fixedSize()
+                                .font(.system(size: 11 * displayScale, weight: .medium))
+                                .frame(height: 15 * displayScale)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .focused($patternsFocused)
+                        .onChange(of: showsPatterns) { open in
+                            if !open && presentsBuildDetails { patternsFocused = true }
+                        }
+                        .help("Usage patterns and next six hours")
+                        .accessibilityLabel("Usage patterns")
+                        .popover(isPresented: presentsBuildDetails ? $showsPatterns : .constant(false)) {
+                            if let snapshot = model.snapshot, let history {
+                                UsagePatternsView(history: history, snapshot: snapshot, model: model,
+                                                  comparison: comparison?.reset == snapshot.weeklyWindow.resetsAt ? comparison : nil)
+                                    .onExitCommand { showsPatterns = false }
+                            } else {
+                                Text("Loading local readings…").padding()
+                            }
                         }
                     }
+                } else {
+                    Text(comparisonMode == .upcomingDates ? "Calendar week" :
+                             comparisonMode == .allowance ? "All hours · ╌ Even pace" :
+                             comparisonMode == .creditConsumption ? "Credits/min" : "All hours")
+                        .font(.system(size: 10 * displayScale))
+                        .foregroundStyle(PaceColors.secondary)
                 }
-                .frame(maxWidth: .infinity)
-            } else {
-                Text(comparisonMode == .upcomingDates ? "Calendar week" :
-                         comparisonMode == .allowance ? "All hours · ╌ Even pace" :
-                         comparisonMode == .creditConsumption ? "Credits/min" : "All hours")
-                    .font(.system(size: 10 * displayScale))
-                    .foregroundStyle(PaceColors.secondary)
-                Spacer(minLength: 0)
             }
-            if let countdown = model.nextRefreshCountdownFields {
-                Text(DurationDisplay(fields: countdown).compactText)
-                    .font(Font.system(size: 11 * displayScale))
-                    .foregroundStyle(PaceColors.secondary)
-                    .monospacedDigit()
-                    .help(model.nextRefreshAt.map { "Next update: \($0.formatted(date: .abbreviated, time: .complete))" } ?? "")
-            }
-            if model.isRefreshing {
-                ProgressView()
-                    .controlSize(.small)
-                    .scaleEffect(0.75 * displayScale)
-                    .frame(width: 16 * displayScale, height: 16 * displayScale)
-            }
-            Button {
-                Task { await model.refresh() }
-            } label: {
-                Image(systemName: "arrow.clockwise")
-            }
-            .buttonStyle(.plain)
-            .help("Refresh usage")
-            .disabled(model.isRefreshing)
-            if showsDisplaySizeControl {
+            .fixedSize()
+            if !inHistory { Spacer(minLength: 0) }
+            HStack(spacing: gap) {
+                if !model.isRefreshing, let countdown = model.nextRefreshCountdownFields {
+                    Text(DurationDisplay(fields: countdown).compactText)
+                        .font(Font.system(size: 11 * displayScale))
+                        .foregroundStyle(PaceColors.secondary)
+                        .monospacedDigit()
+                        .help(model.nextRefreshAt.map { "Next update: \($0.formatted(date: .abbreviated, time: .complete))" } ?? "")
+                }
+                if model.isRefreshing {
+                    ProgressView()
+                        .controlSize(.small)
+                        .scaleEffect(0.75 * displayScale)
+                        .frame(width: 16 * displayScale, height: 16 * displayScale)
+                }
                 Button {
-                    isLargeDisplay.toggle()
+                    Task { await model.refresh() }
                 } label: {
-                    Text(isLargeDisplay ? "1×" : "2×")
-                        .font(Font.system(size: 12 * displayScale, weight: .medium))
+                    Image(systemName: "arrow.clockwise")
                 }
                 .buttonStyle(.plain)
-                .help(isLargeDisplay ? "Use standard window size" : "Double window size")
-                .accessibilityLabel(
-                    isLargeDisplay ? "Use standard window size" : "Double window size"
-                )
-            }
-            if let popOutAction {
-                Button(action: popOutAction) {
-                    Image(systemName: "macwindow")
+                .help("Refresh usage")
+                .disabled(model.isRefreshing)
+                if showsDisplaySizeControl {
+                    Button {
+                        isLargeDisplay.toggle()
+                    } label: {
+                        Text(isLargeDisplay ? "1×" : "2×")
+                            .font(Font.system(size: 12 * displayScale, weight: .medium))
+                    }
+                    .buttonStyle(.plain)
+                    .help(isLargeDisplay ? "Use standard window size" : "Double window size")
+                    .accessibilityLabel(
+                        isLargeDisplay ? "Use standard window size" : "Double window size"
+                    )
                 }
-                .buttonStyle(.plain)
-                .help("Open Codex Pace window")
-                .accessibilityLabel("Open Codex Pace window")
+                if let popOutAction {
+                    Button(action: popOutAction) {
+                        Image(systemName: "macwindow")
+                    }
+                    .buttonStyle(.plain)
+                    .help("Open Codex Pace window")
+                    .accessibilityLabel("Open Codex Pace window")
+                }
             }
+            .frame(maxWidth: inHistory ? .infinity : nil, alignment: .trailing)
         }
         .padding(.horizontal, PaceMenuLayout.barInset * displayScale)
         .frame(maxWidth: .infinity)
@@ -375,7 +387,7 @@ public struct PaceMenuView: View {
             creditMetrics(current)
         } else {
             let forecast = comparisonMode == .history ? model.historyForecast(using: comparison) : nil
-            AllowanceGaugeRow(snapshot: snapshot, model: model, scale: displayScale, forecast: forecast, compact: comparisonMode == .history && fillsDashboardWindow)
+            AllowanceGaugeRow(snapshot: snapshot, model: model, scale: displayScale, forecast: forecast, horizontal: comparisonMode == .history)
                 .help(forecast?.help ?? "\(model.paceText)\n\(model.paceBadgeHelp)")
         }
     }
@@ -475,7 +487,8 @@ public struct PaceMenuView: View {
                 .padding(.horizontal, 5 * displayScale)
                 .background(active ? Color.accentColor.opacity(0.22) : Color.primary.opacity(0.07), in: Capsule())
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel("Pacing, \(mode.title)")
@@ -487,7 +500,7 @@ public struct PaceMenuView: View {
             Text(title)
             Image(systemName: "chevron.down").imageScale(.small)
         }
-        .font(.system(size: 10 * displayScale, weight: .medium))
+        .font(.system(size: 11 * displayScale, weight: .medium))
         .frame(height: 15 * displayScale)
     }
 

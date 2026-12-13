@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.23.1 — 2026-12-12
+
+- Scale the toolbar menus with the dashboard and give History larger dials beside their readings.
+
 ## 2.23.0 — 2026-12-12
 
 - Add named view and pacing menus, compare runout with reset and show near-term budgets beside weekly history.

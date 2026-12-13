@@ -631,9 +631,28 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
             let document = try #require(scroll.documentView)
             #expect(abs(document.frame.height - size.height) <= 1)
             #expect(scroll.verticalScroller?.isEnabled != true)
+            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            // Sample in logical dashboard points at both window and backing scales.
+            let pixels = CGFloat(bitmap.pixelsWide) / PaceMenuLayout.width
+            func color(_ x: Int, _ y: Int) throws -> NSColor {
+                try #require(bitmap.colorAt(x: Int(CGFloat(x) * pixels), y: Int(CGFloat(y) * pixels))?
+                    .usingColorSpace(.deviceRGB))
+            }
+            // The left dial must span at least 60 points, with a red and green end.
+            for x in [18, 81] {
+                let colors = try (40...76).map { try color(x, $0) }
+                #expect(colors.contains { x == 18 ? $0.redComponent - $0.greenComponent > 0.2 :
+                    $0.greenComponent - $0.redComponent > 0.2 })
+            }
+            // History, pacing mode and Patterns all grow with the window.
+            for range in [147...188, 210...248, 280...310] {
+                let rows = try (6...22).filter { y in
+                    try range.contains { x in try color(x, y).brightnessComponent > 0.65 }
+                }
+                #expect(rows.count >= 7)
+            }
             if let directory = ProcessInfo.processInfo.environment["CODEX_PACE_RESIZE_RENDER_DIRECTORY"] {
-                let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-                host.cacheDisplay(in: host.bounds, to: bitmap)
                 try bitmap.representation(using: .png, properties: [:])?.write(to:
                     URL(fileURLWithPath: directory).appendingPathComponent("history-\(mode == .all ? "" : mode.rawValue + "-")\(Int(size.height)).png"))
             }
