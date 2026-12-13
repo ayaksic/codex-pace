@@ -136,9 +136,7 @@ public enum PaceComparisonMode: CaseIterable {
                     let duration = Duration.seconds(max(0, stopUntil.timeIntervalSince(now))).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
                     Text("Pause \(duration)").foregroundStyle(PaceColors.secondary)
                         .help("Pause until \(timestamp(stopUntil)) to return to target")
-                    Spacer(minLength: 2 * scale)
                 }
-                Text("\(reset.kind == .manualEstimate ? "Est. reset" : "Reset") \(timestamp(reset.date))")
             }
             .font(.system(size: 11 * scale, weight: .semibold))
             .lineLimit(1)

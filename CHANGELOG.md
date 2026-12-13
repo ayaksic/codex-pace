@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0 — 2026-12-12
+
+- All three History views now show the forecast on the left and Pause on the right. The reset date stays with its countdown in the side panel, and the chart retains its reset marker.
+- This milestone brings together Adaptive pacing, the previous period’s ghost, the expanded History chart and the sweeping refresh dial.
+
 ## 2.27.0 — 2026-12-12
 
 - Move countdowns beneath the hourly budgets in every History mode and extend the plot to the bottom of the window.
