@@ -10,7 +10,7 @@ struct UpcomingDateSchedule {
         let kind: Kind
         let label: String
 
-        var timestamp: String { date.formatted(.dateTime.month(.abbreviated).day().hour().minute()) }
+        var timestamp: String { date.paceTimestamp }
     }
 
     let anchor: Date?

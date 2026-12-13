@@ -117,7 +117,7 @@ public struct PaceMenuView: View {
         if maximumHeight.isInfinite {
             scaledContent(presentsBuildDetails: true)
         } else {
-            BoundedContentLayout(maximumHeight: maximumHeight, fillsHeight: fillsDashboardWindow) {
+            BoundedContentLayout(maximumHeight: maximumHeight, fillsHeight: scaleOverride != nil && model.snapshot != nil) {
                 // The measurement copy must never share presentation ownership
                 // with the visible copy: dismissing its hidden popover also
                 // dismissed the real popover on the next model/timer update.
@@ -131,11 +131,14 @@ public struct PaceMenuView: View {
 
     private func scaledContent(presentsBuildDetails: Bool, targetHeight: CGFloat? = nil) -> some View {
         let fittingHistory = fillsDashboardWindow && comparisonMode == .history
-        let margin = (fittingHistory ? PaceMenuLayout.creditChartGap : PaceMenuLayout.groupGap) * displayScale
+        // Keep the natural measurement for preset sizing. Fit the visible rows
+        // to the actual viewport, including when macOS owns the full-screen frame.
+        let fitRows = scaleOverride != nil && targetHeight != nil && !fillsDashboardWindow && model.snapshot != nil
+        let margin = (fittingHistory || fitRows ? PaceMenuLayout.creditChartGap : PaceMenuLayout.groupGap) * displayScale
         return Group {
-            if fillsDashboardWindow, let snapshot = model.snapshot {
+            if fillsDashboardWindow || fitRows, let snapshot = model.snapshot {
                 DashboardWindowLayout(scale: displayScale, chartIndex: comparisonMode == .allowance ? 1 : 2,
-                                      targetHeight: targetHeight.map { $0 - 2 * margin }, fitsHistory: fittingHistory) {
+                                      targetHeight: targetHeight.map { $0 - 2 * margin }, fitsHistory: fittingHistory, fitRows: fitRows) {
                     toolbar(presentsBuildDetails: presentsBuildDetails)
                     if comparisonMode != .allowance { metrics(snapshot) }
                     comparisonControl(snapshot)
@@ -569,7 +572,7 @@ public struct PaceMenuView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint("Update API credits")
-                        .help("Last checked \(record.checkedAt.formatted(date: .abbreviated, time: .shortened))")
+                        .help("Last checked \(record.checkedAt.paceTimestamp(date: .abbreviated, time: .shortened))")
                     }
                 }
             }
@@ -592,7 +595,7 @@ public struct PaceMenuView: View {
                         .accessibilityLabel(duration.accessibilityLabel)
                 }
             }
-            if let detail = date?.formatted(.dateTime.month(.abbreviated).day().hour().minute()) ?? fallback {
+            if let detail = date?.paceTimestamp ?? fallback {
                 Text(detail).font(.system(size: 9 * displayScale)).foregroundStyle(PaceColors.secondary)
             }
         }
@@ -644,7 +647,7 @@ public struct PaceMenuView: View {
     @ViewBuilder private var runoutRow: some View {
         if comparisonMode.showsProjectionRows,
            let date = model.projectedRunoutAt, let fields = model.projectedRunoutCountdownFields {
-            PaceColumns { detailLabel("Run out at") } middle: {
+            PaceColumns { detailLabel("Runout") } middle: {
                 durationValue(fields)
             } trailing: { detailTimestamp(date) }
                 .help(model.plannedIdleSeconds > 0
@@ -671,7 +674,7 @@ public struct PaceMenuView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Update API credits, \(record.balanceText)")
-            .help("Last checked \(record.checkedAt.formatted(date: .abbreviated, time: .shortened))")
+            .help("Last checked \(record.checkedAt.paceTimestamp(date: .abbreviated, time: .shortened))")
         }
     }
 
@@ -698,7 +701,7 @@ public struct PaceMenuView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Edit credit expiration date")
             .help(model.creditExpirationAt.map {
-                "Expires at the start of the selected date: \($0.formatted(date: .complete, time: .complete))"
+                "Expires at the start of the selected date: \($0.paceTimestamp(date: .complete, time: .complete))"
             } ?? "Set the credit expiration date")
         }
     }
@@ -779,7 +782,7 @@ public struct PaceMenuView: View {
     private func resetLabel(for kind: ResetCountdownKind) -> String {
         switch kind {
         case .natural:
-            "Reset at"
+            "Reset"
         case .manualEstimate:
             "Reset by (est.)"
         case .bankedResetExpiry:
@@ -810,7 +813,7 @@ public struct PaceMenuView: View {
         }
         .font(PaceTypography.rowFont).foregroundStyle(Color.primary)
         .monospacedDigit().lineLimit(1)
-        .help(value.map { $0.formatted(date: .complete, time: .complete) } ?? "")
+        .help(value.map { $0.paceTimestamp(date: .complete, time: .complete) } ?? "")
     }
 
     private var displayScale: CGFloat {
@@ -896,7 +899,7 @@ private struct ResetOverrideEditor: View {
 
             if let reportedResetAt = model.snapshot?.weeklyWindow.resetsAt {
                 LabeledContent("Codex reports") {
-                    Text(reportedResetAt.formatted(date: .abbreviated, time: .shortened))
+                    Text(reportedResetAt.paceTimestamp(date: .abbreviated, time: .shortened))
                         .monospacedDigit()
                 }
                 .font(Font.system(size: 13))
@@ -987,6 +990,7 @@ private struct DashboardWindowLayout: Layout {
     let chartIndex: Int
     let targetHeight: CGFloat?
     let fitsHistory: Bool
+    let fitRows: Bool
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let sizes = measure(subviews, width: proposal.width)
@@ -1033,6 +1037,11 @@ private struct DashboardWindowLayout: Layout {
 
     private func spacing(after sizes: [CGSize]) -> [CGFloat] {
         let minimumGaps = minimumSpacing(after: sizes)
+        if fitRows, let targetHeight, sizes.count > 1 {
+            let available = targetHeight - sizes.map(\.height).reduce(0, +)
+            let gap = max(PaceMenuLayout.pairGap * scale, available / CGFloat(sizes.count - 1))
+            return sizes.indices.map { $0 == sizes.count - 1 ? 0 : gap }
+        }
         guard sizes.count > 2 else { return minimumGaps }
         let additionalGap: CGFloat
         if let targetHeight {

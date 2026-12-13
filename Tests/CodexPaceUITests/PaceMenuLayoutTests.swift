@@ -690,3 +690,65 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
         }
     }
 }
+
+@Test @MainActor func fullScreenFitsPaceRows() throws {
+    let suite = "ScreenFit.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let now = Date(timeIntervalSince1970: 1_797_136_900)
+    let reset = now.addingTimeInterval(144 * 3600 + 25 * 60)
+    let banked = RateLimitResetCredit(id: "fixture", resetType: "codexRateLimits", status: "available",
+                                      grantedAt: now, expiresAt: now.addingTimeInterval(14 * 86_400))
+    func reading(_ used: Double, at date: Date) -> PaceSnapshot {
+        PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: used, durationMinutes: 10_080, resetsAt: reset),
+                     fetchedAt: date, creditBalance: "12000",
+                     rateLimitResetCredits: RateLimitResetCredits(availableCount: 1, credits: [banked]))
+    }
+    let model = PaceViewModel(snapshot: reading(31, at: now.addingTimeInterval(-3540)),
+                              now: now, pollingEnabled: false, defaults: defaults)
+    model.applyFreshSnapshot(reading(34, at: now), now: now)
+    model.setCreditExpirationNote(try #require(CreditExpirationNote("2026-12-31")))
+    try #require(model.projectedRunoutAt != nil)
+    try #require(model.visibleExpirationRows.count + model.visibleResetCountdownTargets.count == 3)
+    let history = WeeklyUsageHistory(readings: [
+        WeeklyUsageReading(date: now.addingTimeInterval(-604800), remainingPercent: 41,
+                           resetsAt: reset.addingTimeInterval(-604800)),
+        WeeklyUsageReading(date: now, remainingPercent: 66, resetsAt: reset)
+    ])
+
+    model.historyMode = .active
+    let snapshot = try #require(model.snapshot)
+    let forecast = try #require(model.historyForecast(using: HistoryComparison(history: history, window: snapshot.weeklyWindow)))
+    let gauges = AllowanceGaugeRow(snapshot: snapshot, model: model, scale: 1, forecast: forecast, horizontal: true)
+    #expect(gauges.summary.range(of: #"[0-9]+\.[0-9]{4}% Active time left"#, options: .regularExpression) != nil)
+    let reel = RollingWeekPercentage(value: "", window: nil, fontSize: 13, target: forecast.hours)
+    let pause = try #require(forecast.hours.breaks.first { $0.start > now })
+    #expect(reel.units(at: now) > reel.units(at: now.addingTimeInterval(1)))
+    #expect(reel.units(at: pause.start) == reel.units(at: pause.end))
+    #expect(!now.paceTimestamp.contains(" at "))
+    #expect(!now.paceTimestamp(date: .complete, time: .complete).contains(" at "))
+    for mode in [PaceComparisonMode.timeline, .bars, .upcomingDates, .history] {
+        let size = CGSize(width: 1792, height: 980)
+        let host = NSHostingView(rootView: PaceMenuView(model: model, isLargeDisplay: .constant(true),
+            maximumHeight: size.height, displayScale: size.width / PaceMenuLayout.width,
+            initialComparison: mode, fixedHistory: history)
+            .environment(\.colorScheme, .dark).background(Color(white: 0.15)))
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .resizable],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = host
+        window.setContentSize(size)
+        host.layoutSubtreeIfNeeded()
+        let scroll = try #require(findScrollView(in: host))
+        let document = try #require(scroll.documentView)
+        #expect(abs(document.frame.height - size.height) <= 1, "\(mode.title) height \(document.frame.height)")
+        #expect(scroll.verticalScroller?.isEnabled != true)
+        if let directory = ProcessInfo.processInfo.environment["CODEX_PACE_RESIZE_RENDER_DIRECTORY"] {
+            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            try bitmap.representation(using: .png, properties: [:])?.write(to:
+                URL(fileURLWithPath: directory).appendingPathComponent("screen-\(mode.title).png"))
+        }
+    }
+}

@@ -16,7 +16,7 @@ struct RefreshDial: View {
         let interval = model.autoRefreshInterval
         let refreshing = model.isRefreshing
         let status = refreshing ? "Refreshing" : deadline.map {
-            "Next update: \($0.formatted(date: .abbreviated, time: .complete))"
+            "Next update: \($0.paceTimestamp(date: .abbreviated, time: .complete))"
         } ?? "Ready"
         Button {
             Task { await model.refresh() }

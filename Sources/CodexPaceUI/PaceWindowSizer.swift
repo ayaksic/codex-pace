@@ -33,7 +33,7 @@ public final class PaceWindowSizer: ObservableObject {
     }
 
     private func fitContent(width: CGFloat) {
-        guard let window, contentSize != .zero else { return }
+        guard let window, !window.styleMask.contains(.fullScreen), contentSize != .zero else { return }
         let ratio = width / contentSize.width
         var height = contentSize.height * ratio
         if let screen = window.screen {

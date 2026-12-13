@@ -84,7 +84,7 @@ public enum PaceComparisonMode: CaseIterable {
     }
 
     private func timestamp(_ date: Date) -> String {
-        date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+        date.paceTimestamp
     }
 
     private var projections: [HistoryProjection] {
@@ -161,9 +161,9 @@ public enum PaceComparisonMode: CaseIterable {
 
     private func summaryRow(size: CGFloat) -> some View {
         HStack(spacing: 0) {
-            legendKeys
+            legendKeys.fixedSize()
             Spacer(minLength: 7 * scale)
-            projectionSummary(size: size)
+            projectionSummary(size: size).fixedSize()
         }
     }
 

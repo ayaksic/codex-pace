@@ -86,10 +86,7 @@ struct AllowanceGaugeRow: View {
     private var timeText: String {
         if let forecast {
             let value = forecast.hours.percent(at: model.now)
-            if forecast.hours.adaptive != nil {
-                return value.formatted(.number.precision(.fractionLength(4)).locale(Locale(identifier: "en_US_POSIX"))) + "%"
-            }
-            return UsageWindow.formattedTimeRemainingPercent(value)
+            return value.formatted(.number.precision(.fractionLength(4)).locale(Locale(identifier: "en_US_POSIX"))) + "%"
         }
         return model.allowanceTimeRemainingPercentageText(for: timeWindow)
     }
@@ -117,7 +114,7 @@ struct AllowanceGaugeRow: View {
                            label: timeLabel,
                            style: .time(forecast?.hours.percent(at: model.now) ?? timeWindow.timeRemainingPercent(at: model.now)),
                            scale: scale, rollingWeek: forecast == nil ? model.rollingWeekWindow : nil,
-                           rollingTarget: forecast?.hours.adaptive != nil ? forecast?.hours : nil,
+                           rollingTarget: forecast?.hours,
                            liveClock: model.hasLiveClock)
             divider
             AllowanceGauge(value: reading.title, label: reading.position == nil || usage == 0 || reading.position == 0.5 ? reading.detail :

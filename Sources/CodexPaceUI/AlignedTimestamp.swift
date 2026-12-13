@@ -29,3 +29,13 @@ struct AlignedTimestamp: View {
         .accessibilityLabel("\(dateText), \(timeText)")
     }
 }
+
+extension Date {
+    var paceTimestamp: String {
+        formatted(.dateTime.month(.abbreviated).day()) + " " + formatted(.dateTime.hour().minute())
+    }
+
+    func paceTimestamp(date: Date.FormatStyle.DateStyle, time: Date.FormatStyle.TimeStyle) -> String {
+        formatted(date: date, time: .omitted) + " " + formatted(date: .omitted, time: time)
+    }
+}

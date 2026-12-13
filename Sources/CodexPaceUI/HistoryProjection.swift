@@ -7,11 +7,11 @@ struct HistoryProjection: Equatable {
 
     func description(at now: Date) -> String {
         let title = switch kind {
-        case .runout: "Run out at"
+        case .runout: "Runout"
         case .stop: "Stop until"
         case .balance(let amount): "Projected \(amount.formatted(.number.precision(.fractionLength(1))))% left"
         }
-        let stamp = date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+        let stamp = date.paceTimestamp
         let remaining = Duration.seconds(max(0, floor(date.timeIntervalSince(now))))
         let countdown = remaining.formatted(.units(allowed: [.days, .hours, .minutes, .seconds], width: .narrow))
         return "\(title)  \(stamp)  (\(countdown))"

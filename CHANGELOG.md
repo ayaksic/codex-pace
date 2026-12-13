@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.2 — 2026-12-12
+
+- Show the full Even pace percentage in History and restore the rolling four-decimal countdown in Active hours.
+- Remove “at” from timestamps and shorten the Runout and Reset labels.
+- Adjust spacing in Timeline, Bars and Dates to fit more rows before scrolling. Leave full-screen window sizing to macOS.
+
 ## 3.0.1 — 2026-12-12
 
 - Give the History chart more room by narrowing the countdown panel and moving the legend up beside Runout and Pause. Longer summaries use a second row when needed.

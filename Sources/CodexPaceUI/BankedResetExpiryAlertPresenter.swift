@@ -135,7 +135,7 @@ public struct BankedResetExpiryAlertView: View {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(warnings.indices, id: \.self) { index in
                     let warning = warnings[index]
-                    Text("Expires within \(warning.hoursRemaining) \(warning.hoursRemaining == 1 ? "hour" : "hours") • \(warning.expiresAt.formatted(date: .abbreviated, time: .standard))")
+                    Text("Expires within \(warning.hoursRemaining) \(warning.hoursRemaining == 1 ? "hour" : "hours") • \(warning.expiresAt.paceTimestamp(date: .abbreviated, time: .standard))")
                         .monospacedDigit()
                         .fixedSize(horizontal: false, vertical: true)
                 }

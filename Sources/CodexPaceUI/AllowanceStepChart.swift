@@ -40,7 +40,7 @@ struct AllowanceStepChart: View {
         let history = count > 1 ? "\(count) allowance readings." : "Only the latest allowance reading is available."
         let change = (series.readings.first?.remainingPercent ?? series.latest.remainingPercent) - series.latest.remainingPercent
         let trend = count > 1 ? " Change in usage \(change.formatted()) points." : ""
-        return "\(history)\(trend) Dashed line shows even pace. Latest reading \(series.latest.date.formatted(.dateTime.month().day().hour().minute()))."
+        return "\(history)\(trend) Dashed line shows even pace. Latest reading \(series.latest.date.paceTimestamp)."
     }
 
     var body: some View {

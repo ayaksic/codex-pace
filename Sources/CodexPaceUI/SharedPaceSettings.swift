@@ -29,8 +29,8 @@ enum PaceSettingValue: Codable, Equatable {
     var description: String {
         switch self {
         case .credit(let r):
-            return "\(r.balanceText) · expires \(r.expirationDay ?? "unspecified")\nChecked \(r.checkedAt.formatted(date: .abbreviated, time: .shortened))"
-        case .reset(let date), .reminder(let date): return date.formatted(date: .abbreviated, time: .standard)
+            return "\(r.balanceText) · expires \(r.expirationDay ?? "unspecified")\nChecked \(r.checkedAt.paceTimestamp(date: .abbreviated, time: .shortened))"
+        case .reset(let date), .reminder(let date): return date.paceTimestamp(date: .abbreviated, time: .standard)
         case .idle(let plan): return "\((plan.seconds / 3600).formatted()) hours · week ending \(plan.resetAt.formatted())"
         case .expiration(let day): return day
         case .cleared: return "Cleared"

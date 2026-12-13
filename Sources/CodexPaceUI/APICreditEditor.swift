@@ -72,7 +72,7 @@ struct APICreditEditor: View {
                 Text("API credits expire in \(days) \(days == 1 ? "day" : "days"), on \(expiry.isoDate).")
             }
             if let record = model.apiCredit {
-                Text("\(record.balanceText) · Last checked \(record.checkedAt.formatted(date: .abbreviated, time: .shortened))")
+                Text("\(record.balanceText) · Last checked \(record.checkedAt.paceTimestamp(date: .abbreviated, time: .shortened))")
                     .foregroundStyle(.secondary)
             }
             Link("Open credit grants", destination: URL(string: "https://platform.openai.com/settings/organization/billing/credit-grants")!)
