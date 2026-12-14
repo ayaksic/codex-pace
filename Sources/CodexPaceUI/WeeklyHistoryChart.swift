@@ -204,6 +204,29 @@ public enum PaceComparisonMode: CaseIterable {
                                rate: hourlyRates?.recentPerHour, forecast: forecast)
     }
 
+    func forecastHelp(_ plan: WorkloadOutlook) -> String {
+        let span = "over the next \(plan.span) hours"
+        guard let amount = plan.projected else {
+            let reason = forecast?.rates?.recentPerHour == 0
+                ? "Recent usage is zero and there isn’t enough history to estimate future use."
+                : "Pace needs a recent usage rate."
+            return "Expected weekly allowance use \(span) is unavailable. \(reason)"
+        }
+        var lines = ["Expected to use \(percent(amount)) of your weekly allowance \(span)."]
+        let left = max(0, snapshot.weeklyWindow.usageRemainingPercent - amount)
+        lines.append("Budget \(percent(plan.budget)) · Expected balance \(percent(left))")
+        if let forecast, !forecast.forecastExplanation.isEmpty {
+            lines.append(forecast.forecastExplanation)
+            if forecast.hours.adaptive != nil { lines.append("Pace adjusts for your usual activity by time of day.") }
+        } else {
+            lines.append("Assumes your recent usage rate continues.")
+        }
+        if let hours = forecast?.hours, hours.quiet.count > 0 {
+            lines.append("Usage pauses during quiet hours (\(hours.quiet.label)).")
+        }
+        return lines.joined(separator: "\n")
+    }
+
     private var budgetColumn: some View {
         let plan = outlook
         return VStack(spacing: 3 * scale) {
@@ -213,6 +236,8 @@ public enum PaceComparisonMode: CaseIterable {
                 metric("\(plan.span)h budget", percent(plan.budget))
                 metric("\(plan.span)h forecast", plan.projected.map(percent),
                        warning: (plan.projected ?? 0) > plan.budget)
+                    .contentShape(Rectangle())
+                    .help(forecastHelp(plan))
             }
         }
     }
@@ -285,6 +310,10 @@ public enum PaceComparisonMode: CaseIterable {
                         let center = min(size.width - width / 2, max(width / 2, band.midX))
                         context.draw(text, at: CGPoint(x: center, y: chart.minY - 4 * scale), anchor: .bottom)
                     }
+                }
+                for value in [25.0, 75.0] {
+                    line(CGPoint(x: chart.minX - 4 * scale, y: y(value)),
+                         CGPoint(x: chart.minX, y: y(value)), .secondary)
                 }
                 for value in [0.0, 50.0, 100.0] {
                     line(CGPoint(x: chart.minX, y: y(value)), CGPoint(x: chart.maxX, y: y(value)), .secondary.opacity(0.25))
@@ -508,7 +537,7 @@ public enum PaceComparisonMode: CaseIterable {
     private var ghostLabel: String {
         guard comparison?.previousReset != nil else { return "No ghost" }
         guard let value = comparison?.ghost(at: snapshot.fetchedAt) else { return "Ghost —" }
-        return "Ghost ≈\(Int(value.rounded()))%"
+        return "Ghost \(Int(value.rounded()))%"
     }
 
     private var targetLabel: String { forecast?.hours.adaptive == nil ? "Even pace" : "Target" }
@@ -535,7 +564,7 @@ public enum PaceComparisonMode: CaseIterable {
         if now >= snapshot.weeklyWindow.startedAt {
             description += " \(targetLabel): \(evenPaceText)."
         }
-        if forecast != nil { description += " Active hours exclude 3 to 6:30 AM Eastern daily." }
+        if let forecast { description += " Quiet schedule. \(forecast.hours.quiet.label)." }
         if let idlePeriod {
             description += " Planned idle from \(timestamp(idlePeriod.start)) to \(timestamp(idlePeriod.end))."
         }

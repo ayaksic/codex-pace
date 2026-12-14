@@ -1,28 +1,85 @@
 import Foundation
 import CodexPaceCore
 
-/// A fixed Eastern schedule. The deadline already excludes the final manual idle block.
+/// Half-hour slots in Eastern wall time. A zero count means no recurring break.
+struct QuietHours: Sendable, Equatable {
+    let start: Int
+    let count: Int
+    let learned: Bool
+    static let fixed = QuietHours(start: 6, count: 7, learned: false)
+
+    private static let eastern = UsagePatterns.eastern
+
+    static func index(_ date: Date) -> Int {
+        let parts = eastern.dateComponents([.hour, .minute], from: date)
+        return parts.hour! * 2 + parts.minute! / 30
+    }
+
+    static func learn(_ votes: [[Date: Bool]]) -> Self {
+        let known = votes.map { $0.count >= 5 }
+        let quiet = votes.indices.map { i in
+            known[i] && votes[i].values.filter { $0 }.count * 5 >= votes[i].count * 4
+        }
+        // Require evidence of activity elsewhere. A flat allowance alone tells us little.
+        guard known.indices.contains(where: { known[$0] && !quiet[$0] }) else { return .fixed }
+        var best = 0
+        var length = 0
+        for i in quiet.indices where quiet[i] && !quiet[(i + 47) % 48] {
+            var n = 1
+            while n < 48 && quiet[(i + n) % 48] { n += 1 }
+            if n > length { best = i; length = n }
+        }
+        if length < 4 {
+            return known.allSatisfy { $0 } ? Self(start: 0, count: 0, learned: true) : .fixed
+        }
+        // For unusually long stretches use the middle ten hours.
+        return Self(start: (best + max(0, length - 20) / 2) % 48, count: min(length, 20), learned: true)
+    }
+
+    func contains(_ slot: Int) -> Bool { (slot - start + 48) % 48 < count }
+    func includesActiveTime(_ hour: Int) -> Bool { !contains(hour * 2) || !contains(hour * 2 + 1) }
+
+    var label: String {
+        guard count > 0 else { return "No recurring quiet hours" }
+        func time(_ slot: Int) -> String {
+            let h = slot % 48 / 2
+            return "\(h % 12 == 0 ? 12 : h % 12)\(slot % 2 == 0 ? "" : ":30") \(h < 12 ? "AM" : "PM")"
+        }
+        return "\(time(start))–\(time(start + count)) Eastern"
+    }
+
+    func intervals(from start: Date, to deadline: Date) -> [DateInterval] {
+        var result = [DateInterval]()
+        var cursor = start
+        // Step in real time so spring gaps and both repeated fall hours are handled.
+        while cursor < deadline && count > 0 {
+            let boundary = (floor(cursor.timeIntervalSince1970 / 1800) + 1) * 1800
+            let end = min(deadline, Date(timeIntervalSince1970: boundary))
+            if contains(Self.index(cursor)) {
+                if result.last?.end == cursor {
+                    result[result.count - 1].end = end
+                } else {
+                    result.append(DateInterval(start: cursor, end: end))
+                }
+            }
+            cursor = end
+        }
+        return result
+    }
+}
+
 struct ActiveHours {
     let start: Date
     let deadline: Date
+    let quiet: QuietHours
     let breaks: [DateInterval]
     let adaptive: AdaptivePace?
 
     init(start: Date, deadline: Date, profile: HourlyUsage? = nil) {
         self.start = start
         self.deadline = deadline
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "America/New_York")!
-        var day = calendar.startOfDay(for: start)
-        var intervals: [DateInterval] = []
-        while day < deadline {
-            guard let morning = calendar.date(bySettingHour: 3, minute: 0, second: 0, of: day),
-                  let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
-            let lower = max(start, morning)
-            let upper = min(deadline, morning.addingTimeInterval(3.5 * 3600))
-            if lower < upper { intervals.append(DateInterval(start: lower, end: upper)) }
-            day = next
-        }
+        quiet = profile?.quiet ?? .fixed
+        let intervals = quiet.intervals(from: start, to: deadline)
         breaks = intervals
         adaptive = profile.map { AdaptivePace(profile: $0, start: start, deadline: deadline, breaks: intervals) }
     }

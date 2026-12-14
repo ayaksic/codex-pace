@@ -472,7 +472,12 @@ public struct PaceMenuView: View {
     private var historyHoursControl: some View {
         let mode = model.historyMode
         let active = mode != .all
-        let remaining = model.activeForecast?.remaining ?? model.activeTimeRemainingSeconds
+        let forecast = model.historyForecast(using: comparison)
+        let quiet = forecast?.hours.quiet ?? .fixed
+        let source = quiet.learned ? "Learned from usage" : "Default until enough history"
+        let detail = mode == .adaptive ? "\(source) · \(quiet.label). Adaptive weights hours by past usage."
+            : mode == .active ? "Quiet hours · \(quiet.label)" : "All hours count."
+        let remaining = forecast?.remaining ?? model.activeTimeRemainingSeconds
         let time = Duration.seconds(floor(remaining)).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
         return Menu {
             ForEach(HistoryPaceMode.allCases, id: \.self) { choice in
@@ -488,7 +493,7 @@ public struct PaceMenuView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel("Pacing, \(mode.title)")
-        .help("\(time) left. Active hours and Adaptive skip 3–6:30 AM Eastern. Adaptive weights hours by past usage.")
+        .help("\(time) left. \(detail)")
     }
 
     private func menuTitle(_ title: String) -> some View {
@@ -557,7 +562,7 @@ public struct PaceMenuView: View {
         VStack(spacing: 3 * displayScale) {
             if model.plannedIdleSeconds > 0 {
                 historyItem("Planned idle", fields: model.plannedIdleFields)
-                let active = model.activeForecast.map {
+                let active = model.historyForecast(using: comparison).map {
                     model.remainingTimeFields(until: model.now.addingTimeInterval($0.remaining))
                 } ?? model.activeTimeRemainingFields
                 historyItem("Active time left", fields: active)

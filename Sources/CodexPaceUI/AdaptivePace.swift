@@ -34,7 +34,7 @@ struct AdaptivePace {
     let observedHours: Int
 
     static func weights(_ profile: HourlyUsage) -> [Double] {
-        let usable = profile.hours.filter { !(3...5).contains($0.hour) && $0.rate != nil }
+        let usable = profile.hours.filter { profile.quiet.includesActiveTime($0.hour) && $0.rate != nil }
         let rates = usable.compactMap(\.rate).sorted()
         guard rates.count >= 2 else { return Array(repeating: 1, count: 24) }
         let median = (rates[rates.count / 2] + rates[(rates.count - 1) / 2]) / 2
@@ -51,7 +51,7 @@ struct AdaptivePace {
 
     init(profile: HourlyUsage, start: Date, deadline: Date, breaks: [DateInterval]) {
         let weights = Self.weights(profile)
-        observedHours = profile.hours.filter { !(3...5).contains($0.hour) && $0.rate != nil }.count
+        observedHours = profile.hours.filter { profile.quiet.includesActiveTime($0.hour) && $0.rate != nil }.count
         let calendar = UsagePatterns.eastern
         var pieces: [Segment] = []
         var cursor = start

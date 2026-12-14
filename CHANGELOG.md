@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.4.0 — 2026-12-13
+
+- Explain expected allowance use and the projected balance when hovering over the History forecast row.
+- Add minor History ticks at 25% and 75% and remove the approximation symbol from Ghost.
+- Adaptive learns daily quiet hours from the last 14 days of allowance readings. Patterns and the pacing tooltip show the schedule. Active hours stays fixed at 3:00–6:30 AM Eastern.
+
 ## 3.3.1 — 2026-12-13
 
 - Keep banked expiry and credit labels aligned with their countdowns in the compact History menu.

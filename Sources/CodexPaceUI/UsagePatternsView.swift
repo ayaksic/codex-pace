@@ -7,7 +7,7 @@ public struct UsagePatternsView: View {
     private let stale: Bool
     private let balance: Double
     private let mode: HistoryPaceMode
-    private let coverage: Int
+    private let schedule: String
     private let projectedUse: Double?
     private let ghost: Double?
     @ObservedObject private var model: PaceViewModel
@@ -28,7 +28,8 @@ public struct UsagePatternsView: View {
         let forecast = model.historyForecast(using: aligned)
         let hours = forecast?.hours
         mode = model.historyMode
-        coverage = hours?.adaptive?.observedHours ?? 0
+        let quiet = hours?.quiet ?? .fixed
+        schedule = "\(quiet.learned ? "Learned" : "Default") · \(quiet.label) · \(hours?.adaptive?.observedHours ?? 0) hours observed outside breaks"
         patterns = UsagePatterns(history: history, snapshot: snapshot,
                                  deadline: model.plannedStoppingTime ?? snapshot.weeklyWindow.resetsAt, hours: hours, cached: aligned.profile)
         projectedUse = WorkloadOutlook(snapshot: snapshot, deadline: model.plannedStoppingTime ?? snapshot.weeklyWindow.resetsAt,
@@ -150,8 +151,7 @@ public struct UsagePatternsView: View {
         }
         UsageHeatmap(profile: patterns.profile)
         if mode == .adaptive {
-            Text(coverage < 2 ? "Using Active hours until more history is available." :
-                "Hours observed · \(coverage)/21 outside quiet hours · Sample sizes vary")
+            Text(schedule)
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

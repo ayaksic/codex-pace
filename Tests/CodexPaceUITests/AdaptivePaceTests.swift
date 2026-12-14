@@ -93,6 +93,15 @@ private func profile(_ days: Int = 3) -> HourlyUsage {
     let chart = WeeklyHistoryChart(history: history(), snapshot: snapshot, model: model, scale: 1)
     #expect(chart.forecast?.hours.adaptive != nil)
     #expect(chart.forecast?.nextHourBudget != nil)
+    let hours = try #require(chart.forecast?.hours)
+    let missing = try #require(WorkloadOutlook(snapshot: snapshot, deadline: hours.deadline,
+                                              hours: hours, rate: nil, forecast: chart.forecast))
+    #expect(chart.forecastHelp(missing).contains("unavailable"))
+    let plan = try #require(WorkloadOutlook(snapshot: snapshot, deadline: hours.deadline,
+                                           hours: hours, rate: 1))
+    #expect(chart.forecastHelp(plan).contains("next 6 hours"))
+    #expect(chart.forecastHelp(plan).contains("Expected balance"))
+    #expect(chart.forecastHelp(plan).contains(hours.quiet.label))
     #expect(model.timeRemainingPercentageText == original)
     #expect(PaceViewModel(now: noon, pollingEnabled: false, defaults: defaults).historyMode == .adaptive)
     model.historyMode = model.historyMode.next
