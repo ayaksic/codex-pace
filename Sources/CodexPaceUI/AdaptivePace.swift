@@ -1,7 +1,7 @@
 import Foundation
 
 public enum HistoryPaceMode: String, CaseIterable, Sendable {
-    case all, active, adaptive
+    case adaptive, all, active
 
     var title: String {
         switch self {

@@ -35,8 +35,8 @@ resume. The row is hidden when the recent rate can last to the deadline or when
 its timestamp matches **Reset at**. At 0% usage remaining, the pace label says
 **Stopped** until Pace detects Codex credit spending.
 
-When included usage is exhausted and the reported Codex balance drops, Pace opens
-**Credit Consumption** and the menu bar shows the remaining Codex credit balance.
+When included usage is exhausted and the reported Codex balance drops, Bars, Timeline and Dates switch to
+**Credit Consumption**. History and Allowance stay open. The menu bar shows the remaining Codex credit balance.
 The 15s dial shows the latest collection period's pace in credits per minute.
 The 1m dial shows credits used in the last recorded minute, and the 10m dial
 shows the rolling credits-per-minute rate. Each dial shows the change from the
@@ -52,7 +52,7 @@ Runway is the time until the balance reaches zero at the corresponding pace.
 It shows seconds below one hour and minutes for longer estimates. Unavailable
 runway values are blank.
 
-Use the menu named for the current view at the top to select **Bars**, **Timeline**, **History**, **Dates**, **Credits** (while spending credits) or **Allowance**.
+Use the menu named for the current view at the top to select **Adaptive History**, **Bars**, **Timeline**, **Dates**, **Credits** (while spending credits) or **Allowance**.
 Credit Consumption shows the last ten minutes of balance readings, with the latest on the right.
 Each bar spans the time between two readings. Hover to see the total credits and elapsed time.
 An orange bar shows the combined balance drop across a polling gap.
@@ -65,11 +65,15 @@ allowance runs out, the pace gauge shows the reset countdown. The weekly step
 chart combines current-window readings from local session logs and recent app
 refreshes. It begins at the first available reading and ends at the latest
 refresh.
-The dashboard and menu open in **History** unless credit consumption takes priority. The first launch switches All hours to **Adaptive** and preserves Active hours. Later choices are remembered. **Active time left** in Active hours and Adaptive shows remaining active hours divided by 168. A full week with seven 3½-hour breaks starts at 85.4167%. The countdown rolls to four decimal places and pauses during quiet hours. Reduce Motion updates the number without rolling. Choose **Active hours** to exclude 3:00–6:30 AM Eastern daily. This Mac remembers the selection for History only. Shading marks quiet hours across the full pacing window, including mornings that have already passed. The right gauge compares Usage left with the pink chart line, which starts at 100% and follows the selected pacing strategy. Remaining divides the latest balance by the active hours ahead. Runout pauses during quiet hours and Stop until marks where the even-pace line reaches the current balance. The gauge tooltip shows the immediate reduction needed at the measured recent rate. Actual readings, Recent, the reset and other views stay unchanged. Planned idle still cuts off the end of the window, so overlapping hours count only once.
+The dashboard and menu default to **Adaptive History**. Selecting it always activates Adaptive pacing. History stays open when credit spending starts, with Credits available from the view menu. The first launch switches All hours to **Adaptive** and preserves Active hours. Later choices are remembered. **Active time left** in Active hours and Adaptive shows remaining active hours divided by 168. A full week with seven 3½-hour breaks starts at 85.4167%. The countdown rolls to four decimal places and pauses during quiet hours. Reduce Motion updates the number without rolling. Choose **Active hours** to exclude 3:00–6:30 AM Eastern daily. This Mac remembers the selection for History only. Shading marks quiet hours across the full pacing window, including mornings that have already passed. The right gauge compares Usage left with the pink chart line, which starts at 100% and follows the selected pacing strategy. Remaining divides the latest balance by the active hours ahead. Runout pauses during quiet hours and Stop until marks where the even-pace line reaches the current balance. The gauge tooltip shows the immediate reduction needed at the measured recent rate. Actual readings, Recent, the reset and other views stay unchanged. Planned idle still cuts off the end of the window, so overlapping hours count only once.
 
 Use the pacing menu to choose **All hours**, **Active hours** or **Adaptive**. Adaptive recalculates a daily Eastern quiet window on History refresh. Patterns and the pacing tooltip show the window in use. Planned idle still applies separately.
 
-Adaptive considers the last 14 days through the last completed hour. Each half hour needs at least 25 minutes of valid readings on five distinct days. A slot qualifies when the allowance stayed unchanged on at least 80% of those days. Gaps over 20 minutes do not supply coverage. Pace uses the longest continuous qualifying stretch of at least two hours, including across midnight, capped at the middle ten hours. With insufficient evidence or entirely flat readings it defaults to 3:00–6:30 AM. With complete coverage and activity but no qualifying stretch it skips no hours. The schedule reflects measured allowance changes, so small tasks that do not move the reported balance can appear idle. It applies to the entire displayed week. The clock countdown always reports actual active time.
+Adaptive uses up to 13 weeks of completed Eastern hours from the combined token workload, or this Mac’s workload when no peer is available. A date contributes only if it has recorded work. Each hour counts once per date, even after allowance exhaustion or when both Macs are active. Unrecorded work on an otherwise active date can look like inactivity.
+
+For each weekday and clock hour, Pace requires five matching dates. Each additional two weeks of age halves the vote weight. The overall activity frequency from the past 14 days contributes two additional votes when it has five observations. Below 50% weighted activity an hour is quiet. Ties stay active. The longest continuous stretch wins, including across midnight, with a two-hour minimum and ten-hour cap. Each Eastern calendar date uses its own weekday’s mask. A fully observed pattern with no qualifying stretch keeps all hours active.
+
+Patterns shows each weekday’s quiet window and activity date count. **Overall** means there was insufficient weekday evidence and the 14-day schedule applies. **Default** means neither estimate was available, or workload data was missing or partial. Active hours always uses 3:00–6:30 AM Eastern. Allowance readings still determine spending weights and rates. The clock countdown always reports actual active time.
 
 Adaptive compares each observed clock hour with the median rate across hours outside the overnight break. For a zero median it uses the mean. It bounds relative rates between 0.5 and 2, then blends them toward 1 with a history share of days / (days + 3), halved for partial-hour evidence. Unknown hours have weight 1. Fewer than two observed hours or all-zero rates give uniform active pacing. A partially active hour uses its own hourly profile. The heatmap and ghost retain the original observations.
 

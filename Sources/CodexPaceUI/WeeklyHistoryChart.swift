@@ -2,7 +2,9 @@ import CodexPaceCore
 import SwiftUI
 
 public enum PaceComparisonMode: CaseIterable {
-    case bars, timeline, history, upcomingDates, creditConsumption, allowance
+    case history, bars, timeline, upcomingDates, creditConsumption, allowance
+
+    var menuTitle: String { self == .history ? "Adaptive History" : title }
 
     var title: String {
         switch self {
@@ -40,7 +42,7 @@ public enum PaceComparisonMode: CaseIterable {
 
     init(history: WeeklyUsageHistory?, snapshot: PaceSnapshot, model: PaceViewModel, scale: CGFloat,
          stopUntil: Date? = nil, comparison: HistoryComparison? = nil) {
-        self.comparison = comparison ?? history.map { HistoryComparison(history: $0, window: snapshot.weeklyWindow, asOf: snapshot.fetchedAt) }
+        self.comparison = comparison ?? history.map { HistoryComparison(history: $0, window: snapshot.weeklyWindow, asOf: snapshot.fetchedAt, workload: model.pacingWorkload) }
         self.history = history
         self.snapshot = snapshot
         self.scale = scale
@@ -221,8 +223,15 @@ public enum PaceComparisonMode: CaseIterable {
         } else {
             lines.append("Assumes your recent usage rate continues.")
         }
-        if let hours = forecast?.hours, hours.quiet.count > 0 {
-            lines.append("Usage pauses during quiet hours (\(hours.quiet.label)).")
+        if let hours = forecast?.hours, hours.quiet.hasBreak {
+            let end = snapshot.fetchedAt.addingTimeInterval(Double(plan.span) * 3600)
+            let breaks = hours.quiet.intervals(from: snapshot.fetchedAt, to: end)
+            for pause in breaks {
+                lines.append("Quiet time from \(timestamp(pause.start)) to \(timestamp(pause.end)).")
+            }
+            if hours.quiet.weekdays.isEmpty && breaks.isEmpty {
+                lines.append("Quiet hours (\(hours.quiet.label)).")
+            }
         }
         return lines.joined(separator: "\n")
     }

@@ -494,10 +494,12 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
 }
 
 @Test func topMenuOffersEveryAvailableViewInOrder() {
+    #expect(PaceComparisonMode.history.menuTitle == "Adaptive History")
+    #expect(HistoryPaceMode.allCases.first == .adaptive)
     #expect(PaceComparisonMode.available(spending: true) ==
-            [.bars, .timeline, .history, .upcomingDates, .creditConsumption, .allowance])
+            [.history, .bars, .timeline, .upcomingDates, .creditConsumption, .allowance])
     #expect(PaceComparisonMode.available(spending: false) ==
-            [.bars, .timeline, .history, .upcomingDates, .allowance])
+            [.history, .bars, .timeline, .upcomingDates, .allowance])
 }
 
 @Test @MainActor func historyLabelsTheFirstMiddleAndLastMidnightTicks() throws {

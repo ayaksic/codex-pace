@@ -1,43 +1,35 @@
 import Foundation
 import CodexPaceCore
 
-/// Half-hour slots in Eastern wall time. A zero count means no recurring break.
-struct QuietHours: Sendable, Equatable {
+/// Eastern wall-clock slots. Token history is hourly, the fixed break ends on a half hour.
+struct QuietWindow: Equatable, Sendable {
     let start: Int
     let count: Int
-    let learned: Bool
-    static let fixed = QuietHours(start: 6, count: 7, learned: false)
+    func contains(_ slot: Int) -> Bool { (slot - start + 48) % 48 < count }
 
-    private static let eastern = UsagePatterns.eastern
-
-    static func index(_ date: Date) -> Int {
-        let parts = eastern.dateComponents([.hour, .minute], from: date)
-        return parts.hour! * 2 + parts.minute! / 30
-    }
-
-    static func learn(_ votes: [[Date: Bool]]) -> Self {
-        let known = votes.map { $0.count >= 5 }
-        let quiet = votes.indices.map { i in
-            known[i] && votes[i].values.filter { $0 }.count * 5 >= votes[i].count * 4
-        }
-        // Require evidence of activity elsewhere. A flat allowance alone tells us little.
-        guard known.indices.contains(where: { known[$0] && !quiet[$0] }) else { return .fixed }
+    static func longest(_ quiet: [Bool]) -> Self? {
+        guard quiet.contains(false) else { return nil }
         var best = 0
         var length = 0
-        for i in quiet.indices where quiet[i] && !quiet[(i + 47) % 48] {
+        for i in quiet.indices where quiet[i] && !quiet[(i + 23) % 24] {
             var n = 1
-            while n < 48 && quiet[(i + n) % 48] { n += 1 }
+            while n < 24 && quiet[(i + n) % 24] { n += 1 }
             if n > length { best = i; length = n }
         }
-        if length < 4 {
-            return known.allSatisfy { $0 } ? Self(start: 0, count: 0, learned: true) : .fixed
-        }
-        // For unusually long stretches use the middle ten hours.
-        return Self(start: (best + max(0, length - 20) / 2) % 48, count: min(length, 20), learned: true)
+        guard length >= 2 else { return Self(start: 0, count: 0) }
+        let first = (best + max(0, length - 10) / 2) % 24
+        return Self(start: first * 2, count: min(length, 10) * 2)
     }
 
-    func contains(_ slot: Int) -> Bool { (slot - start + 48) % 48 < count }
-    func includesActiveTime(_ hour: Int) -> Bool { !contains(hour * 2) || !contains(hour * 2 + 1) }
+    var compactLabel: String {
+        guard count > 0 else { return "None" }
+        func time(_ slot: Int) -> String {
+            let hour = slot % 48 / 2
+            return "\(hour)\(slot % 2 == 0 ? "" : ":30")"
+        }
+        if start > 0 && start + count < 24 { return "\(time(start))–\(time(start + count)) AM" }
+        return "\(time(start))–\(time(start + count))"
+    }
 
     var label: String {
         guard count > 0 else { return "No recurring quiet hours" }
@@ -47,15 +39,132 @@ struct QuietHours: Sendable, Equatable {
         }
         return "\(time(start))–\(time(start + count)) Eastern"
     }
+}
+
+struct QuietHours: Sendable, Equatable {
+    struct Day: Sendable, Equatable {
+        let window: QuietWindow
+        let dates: Int
+        let specific: Bool
+    }
+
+    private static let eastern = UsagePatterns.eastern
+    static let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    static let fixed = QuietHours(start: 6, count: 7, learned: false)
+    let overall: QuietWindow
+    let learned: Bool
+    private(set) var weekdays: [Day] = []
+
+    init(start: Int, count: Int, learned: Bool) {
+        overall = QuietWindow(start: start, count: count)
+        self.learned = learned
+    }
+
+    func window(at date: Date) -> QuietWindow {
+        weekdays.isEmpty ? overall : weekdays[Self.eastern.component(.weekday, from: date) - 1].window
+    }
+
+    var count: Int { overall.count }
+    var hasBreak: Bool { weekdays.isEmpty ? overall.count > 0 : weekdays.contains { $0.window.count > 0 } }
+    var label: String {
+        guard !weekdays.isEmpty else { return overall.label }
+        return [1,2,3,4,5,6,0].map { index in
+            let day = weekdays[index]
+            let source = day.specific ? "\(day.dates) dates" : learned ? "overall" : "default"
+            return "\(Self.names[index])  \(day.window.label) (\(source))"
+        }.joined(separator: "\n")
+    }
+
+    func includesActiveTime(_ hour: Int) -> Bool {
+        func active(_ window: QuietWindow) -> Bool {
+            !window.contains(hour * 2) || !window.contains(hour * 2 + 1)
+        }
+        return weekdays.isEmpty ? active(overall) : weekdays.contains { active($0.window) }
+    }
+
+    private struct Evidence {
+        var dates = 0
+        var observed = Array(repeating: 0, count: 24)
+        var total = Array(repeating: 0.0, count: 24)
+        var active = Array(repeating: 0.0, count: 24)
+
+        mutating func add(hours: Set<Int>, available: Set<Int>, weight: Double) {
+            dates += 1
+            for h in available {
+                observed[h] += 1
+                total[h] += weight
+                if hours.contains(h) { active[h] += weight }
+            }
+        }
+
+        func estimate(pooled: Evidence? = nil) -> QuietWindow? {
+            guard dates >= 5 else { return nil }
+            let quiet = observed.indices.map { h in
+                guard observed[h] >= 5 else { return false }
+                // Two pooled votes temper sparse weekdays without counting them
+                // toward the minimum number of distinct dates.
+                if let pooled, pooled.observed[h] >= 5 {
+                    let rate = pooled.active[h] / pooled.total[h]
+                    return active[h] + 2 * rate < (total[h] + 2) / 2
+                }
+                return active[h] < total[h] / 2
+            }
+            guard let window = QuietWindow.longest(quiet),
+                  window.count > 0 || observed.allSatisfy({ $0 >= 5 }) else { return nil }
+            return window
+        }
+    }
+
+    static func learn(_ workload: WorkloadHistory?, asOf now: Date) -> Self {
+        guard let workload, !workload.partial else { return .fixed }
+        let end = eastern.dateInterval(of: .hour, for: min(now, workload.asOf))!.start
+        let start = eastern.date(byAdding: .day, value: -HistoryWindow.days, to: end)!
+        let recent = eastern.date(byAdding: .day, value: -14, to: end)!
+        var active = [Date: Set<Int>]()
+        for row in workload.hours where row.date >= start && row.date < end && row.tokens > 0 {
+            active[eastern.startOfDay(for: row.date), default: []].insert(eastern.component(.hour, from: row.date))
+        }
+        var pooled = Evidence()
+        var byDay = Array(repeating: Evidence(), count: 7)
+        for date in active.keys.sorted() {
+            let worked = active[date]!
+            let next = eastern.date(byAdding: .day, value: 1, to: date)!
+            var available = Set<Int>()
+            var recentHours = Set<Int>()
+            // Only completed hours. The repeated fall hour gets one vote and
+            // the missing spring hour gets none.
+            for t in stride(from: max(start, date), to: min(next, end), by: 3600) {
+                let hour = eastern.component(.hour, from: t)
+                available.insert(hour)
+                if t >= recent { recentHours.insert(hour) }
+            }
+            if !worked.isDisjoint(with: recentHours) {
+                pooled.add(hours: worked, available: recentHours, weight: 1)
+            }
+            let age = eastern.dateComponents([.day], from: date, to: eastern.startOfDay(for: end)).day!
+            let index = eastern.component(.weekday, from: date) - 1
+            byDay[index].add(hours: worked, available: available, weight: pow(0.5, Double(age / 7) / 2))
+        }
+        let base = pooled.estimate()
+        let overall = base ?? Self.fixed.overall
+        let days = byDay.map { evidence in
+            let window = evidence.estimate(pooled: pooled)
+            return Day(window: window ?? overall, dates: evidence.dates, specific: window != nil)
+        }
+        var result = Self(start: overall.start, count: overall.count, learned: base != nil)
+        if days.contains(where: { $0.specific }) { result.weekdays = days }
+        return result
+    }
 
     func intervals(from start: Date, to deadline: Date) -> [DateInterval] {
         var result = [DateInterval]()
         var cursor = start
-        // Step in real time so spring gaps and both repeated fall hours are handled.
-        while cursor < deadline && count > 0 {
+        guard hasBreak else { return [] }
+        while cursor < deadline {
             let boundary = (floor(cursor.timeIntervalSince1970 / 1800) + 1) * 1800
             let end = min(deadline, Date(timeIntervalSince1970: boundary))
-            if contains(Self.index(cursor)) {
+            let parts = Self.eastern.dateComponents([.hour, .minute], from: cursor)
+            if window(at: cursor).contains(parts.hour! * 2 + parts.minute! / 30) {
                 if result.last?.end == cursor {
                     result[result.count - 1].end = end
                 } else {

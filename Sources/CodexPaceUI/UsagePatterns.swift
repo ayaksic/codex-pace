@@ -21,9 +21,9 @@ struct HistoryComparison: Sendable {
     let historicalRate: Double?
     private let ghostCount: Int
 
-    init(history: WeeklyUsageHistory, window: UsageWindow, asOf: Date? = nil) {
+    init(history: WeeklyUsageHistory, window: UsageWindow, asOf: Date? = nil, workload: WorkloadHistory? = nil) {
         let cutoff = asOf ?? history.readings.last?.date ?? window.startedAt
-        profile = HourlyUsage(readings: history.readings, asOf: cutoff)
+        profile = HourlyUsage(readings: history.readings, asOf: cutoff, quiet: .learn(workload, asOf: cutoff))
         historicalRate = history.isPartial ? nil : profile.historicalRate(
             readings: history.readings, asOf: cutoff)
         reset = window.resetsAt

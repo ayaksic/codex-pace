@@ -43,7 +43,7 @@ public struct PaceMenuView: View {
         self._comparisonMode = State(initialValue: initialMode == .creditConsumption && model.creditsPerSecond == nil ? .allowance : initialMode)
         self._history = State(initialValue: fixedHistory)
         if let fixedHistory, let window = model.snapshot?.weeklyWindow {
-            self._comparison = State(initialValue: HistoryComparison(history: fixedHistory, window: window, asOf: model.snapshot?.fetchedAt))
+            self._comparison = State(initialValue: HistoryComparison(history: fixedHistory, window: window, asOf: model.snapshot?.fetchedAt, workload: model.pacingWorkload))
         }
         self.usesSessionLogs = fixedHistory == nil
         self.popOutAction = popOutAction
@@ -67,7 +67,7 @@ public struct PaceMenuView: View {
                 }
             }
             .onChange(of: model.creditsPerSecond != nil) { spending in
-                if spending && comparisonMode != .allowance {
+                if spending && comparisonMode != .allowance && comparisonMode != .history {
                     comparisonMode = .creditConsumption
                 } else if !spending && comparisonMode == .creditConsumption {
                     comparisonMode = .allowance
@@ -80,6 +80,7 @@ public struct PaceMenuView: View {
                     do {
                         let isHistory = comparisonMode == .history
                         let reader = isHistory ? SessionHistoryReader.history : SessionHistoryReader.shared
+                        let workload = model.pacingWorkload
                         let updated: WeeklyUsageHistory
                         if let shared = model.combined {
                             updated = shared.weekly
@@ -90,7 +91,7 @@ public struct PaceMenuView: View {
                         let window = model.snapshot?.weeklyWindow
                         let readingDate = model.snapshot?.fetchedAt
                         let aligned = await Task.detached(priority: .utility) {
-                            isHistory ? window.map { HistoryComparison(history: updated, window: $0, asOf: readingDate) } : nil
+                            isHistory ? window.map { HistoryComparison(history: updated, window: $0, asOf: readingDate, workload: workload) } : nil
                         }.value
                         try Task.checkCancellation()
                         history = updated
@@ -290,21 +291,21 @@ public struct PaceMenuView: View {
                 .accessibilityLabel("Update API credit balance")
                 versionStatus(presentsBuildDetails: presentsBuildDetails)
             }
-            .frame(maxWidth: inHistory ? .infinity : nil, alignment: .leading)
-            if !inHistory { Spacer(minLength: 0) }
+            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 10 * displayScale) {
                 if model.snapshot != nil {
                     Menu {
+                        ForEach(PaceComparisonMode.available(spending: model.creditsPerSecond != nil), id: \.self) { choice in
+                            Button(choice.menuTitle) {
+                                if choice == .history { model.historyMode = .adaptive }
+                                comparisonMode = choice
+                            }
+                        }
+                        Divider()
                         if comparisonMode == .history {
                             Button("Forecast details") { showsForecast = true }
-                            Divider()
-                        }
-                        if comparisonMode != .history {
+                        } else {
                             Button("Workload…") { showsWorkload = true }
-                            Divider()
-                        }
-                        ForEach(PaceComparisonMode.available(spending: model.creditsPerSecond != nil), id: \.self) { choice in
-                            Button(choice.title) { comparisonMode = choice }
                         }
                     } label: {
                         menuTitle(comparisonMode.title)
@@ -346,16 +347,9 @@ public struct PaceMenuView: View {
                             }
                         }
                     }
-                } else {
-                    Text(comparisonMode == .upcomingDates ? "Calendar week" :
-                             comparisonMode == .allowance ? "All hours · ╌ Even pace" :
-                             comparisonMode == .creditConsumption ? "Credits/min" : "All hours")
-                        .font(.system(size: 10 * displayScale))
-                        .foregroundStyle(PaceColors.secondary)
                 }
             }
             .fixedSize()
-            if !inHistory { Spacer(minLength: 0) }
             HStack(spacing: gap) {
                 RefreshDial(model: model, scale: displayScale)
                 if let popOutAction {
@@ -367,7 +361,7 @@ public struct PaceMenuView: View {
                     .accessibilityLabel("Open Codex Pace window")
                 }
             }
-            .frame(maxWidth: inHistory ? .infinity : nil, alignment: .trailing)
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, PaceMenuLayout.barInset * displayScale)
         .frame(maxWidth: .infinity)
@@ -474,8 +468,10 @@ public struct PaceMenuView: View {
         let active = mode != .all
         let forecast = model.historyForecast(using: comparison)
         let quiet = forecast?.hours.quiet ?? .fixed
-        let source = quiet.learned ? "Learned from usage" : "Default until enough history"
-        let detail = mode == .adaptive ? "\(source) · \(quiet.label). Adaptive weights hours by past usage."
+        let source = quiet.weekdays.isEmpty
+            ? (quiet.learned ? "Learned from token activity · " : "Default until enough history · ")
+            : "Quiet hours by weekday\n"
+        let detail = mode == .adaptive ? "\(source)\(quiet.label)\nAdaptive weights hours by past usage."
             : mode == .active ? "Quiet hours · \(quiet.label)" : "All hours count."
         let remaining = forecast?.remaining ?? model.activeTimeRemainingSeconds
         let time = Duration.seconds(floor(remaining)).formatted(.units(allowed: [.hours, .minutes], width: .narrow))

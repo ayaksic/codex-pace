@@ -8,6 +8,7 @@ public struct UsagePatternsView: View {
     private let balance: Double
     private let mode: HistoryPaceMode
     private let schedule: String
+    private let quietHours: QuietHours
     private let projectedUse: Double?
     private let ghost: Double?
     @ObservedObject private var model: PaceViewModel
@@ -24,11 +25,12 @@ public struct UsagePatternsView: View {
     init(history: WeeklyUsageHistory, snapshot: PaceSnapshot, model: PaceViewModel,
          comparison: HistoryComparison?) {
         self.model = model
-        let aligned = comparison ?? HistoryComparison(history: history, window: snapshot.weeklyWindow, asOf: snapshot.fetchedAt)
+        let aligned = comparison ?? HistoryComparison(history: history, window: snapshot.weeklyWindow, asOf: snapshot.fetchedAt, workload: model.pacingWorkload)
         let forecast = model.historyForecast(using: aligned)
         let hours = forecast?.hours
         mode = model.historyMode
         let quiet = hours?.quiet ?? .fixed
+        quietHours = quiet
         schedule = "\(quiet.learned ? "Learned" : "Default") · \(quiet.label) · \(hours?.adaptive?.observedHours ?? 0) hours observed outside breaks"
         patterns = UsagePatterns(history: history, snapshot: snapshot,
                                  deadline: model.plannedStoppingTime ?? snapshot.weeklyWindow.resetsAt, hours: hours, cached: aligned.profile)
@@ -151,8 +153,27 @@ public struct UsagePatternsView: View {
         }
         UsageHeatmap(profile: patterns.profile)
         if mode == .adaptive {
-            Text(schedule)
-                .font(.caption).foregroundStyle(.secondary)
+            if quietHours.weekdays.isEmpty {
+                Text(schedule).font(.caption).foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Quiet hours · ET").foregroundStyle(.secondary)
+                    HStack(spacing: 2) {
+                        ForEach([1,2,3,4,5,6,0], id: \.self) { index in
+                            let day = quietHours.weekdays[index]
+                            let window = day.window
+                            VStack(spacing: 3) {
+                                Text(QuietHours.names[index]).foregroundStyle(.secondary)
+                                Text(window.compactLabel).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                                Text(day.specific ? "\(day.dates) days" : quietHours.learned ? "Overall" : "Default")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .help("\(QuietHours.names[index]) · \(window.label) · \(day.dates) dates with activity")
+                        }
+                    }
+                }.font(.caption)
+            }
         }
     }
 }

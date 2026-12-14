@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.5.0 — 2026-12-13
+
+- Put Adaptive History first and open History by default even during credit spending. Center view controls and remove explanatory toolbar labels outside History.
+- Learn separate Adaptive quiet hours for each weekday from up to 13 weeks of token activity across Macs, including work after allowance exhaustion. Show the seven schedules and fallbacks in Patterns. Keep allowance readings for spending rates and forecasts.
+
 ## 3.4.0 — 2026-12-13
 
 - Explain expected allowance use and the projected balance when hovering over the History forecast row.

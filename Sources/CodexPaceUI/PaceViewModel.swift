@@ -92,9 +92,9 @@ public final class PaceViewModel: ObservableObject {
     let opensAdaptiveHistory: Bool
 
     func launchComparison(timeline: Bool = false) -> PaceComparisonMode {
-        if creditsPerSecond != nil { return .creditConsumption }
         if timeline { return .timeline }
-        return opensAdaptiveHistory ? .history : .bars
+        if opensAdaptiveHistory { return .history }
+        return creditsPerSecond != nil ? .creditConsumption : .bars
     }
 
     @Published public var historyMode: HistoryPaceMode {
@@ -193,6 +193,10 @@ public final class PaceViewModel: ObservableObject {
     private let workloadStore: WorkloadStore?
     @Published private(set) var workload: WorkloadHistory?
     @Published private(set) var workloadFailed = false
+
+    var pacingWorkload: WorkloadHistory? {
+        workloadFailed ? nil : (combined?.workload ?? workload)
+    }
 
     private(set) var combinedRevision = 0
     @Published private(set) var combined: CombinedHistory? {

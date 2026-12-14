@@ -19,12 +19,11 @@ struct HourlyUsage: Sendable {
     let hours: [Hour]
     let quiet: QuietHours
 
-    init(readings: [WeeklyUsageReading], asOf now: Date) {
+    init(readings: [WeeklyUsageReading], asOf now: Date, quiet: QuietHours = .fixed) {
+        self.quiet = quiet
         let calendar = UsagePatterns.eastern
         let end = calendar.dateInterval(of: .hour, for: now)!.start
         let cutoff = calendar.date(byAdding: .day, value: -HistoryWindow.days, to: end)!
-        let recent = calendar.date(byAdding: .day, value: -14, to: end)!
-        var halves = [Date: Observation]()
         var samples = [Date: Observation]()
         var previous: WeeklyUsageReading?
         var low = 0.0
@@ -50,14 +49,6 @@ struct HourlyUsage: Sendable {
             guard span > 0 else { continue }
             func add(_ key: Date, seconds: Double) {
                 guard seconds > 0, key >= cutoff, key < end else { return }
-                if key >= recent {
-                    let split = key.addingTimeInterval(1800)
-                    let first = max(0, min(point.date, split).timeIntervalSince(max(prior.date, key)))
-                    for (slot, duration) in [(key, first), (split, seconds - first)] where duration > 0 {
-                        halves[slot, default: Observation()].seconds += duration
-                        halves[slot, default: Observation()].cost += change * duration / span
-                    }
-                }
                 samples[key, default: Observation()].seconds += seconds
                 samples[key, default: Observation()].cost += change * seconds / span
             }
@@ -65,15 +56,6 @@ struct HourlyUsage: Sendable {
             add(hour, seconds: inside)
             add(hour.addingTimeInterval(-3600), seconds: span - inside)
         }
-        var votes = Array(repeating: [Date: Bool](), count: 48)
-        for (slot, sample) in halves where sample.seconds >= 1500 {
-            let hour = calendar.dateInterval(of: .hour, for: slot)!.start
-            guard samples[hour]?.excluded == false else { continue }
-            let index = QuietHours.index(slot)
-            let day = calendar.startOfDay(for: slot)
-            votes[index][day] = (votes[index][day] ?? true) && sample.cost == 0
-        }
-        quiet = QuietHours.learn(votes)
         // One vote per local day, including the repeated fall-back hour.
         var bins = Array(repeating: [Date: Observation](), count: 24)
         for (date, sample) in samples where !sample.excluded && sample.seconds >= 900 {
@@ -148,7 +130,7 @@ extension HourlyUsage {
                 let half = cursor.timeIntervalSince1970 - start >= 1800 ? 1 : 0
                 let end = min(point.date, Date(timeIntervalSince1970: start + Double(half + 1) * 1800))
                 let active = end.timeIntervalSince(cursor)
-                if !quiet.contains(hour * 2 + half) {
+                if !quiet.window(at: cursor).contains(hour * 2 + half) {
                     let recency = Double(HistoryWindow.weight(age: now.timeIntervalSince(cursor)))
                     coverage += active * weights[hour]
                     exposure += active * weights[hour] * recency
