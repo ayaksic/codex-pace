@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.3.1 — 2026-12-13
+
+- Keep banked expiry and credit labels aligned with their countdowns in the compact History menu.
+
 ## 3.3.0 — 2026-12-13
 
 - Show remaining active hours as a percentage of the full 168-hour week in both Active hours and Adaptive. The pink line and right gauge still use the selected pacing strategy.

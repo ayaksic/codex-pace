@@ -603,8 +603,15 @@ public struct PaceMenuView: View {
             DurationDisplay(fields: $0, omitSecondsWithHours: true)
         }
         return VStack(alignment: .trailing, spacing: 0) {
-            HStack(spacing: 2 * displayScale) {
-                Text(title).foregroundStyle(PaceColors.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 2 * displayScale) {
+                // Prefer a complete single line, but keep long status labels readable.
+                ViewThatFits(in: .horizontal) {
+                    Text(title).fixedSize()
+                    Text(title).font(.system(size: 9 * displayScale)).fixedSize()
+                    Text(title).font(.system(size: 8 * displayScale)).fixedSize()
+                    Text(title)
+                }
+                .foregroundStyle(PaceColors.secondary)
                 Spacer(minLength: 0)
                 if let value {
                     Text(value).fontWeight(.semibold)

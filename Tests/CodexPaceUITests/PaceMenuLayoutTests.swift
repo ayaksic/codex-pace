@@ -752,3 +752,44 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
         }
     }
 }
+
+@Test @MainActor func historyMenuKeepsBankedExpiryOnOneLine() throws {
+    let suite = "HistoryMenu.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let now = Date(timeIntervalSince1970: 1_797_055_600)
+    func height(large: Bool, extra: Int) throws -> CGFloat {
+        let banked = RateLimitResetCredit(id: "fixture", resetType: "codexRateLimits", status: "available",
+            grantedAt: now, expiresAt: now.addingTimeInterval(TimeInterval(12 * 86400 + extra)))
+        let snapshot = PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: 62, durationMinutes: 10080,
+            resetsAt: now.addingTimeInterval(5 * 86400)), fetchedAt: now, creditBalance: "12345",
+            rateLimitResetCredits: RateLimitResetCredits(availableCount: 1, credits: [banked]))
+        let model = PaceViewModel(snapshot: snapshot, now: now, pollingEnabled: false, defaults: defaults)
+        model.applyFreshSnapshot(snapshot, now: now)
+        model.setCreditExpirationNote(try #require(CreditExpirationNote("2026-12-31")))
+        model.historyMode = .adaptive
+        try #require(model.visibleExpirationRows.count == 2)
+        let host = NSHostingView(rootView: PaceMenuView(model: model, isLargeDisplay: .constant(large),
+            initialComparison: .history, fixedHistory: WeeklyUsageHistory(readings: []))
+            .environment(\.colorScheme, .dark).background(Color(white: 0.15)))
+        let size = host.fittingSize
+        if let directory = ProcessInfo.processInfo.environment["CODEX_PACE_RESIZE_RENDER_DIRECTORY"] {
+            let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless,
+                                  backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            try bitmap.representation(using: .png, properties: [:])?.write(to:
+                URL(fileURLWithPath: directory).appendingPathComponent("menu-\(Int(size.width))-\(extra).png"))
+        }
+        return size.height
+    }
+    for large in [false, true] {
+        let short = try height(large: large, extra: 0)
+        let long = try height(large: large, extra: 23 * 3600 + 59 * 60)
+        #expect(abs(long - short) <= 1)
+    }
+}
