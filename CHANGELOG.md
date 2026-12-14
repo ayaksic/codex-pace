@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.5.1 — 2026-12-13
+
+- Recover compressed Codex session history in Workload and History, including archived sessions. Keep account checks and count repeated token counters only once.
+
 ## 3.5.0 — 2026-12-13
 
 - Put Adaptive History first and open History by default even during credit spending. Center view controls and remove explanatory toolbar labels outside History.

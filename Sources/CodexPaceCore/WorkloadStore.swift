@@ -191,7 +191,7 @@ public actor WorkloadStore {
             guard let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil,
                     options: [.skipsHiddenFiles], errorHandler: { _,_ in failed = true; return true })
             else { partial = true; continue }
-            for case let url as URL in files where url.pathExtension == "jsonl" {
+            for case let url as URL in files where SessionLog.accepts(url) {
                 try Task.checkCancellation()
                 do {
                     let cursor = try importFile(url, db: db, owner: owner)
@@ -216,27 +216,17 @@ public actor WorkloadStore {
         }
         let modified = Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1e9
         if state.modified == modified && state.size == info.st_size { return state }
-        if info.st_size <= state.size { state = Cursor() }
-        guard let stream = fopen(url.path, "r") else { throw CocoaError(.fileReadUnknown) }
-        var buffer: UnsafeMutablePointer<CChar>?
-        var capacity = 0
-        defer { free(buffer); fclose(stream) }
-        guard fseeko(stream, state.offset, SEEK_SET) == 0 else { throw CocoaError(.fileReadUnknown) }
+        if info.st_size <= state.size || url.pathExtension == "zst" { state = Cursor() }
         try db.transaction {
-            while state.offset < info.st_size {
-                try Task.checkCancellation()
-                let count = getline(&buffer, &capacity, stream)
-                guard count > 0, let buffer else { throw CocoaError(.fileReadUnknown) }
-                guard buffer[count - 1] == 10 else { break }
-                state.offset += Int64(count)
-                let line = Data(bytesNoCopy: buffer, count: count, deallocator: .none)
+            let offset = try SessionLog.read(url, offset: state.offset, size: info.st_size) { line in
                 // Rollout headers precede potentially very large tool outputs.
                 let head = line.prefix(256)
-                guard Self.markers.contains(where: { head.range(of: $0) != nil }) else { continue }
+                guard Self.markers.contains(where: { head.range(of: $0) != nil }) else { return }
                 do { try Self.read(line, state: &state, db: db, owner: owner) }
                 catch is StoreError { throw StoreError.database }
                 catch { state.incomplete = true }
             }
+            state.offset = offset
             state.size = info.st_size
             state.modified = modified
             let value = String(decoding: try JSONEncoder().encode(state), as: UTF8.self)

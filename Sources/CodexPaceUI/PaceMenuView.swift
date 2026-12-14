@@ -85,7 +85,7 @@ public struct PaceMenuView: View {
                         if let shared = model.combined {
                             updated = shared.weekly
                         } else {
-                            updated = try await reader.load(asOf: model.now)
+                            updated = try await reader.load(asOf: model.now, accountID: model.snapshot?.accountID)
                         }
                         try Task.checkCancellation()
                         let window = model.snapshot?.weeklyWindow

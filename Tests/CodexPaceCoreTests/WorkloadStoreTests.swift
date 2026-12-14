@@ -95,3 +95,71 @@ private struct Fixture {
     let result = try await f.store.refresh(f.snapshot(20))
     #expect(result.partial && result.hours.first?.updates == 1)
 }
+
+private func compressedLog(_ text: String) throws -> Data {
+    let process = Process()
+    let input = Pipe(), output = Pipe()
+    let decoder = try #require(SessionLog.decoder)
+    process.executableURL = decoder
+    process.arguments = ["-qc"]
+    process.standardInput = input
+    process.standardOutput = output
+    try process.run()
+    input.fileHandleForWriting.write(Data(text.utf8))
+    input.fileHandleForWriting.closeFile()
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    try #require(process.terminationStatus == 0)
+    return data
+}
+
+@Test func compressedRolloutsDeduplicateAndReplayFromStart() async throws {
+    let f = try Fixture()
+    defer { try? FileManager.default.removeItem(at: f.root) }
+    let store = f.store
+    let reader = SessionHistoryReader(codexHome: f.root)
+    let path = f.archive.appendingPathComponent("archive.jsonl.zst")
+    let plain = f.header("fixture-owner") + f.event(1)
+    try Data(plain.utf8).write(to: f.log)
+    let archive = try compressedLog(plain + f.event(2) + f.event(2))
+    try archive.write(to: path)
+    try compressedLog(f.header("other") + f.event(4)).write(to: f.live.appendingPathComponent("other.jsonl.zst"))
+    try compressedLog(f.event(5)).write(to: f.live.appendingPathComponent("unknown.jsonl.zst"))
+    let first = try await store.refresh(f.snapshot(20))
+    #expect(!first.partial && first.skipped == 1)
+    #expect(first.hours.first?.updates == 2 && first.hours.first?.tokens == 24)
+    for file in [path, f.log, f.live.appendingPathComponent("other.jsonl.zst"), f.live.appendingPathComponent("unknown.jsonl.zst")] {
+        try FileManager.default.setAttributes([.modificationDate: f.start], ofItemAtPath: file.path)
+    }
+    let weekly = try await reader.load(asOf: f.snapshot(20).fetchedAt)
+    #expect(!weekly.isPartial && weekly.readings.count == 4)
+    try (archive + compressedLog(f.header("fixture-owner") + f.event(3))).write(to: path)
+    try FileManager.default.setAttributes([.modificationDate: f.start], ofItemAtPath: path.path)
+    let again = try await f.store.refresh(f.snapshot(110))
+    #expect(again.hours.first?.updates == 3 && again.hours.first?.tokens == 36)
+    let updated = try await reader.load(asOf: f.snapshot(110).fetchedAt)
+    #expect(updated.readings.count == 5)
+    let own = try await reader.load(asOf: f.snapshot(110).fetchedAt, accountID: "fixture-owner")
+    #expect(own.readings.count == 3)
+    let other = try await reader.load(asOf: f.snapshot(110).fetchedAt, accountID: "other")
+    #expect(other.readings.map(\.date) == [f.start.addingTimeInterval(4)])
+    let last = try await store.refresh(f.snapshot(200))
+    #expect(last.hours.first?.updates == 3)
+}
+
+@Test func brokenArchiveRollsBackAndCanBeRetried() async throws {
+    let f = try Fixture()
+    defer { try? FileManager.default.removeItem(at: f.root) }
+    let path = f.live.appendingPathComponent("broken.jsonl.zst")
+    let archive = try compressedLog(f.header("fixture-owner") + f.event(1))
+    try (archive + Data([0, 1, 2])).write(to: path)
+    let store = f.store
+    try FileManager.default.setAttributes([.modificationDate: f.start], ofItemAtPath: path.path)
+    let broken = try await store.refresh(f.snapshot(20))
+    #expect(broken.partial && broken.hours.isEmpty)
+    let reader = SessionHistoryReader(codexHome: f.root)
+    #expect(try await reader.load(asOf: f.snapshot(20).fetchedAt).isPartial)
+    try archive.write(to: path)
+    let recovered = try await store.refresh(f.snapshot(110))
+    #expect(!recovered.partial && recovered.hours.first?.updates == 1)
+}
