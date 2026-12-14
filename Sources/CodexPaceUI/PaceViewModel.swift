@@ -103,7 +103,7 @@ public final class PaceViewModel: ObservableObject {
 
     public var historyActiveHours: Bool {
         get { historyMode != .all }
-        set { historyMode = newValue ? .active : .all }
+        set { historyMode = newValue ? .adaptive : .all }
     }
 
     var activeForecast: ActiveForecast? { historyForecast(using: nil) }
@@ -111,14 +111,13 @@ public final class PaceViewModel: ObservableObject {
     func historyForecast(using comparison: HistoryComparison?) -> ActiveForecast? {
         guard historyActiveHours, let snapshot, let deadline = plannedStoppingTime else { return nil }
         let window = snapshot.weeklyWindow
-        let profile = historyMode == .adaptive && comparison?.reset == window.resetsAt ? comparison?.profile : nil
+        let profile = comparison?.reset == window.resetsAt ? comparison?.profile : nil
         let hours = ActiveHours(start: min(window.startedAt, snapshot.fetchedAt), deadline: deadline, profile: profile)
         return ActiveForecast(hours: hours, snapshot: snapshot, now: now, fresh: hasCurrentUsageReading,
                               recent: hourlyRates?.recentPerHour,
                               allowsStop: resetCountdownTarget?.kind != .bankedResetExpiry,
                               recentStart: rateHistory?.observationStart,
-                              basis: historyMode == .adaptive
-                                  ? .adaptive(profile == nil ? nil : comparison?.historicalRate) : .recent)
+                              basis: .adaptive(profile == nil ? nil : comparison?.historicalRate))
     }
 
     private static let idlePlanKey = "plannedIdleTime"
@@ -293,16 +292,15 @@ public final class PaceViewModel: ObservableObject {
         self.now = now
         self.defaults = defaults
         self.opensAdaptiveHistory = opensAdaptiveHistory
-        let savedMode = defaults.string(forKey: "historyPaceMode").flatMap(HistoryPaceMode.init(rawValue:))
-            ?? (defaults.bool(forKey: "historyActiveHours") ? .active : .all)
-        // Migrate All hours once, then respect subsequent explicit choices.
-        if opensAdaptiveHistory && !defaults.bool(forKey: "adaptiveHistoryDefaultApplied") {
-            let migrated: HistoryPaceMode = savedMode == .all ? .adaptive : savedMode
-            self.historyMode = migrated
-            defaults.set(migrated.rawValue, forKey: "historyPaceMode")
-            defaults.set(true, forKey: "adaptiveHistoryDefaultApplied")
+        let savedMode = defaults.string(forKey: "historyPaceMode")
+        // A saved two-mode selection takes precedence over the older Boolean.
+        if let savedMode, let mode = HistoryPaceMode(rawValue: savedMode) {
+            self.historyMode = mode
+        } else if savedMode == "active" || defaults.bool(forKey: "historyActiveHours") || opensAdaptiveHistory {
+            self.historyMode = .adaptive
+            defaults.set(HistoryPaceMode.adaptive.rawValue, forKey: "historyPaceMode")
         } else {
-            self.historyMode = savedMode
+            self.historyMode = .all
         }
         self.idlePlan = defaults.data(forKey: Self.idlePlanKey)
             .flatMap { try? JSONDecoder().decode(IdlePlan.self, from: $0) }

@@ -1,20 +1,18 @@
 import Foundation
 
 public enum HistoryPaceMode: String, CaseIterable, Sendable {
-    case adaptive, all, active
+    case adaptive, all
 
     var title: String {
         switch self {
         case .all: "All hours"
-        case .active: "Active hours"
         case .adaptive: "Adaptive"
         }
     }
 
     var next: Self {
         switch self {
-        case .all: .active
-        case .active: .adaptive
+        case .all: .adaptive
         case .adaptive: .all
         }
     }

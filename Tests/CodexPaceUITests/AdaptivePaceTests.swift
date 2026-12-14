@@ -86,7 +86,11 @@ private func profile(_ days: Int = 3) -> HourlyUsage {
     let snapshot = PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: 24, durationMinutes: 10080,
         resetsAt: noon.addingTimeInterval(86400)), fetchedAt: noon)
     let model = PaceViewModel(snapshot: snapshot, now: noon, pollingEnabled: false, defaults: defaults)
-    #expect(model.historyMode == .active)
+    #expect(model.historyMode == .adaptive)
+    #expect(defaults.string(forKey: "historyPaceMode") == "adaptive")
+    model.historyMode = model.historyMode.next
+    #expect(model.historyMode == .all)
+    #expect(PaceViewModel(now: noon, pollingEnabled: false, defaults: defaults).historyMode == .all)
     let original = model.timeRemainingPercentageText
     model.historyMode = model.historyMode.next
     #expect(model.historyMode == .adaptive)
@@ -168,7 +172,9 @@ private func profile(_ days: Int = 3) -> HourlyUsage {
         defaults.set(prior, forKey: "historyPaceMode")
         let model = launch()
         #expect(model.launchComparison() == .history)
-        #expect(model.historyMode == (prior == "active" ? .active : .adaptive))
+        #expect(model.historyMode == (prior == "all" ? .all : .adaptive))
+        #expect(defaults.string(forKey: "historyPaceMode") == model.historyMode.rawValue)
+        #expect(launch().historyMode == model.historyMode)
         model.historyMode = .all
         #expect(launch().historyMode == .all)
     }
@@ -197,11 +203,12 @@ private func profile(_ days: Int = 3) -> HourlyUsage {
     let snapshot = PaceSnapshot(weeklyWindow: window, fetchedAt: noon)
     let model = PaceViewModel(snapshot: snapshot, now: noon, pollingEnabled: false, defaults: defaults)
     #expect(AllowanceGaugeRow(snapshot: snapshot, model: model, scale: 1).summary.contains("100.0000% Week left"))
-    for mode in [HistoryPaceMode.active, .adaptive] {
-        model.historyMode = mode
-        let chart = WeeklyHistoryChart(history: history(), snapshot: snapshot, model: model, scale: 1)
+    model.historyMode = .adaptive
+    for hasHistory in [false, true] {
+        let chart = WeeklyHistoryChart(history: hasHistory ? history() : nil, snapshot: snapshot, model: model, scale: 1)
         let forecast = try #require(chart.forecast)
-        #expect((forecast.hours.adaptive != nil) == (mode == .adaptive))
+        #expect((forecast.hours.adaptive != nil) == hasHistory)
+        #expect(forecast.hours.quiet == .fixed)
         let gauges = AllowanceGaugeRow(snapshot: snapshot, model: model, scale: 1, forecast: forecast)
         #expect(gauges.summary.contains("85.4167% Active time left"))
         #expect(forecast.position == 0)

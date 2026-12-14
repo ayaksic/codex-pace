@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.6.0 — 2026-12-14
+
+- Simplify History pacing to Adaptive and All hours. Saved Active hours selections migrate to Adaptive, which retains the 3:00–6:30 AM Eastern fallback.
+
 ## 3.5.1 — 2026-12-13
 
 - Recover compressed Codex session history in Workload and History, including archived sessions. Keep account checks and count repeated token counters only once.

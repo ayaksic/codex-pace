@@ -472,7 +472,7 @@ public struct PaceMenuView: View {
             ? (quiet.learned ? "Learned from token activity · " : "Default until enough history · ")
             : "Quiet hours by weekday\n"
         let detail = mode == .adaptive ? "\(source)\(quiet.label)\nAdaptive weights hours by past usage."
-            : mode == .active ? "Quiet hours · \(quiet.label)" : "All hours count."
+            : "All hours count."
         let remaining = forecast?.remaining ?? model.activeTimeRemainingSeconds
         let time = Duration.seconds(floor(remaining)).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
         return Menu {

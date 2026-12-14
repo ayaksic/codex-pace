@@ -495,7 +495,7 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
 
 @Test func topMenuOffersEveryAvailableViewInOrder() {
     #expect(PaceComparisonMode.history.menuTitle == "Adaptive History")
-    #expect(HistoryPaceMode.allCases.first == .adaptive)
+    #expect(HistoryPaceMode.allCases == [.adaptive, .all])
     #expect(PaceComparisonMode.available(spending: true) ==
             [.history, .bars, .timeline, .upcomingDates, .creditConsumption, .allowance])
     #expect(PaceComparisonMode.available(spending: false) ==
@@ -718,7 +718,7 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
         WeeklyUsageReading(date: now, remainingPercent: 66, resetsAt: reset)
     ])
 
-    model.historyMode = .active
+    model.historyMode = .adaptive
     let snapshot = try #require(model.snapshot)
     let forecast = try #require(model.historyForecast(using: HistoryComparison(history: history, window: snapshot.weeklyWindow)))
     let gauges = AllowanceGaugeRow(snapshot: snapshot, model: model, scale: 1, forecast: forecast, horizontal: true)

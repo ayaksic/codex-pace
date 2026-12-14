@@ -183,7 +183,7 @@ struct CodexPacePreview {
             usageResetAlert: {},
             bankedResetWarning: { _, _ in }
         )
-        model.historyMode = arguments.contains("--adaptive") ? .adaptive : arguments.contains("--active-hours") ? .active : .all
+        model.historyMode = arguments.contains("--adaptive") ? .adaptive : .all
         if showsGaugeHistory {
             for (age, balance) in [(96.0, "62544.575"), (80.0, "62518.575"), (64.0, "62513.075"),
                                    (48.0, "62507.675"), (32.0, "62507.675")] {
