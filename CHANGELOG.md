@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.7.0 — 2026-12-16
+
+- Hover over a gray quiet-hours band in Adaptive History to see its start and end times in Eastern time, including half hours.
+
 ## 3.6.0 — 2026-12-14
 
 - Simplify History pacing to Adaptive and All hours. Saved Active hours selections migrate to Adaptive, which retains the 3:00–6:30 AM Eastern fallback.

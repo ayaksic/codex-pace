@@ -1,2 +1,2 @@
 // Generated from Version.xcconfig by Scripts/sync-version.py.
-public enum ApplicationVersion { public static let current = "3.6.0" }
+public enum ApplicationVersion { public static let current = "3.7.0" }

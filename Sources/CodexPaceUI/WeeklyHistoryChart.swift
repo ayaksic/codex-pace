@@ -275,6 +275,10 @@ public enum PaceComparisonMode: CaseIterable {
         let start = self.start
         let duration = max(1, end.timeIntervalSince(start))
         let windowStart = snapshot.weeklyWindow.startedAt
+        let breaks = forecast?.hours.breaks ?? []
+        func quietBands(in chart: CGRect) -> [HistoryQuietBand] {
+            breaks.map { HistoryQuietBand($0, chart: chart, start: start, duration: duration) }
+        }
         return VStack(alignment: .leading, spacing: PaceMenuLayout.pairGap * scale) {
             Canvas { context, size in
                 let tickFont = Font.system(size: PaceMenuLayout.historyLabelSize * scale)
@@ -299,10 +303,8 @@ public enum PaceComparisonMode: CaseIterable {
                                  at: point, anchor: anchor)
                 }
                 // Quiet hours are time references across the whole pacing window.
-                for pause in forecast?.hours.breaks ?? [] {
-                    let left = x(pause.start)
-                    let band = CGRect(x: left, y: chart.minY, width: x(pause.end) - left, height: chart.height)
-                    context.fill(Path(band), with: .color(.secondary.opacity(0.14)))
+                for band in quietBands(in: chart) {
+                    context.fill(Path(band.rect), with: .color(.secondary.opacity(0.14)))
                 }
                 if let idlePeriod {
                     let from = max(chart.minX, x(idlePeriod.start))
@@ -398,12 +400,18 @@ public enum PaceComparisonMode: CaseIterable {
                    idealHeight: (75 + axisHeight + topInset) * scale,
                    maxHeight: .infinity)
             .overlay {
-                if !projections.isEmpty {
+                if !projections.isEmpty || !breaks.isEmpty {
                     HistoryHoverLayer { context, size, point in
                         let chart = plotBounds(in: context, size: size, start: start, duration: duration)
                         let tracks = projectionTracks(in: chart, start: start, duration: duration)
                         let hits = HistoryProjectionTrack.hovered(at: point, tracks: tracks, scale: scale)
-                        if !hits.isEmpty { drawHover(hits, at: point, in: chart, context: context) }
+                        var lines = hits.map { $0.description(at: now) }
+                        if let band = quietBands(in: chart).first(where: { $0.rect.contains(point) }) {
+                            lines.append(band.label)
+                        }
+                        if !lines.isEmpty {
+                            drawHover(lines.joined(separator: "\n"), at: point, in: chart, context: context)
+                        }
                     }
                 }
             }
@@ -513,9 +521,8 @@ public enum PaceComparisonMode: CaseIterable {
         }
     }
 
-    private func drawHover(_ projections: [HistoryProjection], at pointer: CGPoint, in chart: CGRect,
+    private func drawHover(_ text: String, at pointer: CGPoint, in chart: CGRect,
                            context: GraphicsContext) {
-        let text = projections.map { $0.description(at: now) }.joined(separator: "\n")
         let label = context.resolve(Text(text).font(.system(size: 10 * scale)).foregroundColor(.primary))
         let size = label.measure(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity))
         let inset = 4 * scale

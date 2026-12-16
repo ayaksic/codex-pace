@@ -57,6 +57,31 @@ struct HistoryProjectionTrack {
     }
 }
 
+struct HistoryQuietBand {
+    let interval: DateInterval
+    let rect: CGRect
+
+    init(_ interval: DateInterval, chart: CGRect, start: Date, duration: TimeInterval) {
+        self.interval = interval
+        func x(_ date: Date) -> CGFloat {
+            chart.minX + date.timeIntervalSince(start) / duration * chart.width
+        }
+        rect = CGRect(x: x(interval.start), y: chart.minY,
+                      width: x(interval.end) - x(interval.start), height: chart.height)
+    }
+
+    var label: String {
+        let calendar = UsagePatterns.eastern
+        func time(_ date: Date) -> String {
+            let hour = calendar.component(.hour, from: date)
+            let minute = calendar.component(.minute, from: date)
+            let minutes = minute == 0 ? "" : String(format: ":%02d", minute)
+            return "\((hour + 11) % 12 + 1)\(minutes)\(hour < 12 ? "A" : "P")"
+        }
+        return "\(time(interval.start))-\(time(interval.end))"
+    }
+}
+
 /// Keep pointer movement independent of the potentially large history canvas.
 struct HistoryHoverLayer: View {
     let draw: (GraphicsContext, CGSize, CGPoint) -> Void
