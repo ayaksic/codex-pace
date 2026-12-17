@@ -35,8 +35,8 @@ resume. The row is hidden when the recent rate can last to the deadline or when
 its timestamp matches **Reset at**. At 0% usage remaining, the pace label says
 **Stopped** until Pace detects Codex credit spending.
 
-When included usage is exhausted and the reported Codex balance drops, Bars, Timeline and Dates switch to
-**Credit Consumption**. History and Allowance stay open. The menu bar shows the remaining Codex credit balance.
+When included usage is exhausted and the reported Codex balance drops, Timeline and Dates switch to
+**Credit Consumption**. History stays open. The menu bar shows the remaining Codex credit balance.
 The 15s dial shows the latest collection period's pace in credits per minute.
 The 1m dial shows credits used in the last recorded minute, and the 10m dial
 shows the rolling credits-per-minute rate. Each dial shows the change from the
@@ -52,19 +52,16 @@ Runway is the time until the balance reaches zero at the corresponding pace.
 It shows seconds below one hour and minutes for longer estimates. Unavailable
 runway values are blank.
 
-Use the menu named for the current view at the top to select **Adaptive History**, **Bars**, **Timeline**, **Dates**, **Credits** (while spending credits) or **Allowance**.
+Use the menu named for the current view at the top to select **Adaptive History**, **Timeline**, **Dates** or **Credits** (while spending credits). In Timeline, use the menu on the left to choose **One bar** or **Two bars**.
 Credit Consumption shows the last ten minutes of balance readings, with the latest on the right.
 Each bar spans the time between two readings. Hover to see the total credits and elapsed time.
 An orange bar shows the combined balance drop across a polling gap.
-When spending stops, an open Credit Consumption chart switches to Allowance Gauges.
+When spending stops, an open Credit Consumption chart switches to History.
 Allowance Gauges show usage left, time left, and the signed percentage-point gap from even pace.
 All three dials run from red on the left to green on the right. Overspending moves the pace needle left.
 The needle moves more near zero and reaches either end at 25 points.
 Week left rolls continuously to four decimal places while visible. With Reduce Motion enabled, it updates once per second. When
-allowance runs out, the pace gauge shows the reset countdown. The weekly step
-chart combines current-window readings from local session logs and recent app
-refreshes. It begins at the first available reading and ends at the latest
-refresh.
+allowance runs out, the pace gauge shows the reset countdown.
 The dashboard and menu default to **Adaptive History**. Selecting it always activates Adaptive pacing. History stays open when credit spending starts, with Credits available from the view menu. Previously saved Active hours selections move to Adaptive. Saved All hours selections stay in place. **Active time left** in Adaptive shows remaining active hours divided by 168. A full week with seven 3½-hour breaks starts at 85.4167%. The countdown rolls to four decimal places and pauses during quiet hours. Reduce Motion updates the number without rolling. This Mac remembers the selection for History only. Shading marks quiet hours across the full pacing window, including mornings that have already passed. The right gauge compares Usage left with the pink chart line, which starts at 100% and follows the selected pacing strategy. Remaining divides the latest balance by the active hours ahead. Runout pauses during quiet hours and Stop until marks where the even-pace line reaches the current balance. The gauge tooltip shows the immediate reduction needed at the measured recent rate. Actual readings, Recent, the reset and other views stay unchanged. Planned idle still cuts off the end of the window, so overlapping hours count only once.
 
 Use the pacing menu to choose **Adaptive** or **All hours**. Adaptive recalculates a daily Eastern quiet window on History refresh. Patterns and the pacing tooltip show the window in use. Planned idle still applies separately.
@@ -81,12 +78,12 @@ The pink **Target** starts at 100% and spends in proportion to those weights. **
 
 History estimates allowance spent per weighted hour over up to 13 weeks, including intervals with unchanged balances. It skips gaps longer than 12 hours, reset crossings, large refills and time after depletion. It prorates changes across quiet periods and requires 24 weighted hours and positive usage. With missing or partial history, Adaptive falls back to a positive recent rate. A zero recent rate then shows an unavailable forecast. Recent always reports measured usage. Forecast details in the History menu explain the basis.
 
-History plots weekly allowance readings from Codex session logs as lines with breaks for gaps longer than 20 minutes. Short flat runs are smoothed for display only.
-The blue line shows the current period. The gray line overlays the previous observed period, aligned by elapsed time from each reported weekly start. Only the previous observed period is used, including when an early reset interrupted it. Ghost shows the prior balance at the same elapsed time when a reading matches or two equal readings bracket it within six hours. A dash indicates an unknown value. The larger blue dot marks the latest app reading. The dashed Even pace line shows how much allowance would remain with steady use.
+History plots weekly allowance readings from Codex session logs as lines with breaks for gaps longer than 20 minutes. Short flat runs are smoothed for display only. History and consumption estimates ignore increases in remaining allowance within a weekly period, including stale readings from resumed sessions or other Macs. A new reset starts a fresh series even if the first reading is below 100%. Raw readings are retained.
+The blue line shows the current period. The gray line overlays the previous observed period, aligned by elapsed time from each reported weekly start. Only the previous observed period is used, including when an early reset interrupted it. Ghost shows the prior balance at the same elapsed time when a reading matches or two equal readings bracket it within six hours. When no balance matches, the Ghost legend is hidden and the gray trace remains visible. The larger blue dot marks the latest app reading. The dashed Even pace line shows how much allowance would remain with steady use.
 It starts at 100% when the current window opens and reaches 0% at the pacing deadline minus planned idle time.
 History extends to the reported or estimated reset. It shades the final idle period before the pacing deadline and labels runout and reset on the date axis. An earlier banked reset expiration is marked separately. The orange dashed projection ends at the orange **Runout** dot. A projected surplus stays blue. The horizontal blue projection shows a pause at the current allowance. A pink-ringed dot marks **Stop until** on the even-pace line.
-Hover over either path for its timestamp and countdown, or the current blue dot for both. Recent and Remaining use a percent sign with a small **h** in place of its lower ring for percent per hour. Recent rounds to a whole number and shows **<1** with that symbol for positive rates below one. Hover over Recent for the more precise rate.
-The separate **Run out at** and **Stop until** rows appear only in Bars and Timeline.
+Hover anywhere in the plot for the time, nearest recorded Current and Ghost balances within each line segment, and the calculated Target. A dash marks missing data. Hover over either projection path for its timestamp and countdown, or the current blue dot for both. Recent and Remaining use a percent sign with a small **h** in place of its lower ring for percent per hour. Recent rounds to a whole number and shows **<1** with that symbol for positive rates below one. Hover over Recent for the more precise rate.
+The separate **Run out at** and **Stop until** rows appear in both Timeline layouts.
 **Patterns → Allowance** shows the allowance estimates. **Patterns → Workload** shows activity on this Mac even after the weekly allowance runs out. In Credits and other views, use **View → Workload**. The heatmap counts distinct Eastern dates with recorded activity in each hour over the last 13 weeks. An hour with one update counts once, just like a busy hour. The daily list shows the 13-week combined window when peer data is present. Choose **This Mac** to see all locally retained dates. Hover over a row for token details. Token totals include cached input and count reasoning only once. Background runs can contribute. No observation means unknown.
 
 **At 0%** counts updates reporting an exhausted weekly window. The account credit change compares the first and last available balances in 13 weeks. It can include adjustments and other devices. Neither measure is converted into allowance points or used by Adaptive.

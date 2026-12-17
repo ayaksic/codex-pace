@@ -1,37 +1,6 @@
 import CodexPaceCore
 import SwiftUI
 
-struct AllowanceDashboard: View {
-    let snapshot: PaceSnapshot
-    let history: WeeklyUsageHistory?
-    @ObservedObject var model: PaceViewModel
-    let scale: CGFloat
-
-    var body: some View {
-        let gauges = AllowanceGaugeRow(snapshot: snapshot, model: model, scale: scale)
-        let chart = AllowanceStepChart(
-            series: AllowanceStepSeries(snapshot: snapshot, history: history, recent: model.recentAllowanceReadings),
-            window: snapshot.weeklyWindow,
-            reset: model.weeklyResetTarget?.date ?? snapshot.weeklyWindow.resetsAt,
-            stoppingTime: model.plannedStoppingTime ?? snapshot.weeklyWindow.resetsAt,
-            scale: scale
-        )
-        VStack(spacing: PaceMenuLayout.creditChartGap * scale) {
-            gauges
-            chart.padding(.horizontal, PaceMenuLayout.barInset * scale)
-            if history?.isPartial == true {
-                Text("Some local readings are unavailable.")
-                    .font(.system(size: 10 * scale))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Allowance gauges")
-        .accessibilityValue("\(gauges.summary). \(chart.accessibilitySummary)"
-                            + (history?.isPartial == true ? " Some local readings are unavailable." : ""))
-    }
-}
-
 struct AllowanceGaugeRow: View {
     let snapshot: PaceSnapshot
     @ObservedObject var model: PaceViewModel

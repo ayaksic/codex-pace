@@ -1,26 +1,27 @@
 import CodexPaceCore
 import SwiftUI
 
-public enum PaceComparisonMode: CaseIterable {
-    case history, bars, timeline, upcomingDates, creditConsumption, allowance
+public enum PaceComparisonMode: CaseIterable, Sendable {
+    case history, bars, timeline, upcomingDates, creditConsumption
 
     var menuTitle: String { self == .history ? "Adaptive History" : title }
 
     var title: String {
         switch self {
-        case .bars: "Bars"
-        case .timeline: "Timeline"
+        case .bars, .timeline: "Timeline"
         case .history: "History"
         case .upcomingDates: "Dates"
         case .creditConsumption: "Credits"
-        case .allowance: "Allowance"
         }
     }
+
+    static let timelineOptions: [Self] = [.timeline, .bars]
+    var barTitle: String { self == .bars ? "Two bars" : "One bar" }
 
     var showsProjectionRows: Bool { self == .bars || self == .timeline }
 
     static func available(spending: Bool) -> [Self] {
-        allCases.filter { $0 != .creditConsumption || spending }
+        allCases.filter { $0 != .bars && ($0 != .creditConsumption || spending) }
     }
 }
 
@@ -400,18 +401,24 @@ public enum PaceComparisonMode: CaseIterable {
                    idealHeight: (75 + axisHeight + topInset) * scale,
                    maxHeight: .infinity)
             .overlay {
-                if !projections.isEmpty || !breaks.isEmpty {
-                    HistoryHoverLayer { context, size, point in
-                        let chart = plotBounds(in: context, size: size, start: start, duration: duration)
-                        let tracks = projectionTracks(in: chart, start: start, duration: duration)
-                        let hits = HistoryProjectionTrack.hovered(at: point, tracks: tracks, scale: scale)
-                        var lines = hits.map { $0.description(at: now) }
-                        if let band = quietBands(in: chart).first(where: { $0.rect.contains(point) }) {
-                            lines.append(band.label)
-                        }
-                        if !lines.isEmpty {
-                            drawHover(lines.joined(separator: "\n"), at: point, in: chart, context: context)
-                        }
+                HistoryHoverLayer { context, size, point in
+                    let chart = plotBounds(in: context, size: size, start: start, duration: duration)
+                    let tracks = projectionTracks(in: chart, start: start, duration: duration)
+                    let hits = HistoryProjectionTrack.hovered(at: point, tracks: tracks, scale: scale)
+                    var lines = [String]()
+                    if chart.contains(point), chart.width > 0 {
+                        let date = start.addingTimeInterval(duration * (point.x - chart.minX) / chart.width)
+                        let dx = date.timeIntervalSince(snapshot.fetchedAt) * chart.width / duration
+                        let dotY = chart.maxY - snapshot.weeklyWindow.usageRemainingPercent / 100 * chart.height
+                        let snap = hypot(dx, point.y - dotY) <= 4 * scale
+                        lines.append(hoverValues(at: snap ? snapshot.fetchedAt : date))
+                    }
+                    lines += hits.map { $0.description(at: now) }
+                    if let band = quietBands(in: chart).first(where: { $0.rect.contains(point) }) {
+                        lines.append(band.label)
+                    }
+                    if !lines.isEmpty {
+                        drawHover(lines.joined(separator: "\n"), at: point, in: chart, context: context)
                     }
                 }
             }
@@ -521,6 +528,15 @@ public enum PaceComparisonMode: CaseIterable {
         }
     }
 
+    func hoverValues(at date: Date) -> String {
+        let current = date == snapshot.fetchedAt ? snapshot.weeklyWindow.usageRemainingPercent
+            : comparison?.recorded(at: date, ghost: false)
+        let ghost = date == snapshot.fetchedAt ? comparison?.ghost(at: date)
+            : comparison?.recorded(at: date, ghost: true)
+        let target = date <= pacingTarget.date ? percent(evenPacePercent(at: date)) : "—"
+        return "\(timestamp(date))\nCurrent \(current.map(percent) ?? "—")   Ghost \(ghost.map(percent) ?? "—")   Target \(target)"
+    }
+
     private func drawHover(_ text: String, at pointer: CGPoint, in chart: CGRect,
                            context: GraphicsContext) {
         let label = context.resolve(Text(text).font(.system(size: 10 * scale)).foregroundColor(.primary))
@@ -550,9 +566,8 @@ public enum PaceComparisonMode: CaseIterable {
         return amount.formatted(.number.precision(.significantDigits(1...3))) + "%"
     }
 
-    private var ghostLabel: String {
-        guard comparison?.previousReset != nil else { return "No ghost" }
-        guard let value = comparison?.ghost(at: snapshot.fetchedAt) else { return "Ghost —" }
+    var ghostLabel: String? {
+        guard let value = comparison?.ghost(at: snapshot.fetchedAt) else { return nil }
         return "Ghost \(Int(value.rounded()))%"
     }
 
@@ -560,7 +575,7 @@ public enum PaceComparisonMode: CaseIterable {
 
     private var legendKeys: some View {
         HStack(spacing: 5 * scale) {
-            legendKey(ghostLabel, symbol: "square.fill", color: PaceColors.secondary)
+            if let ghostLabel { legendKey(ghostLabel, symbol: "square.fill", color: PaceColors.secondary) }
             legendKey("Current \(Int(snapshot.weeklyWindow.usageRemainingPercent.rounded()))%", symbol: "circle.fill", color: PaceColors.usage)
             legendKey("\(targetLabel) \(evenPaceText)", symbol: "line.diagonal", color: PaceColors.time)
         }
@@ -576,7 +591,9 @@ public enum PaceComparisonMode: CaseIterable {
         let points = readings
         let summary = status(hasReadings: !points.isEmpty) ?? "\(points.count) history readings."
         var description = "\(summary) \(Int(snapshot.weeklyWindow.usageRemainingPercent.rounded()))% remaining at the latest refresh."
-        description += " \(ghostLabel) at the same elapsed time in the previous observed period."
+        if let ghostLabel {
+            description += " \(ghostLabel) at the same elapsed time in the previous observed period."
+        }
         if now >= snapshot.weeklyWindow.startedAt {
             description += " \(targetLabel): \(evenPaceText)."
         }
@@ -615,7 +632,7 @@ struct HistoryTrace {
     init(scale: CGFloat) { self.scale = scale }
 
     mutating func append(_ point: CGPoint, at date: Date) {
-        if let lastDate, date.timeIntervalSince(lastDate) > 20 * 60 {
+        if let lastDate, date.timeIntervalSince(lastDate) > HistoryComparison.segmentLimit {
             closeSegment()
         }
         if let last, last.y != point.y {

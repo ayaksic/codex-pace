@@ -641,8 +641,6 @@ public final class PaceViewModel: ObservableObject {
         return meaning + hold + "\n" + paceMetricHelp
     }
 
-    var recentAllowanceReadings: [WeeklyUsageReading] { recentUsage?.weeklyReadings ?? [] }
-
     var hourlyRates: PaceHourlyRates? {
         guard let estimate = paceEstimate else { return nil }
         return PaceHourlyRates(recentPerHour: estimate.percentUsedPerSecond * 3_600,

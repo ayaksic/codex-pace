@@ -154,3 +154,16 @@ private func sample(_ account: String = "fixture", now: Date = instant, session:
     model.settingsSync?.refresh()
     #expect(model.combined == nil && model.hourlyRates == nil)
 }
+
+@Test func mergedHistoryRejectsStalePeerBalanceRegardlessOfWriterOrder() {
+    var local = sample(), peer = sample(session: 2)
+    local.allowance = [[second - 60, 52000, second + 1000], [second, 53000, second + 1000]]
+    peer.allowance = [[second - 30, 46000, second + 1000]]
+    let window = UsageWindow(usedPercent: 53, durationMinutes: 10080, resetsAt: instant + 1000)
+    for writers in [[local, peer], [peer, local]] {
+        let merged = CombinedHistory(local: WorkloadHistory(hours: [], asOf: instant), packets: writers)
+        #expect(merged.weekly.readings.map(\.remainingPercent) == [48, 54, 47])
+        let chart = HistoryComparison(history: merged.weekly, window: window)
+        #expect(chart.points.map(\.remainingPercent) == [48, 47])
+    }
+}

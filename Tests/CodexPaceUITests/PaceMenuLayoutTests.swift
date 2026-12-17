@@ -362,27 +362,6 @@ func nativeHostedContentResizesWhenResetRowsArrive(menuPanel: Bool) throws {
     #expect(scroll.verticalScroller?.isEnabled == true)
 
     #expect(model.allowanceTimeRemainingPercentageText(for: week) == "42.8571%")
-    for viewport in [referenceSize, CGSize(width: referenceSize.width, height: 500),
-                     CGSize(width: 1845, height: 1039)] {
-        let allowance = NSHostingView(rootView: PaceMenuView(model: model, isLargeDisplay: .constant(true),
-            maximumHeight: viewport.height, displayScale: viewport.width / PaceMenuLayout.width,
-            initialComparison: .allowance, fixedHistory: WeeklyUsageHistory(readings: []))
-            .background(Color(nsColor: .windowBackgroundColor))
-            .environment(\.colorScheme, .dark))
-        window.contentView = allowance
-        window.setContentSize(viewport)
-        allowance.layoutSubtreeIfNeeded()
-        let scroll = try #require(findScrollView(in: allowance))
-        let document = try #require(scroll.documentView)
-        #expect(abs(document.frame.height - viewport.height) <= 1)
-        #expect(scroll.verticalScroller?.isEnabled != true)
-        if let directory = ProcessInfo.processInfo.environment["CODEX_PACE_RESIZE_RENDER_DIRECTORY"] {
-            let bitmap = try #require(allowance.bitmapImageRepForCachingDisplay(in: allowance.bounds))
-            allowance.cacheDisplay(in: allowance.bounds, to: bitmap)
-            try bitmap.representation(using: .png, properties: [:])?.write(to:
-                URL(fileURLWithPath: directory).appendingPathComponent("allowance-\(Int(viewport.height)).png"))
-        }
-    }
 }
 
 @Test(arguments: [false, true]) @MainActor
@@ -494,12 +473,14 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
 }
 
 @Test func topMenuOffersEveryAvailableViewInOrder() {
+    #expect(PaceComparisonMode.timelineOptions.map(\.barTitle) == ["One bar", "Two bars"])
+    #expect(PaceComparisonMode.timelineOptions.map(\.title) == ["Timeline", "Timeline"])
     #expect(PaceComparisonMode.history.menuTitle == "Adaptive History")
     #expect(HistoryPaceMode.allCases == [.adaptive, .all])
     #expect(PaceComparisonMode.available(spending: true) ==
-            [.history, .bars, .timeline, .upcomingDates, .creditConsumption, .allowance])
+            [.history, .timeline, .upcomingDates, .creditConsumption])
     #expect(PaceComparisonMode.available(spending: false) ==
-            [.history, .bars, .timeline, .upcomingDates, .allowance])
+            [.history, .timeline, .upcomingDates])
 }
 
 @Test @MainActor func historyLabelsTheFirstMiddleAndLastMidnightTicks() throws {
@@ -750,7 +731,7 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
             let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: bitmap)
             try bitmap.representation(using: .png, properties: [:])?.write(to:
-                URL(fileURLWithPath: directory).appendingPathComponent("screen-\(mode.title).png"))
+                URL(fileURLWithPath: directory).appendingPathComponent("screen-\(mode == .bars ? "Two bars" : mode.title).png"))
         }
     }
 }

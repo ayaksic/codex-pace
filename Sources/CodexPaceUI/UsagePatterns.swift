@@ -2,13 +2,35 @@ import CodexPaceCore
 import Foundation
 
 private extension Array where Element == WeeklyUsageReading {
-    func firstIndex(onOrAfter date: Date, through limit: Int? = nil) -> Int {
-        var lo = 0, hi = limit ?? count
+    func firstIndex(onOrAfter date: Date, from lower: Int = 0, through limit: Int? = nil) -> Int {
+        var lo = lower, hi = limit ?? count
         while lo < hi {
             let mid = (lo + hi) / 2
             if self[mid].date < date { lo = mid + 1 } else { hi = mid }
         }
         return lo
+    }
+}
+
+private extension WeeklyUsageHistory {
+    /// Both local logs and merged packets arrive in time order. A resumed session
+    /// may repeat an old balance. Reject it without manufacturing gap coverage.
+    var acceptedReadings: [WeeklyUsageReading] {
+        var reset = Date.distantPast
+        var low = 100.0
+        return readings.filter { point in
+            guard (0...100).contains(point.remainingPercent), point.date <= point.resetsAt else { return false }
+            // Session timestamps for the same weekly reset can drift by several seconds.
+            let shift = point.resetsAt.timeIntervalSince(reset)
+            guard shift >= -5 else { return false }
+            if shift > 5 {
+                reset = point.resetsAt
+                low = 100
+            }
+            guard point.remainingPercent <= low else { return false }
+            low = point.remainingPercent
+            return true
+        }
     }
 }
 
@@ -23,16 +45,17 @@ struct HistoryComparison: Sendable {
 
     init(history: WeeklyUsageHistory, window: UsageWindow, asOf: Date? = nil, workload: WorkloadHistory? = nil) {
         let cutoff = asOf ?? history.readings.last?.date ?? window.startedAt
-        profile = HourlyUsage(readings: history.readings, asOf: cutoff, quiet: .learn(workload, asOf: cutoff))
+        let readings = history.acceptedReadings
+        profile = HourlyUsage(readings: readings, asOf: cutoff, quiet: .learn(workload, asOf: cutoff))
         historicalRate = history.isPartial ? nil : profile.historicalRate(
-            readings: history.readings, asOf: cutoff)
+            readings: readings, asOf: cutoff)
         reset = window.resetsAt
-        let previous = history.readings.last {
+        let previous = readings.last {
             $0.date < window.startedAt && $0.resetsAt < window.resetsAt.addingTimeInterval(-1)
                 && $0.date < $0.resetsAt && $0.resetsAt.timeIntervalSince($0.date) <= 604801
         }?.resetsAt
         previousReset = previous
-        let alignedReadings: [WeeklyUsageReading] = history.readings.compactMap { reading in
+        let alignedReadings: [WeeklyUsageReading] = readings.compactMap { reading in
             if reading.matches(window: window) {
                 return reading.date >= window.startedAt ? reading : nil
             }
@@ -45,6 +68,21 @@ struct HistoryComparison: Sendable {
         points = alignedReadings
         ghostCount = alignedReadings.prefix { $0.resetsAt == previous }.count
     }
+
+    /// The two aligned series are individually sorted. Use the nearest actual
+    /// observation inside a drawn segment, never a projected balance.
+    func recorded(at date: Date, ghost: Bool) -> Double? {
+        let range = ghost ? 0..<ghostCount : ghostCount..<points.count
+        let i = points.firstIndex(onOrAfter: date, from: range.lowerBound, through: range.upperBound)
+        if i < range.upperBound, points[i].date == date { return points[i].remainingPercent }
+        guard i > range.lowerBound, i < range.upperBound else { return nil }
+        let left = points[i - 1], right = points[i]
+        guard right.date.timeIntervalSince(left.date) <= Self.segmentLimit else { return nil }
+        return date.timeIntervalSince(left.date) <= right.date.timeIntervalSince(date)
+            ? left.remainingPercent : right.remainingPercent
+    }
+
+    static let segmentLimit: TimeInterval = 20 * 60
 
     /// Never interpolate through a gap. Equal bracketing observations allow an approximate match.
     func ghost(at date: Date) -> Double? {
@@ -86,7 +124,7 @@ struct UsagePatterns {
     init(history: WeeklyUsageHistory, snapshot: PaceSnapshot, deadline: Date, hours: ActiveHours?, cached: HourlyUsage? = nil) {
         let now = snapshot.fetchedAt
         let calendar = Self.eastern
-        let readings = history.readings
+        let readings = history.acceptedReadings
         let hourly = cached ?? HourlyUsage(readings: readings, asOf: now)
         profile = hourly
         partial = history.isPartial

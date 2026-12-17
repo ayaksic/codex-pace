@@ -127,7 +127,8 @@ private func observedHour(_ values: [Double], start: Date = evening, span: Doubl
         for day in 0..<3 {
             for hour in 0..<count where hour != 1 || day < 2 {
                 let start = evening.addingTimeInterval(Double(hour * 3600 - day * 86400))
-                let level = Double(80 - hour * 4)
+                // Keep the same weekly reset and spend 12 points per observed day.
+                let level = Double(56 + day * 12 - hour * 4)
                 readings += observedHour([level, level - 1, level - 2, level - 3], start: start)
             }
         }
@@ -160,4 +161,74 @@ private func observedHour(_ values: [Double], start: Date = evening, span: Doubl
     #expect(short.span == 3)
     #expect(short.projected == nil)
     #expect(WorkloadOutlook(snapshot: snapshot, deadline: now, hours: nil, rate: nil) == nil)
+}
+
+@Test func historyRejectsResumedBalancesAcrossBothTracesAndKeepsRealResets() {
+    let previous = window.startedAt
+    var rows = [WeeklyUsageReading]()
+    for reset in [previous, window.resetsAt] {
+        let start = reset - 604800
+        for (index, value) in [99, 58, 63, 58, 48, 54, 48, 100, 47].enumerated() {
+            rows.append(.init(date: start + Double(index * 60), remainingPercent: Double(value),
+                              resetsAt: index == 2 ? reset + 1 : reset))
+        }
+    }
+    let raw = WeeklyUsageHistory(readings: rows)
+    let comparison = HistoryComparison(history: raw, window: window)
+    let accepted: [Double] = [99, 58, 58, 48, 48, 47]
+    #expect(comparison.points.map(\.remainingPercent) == accepted + accepted)
+    #expect(comparison.ghost(at: window.startedAt + 300) == 48)
+    #expect(raw.readings == rows)
+    let rollover = WeeklyUsageReading(date: window.resetsAt, remainingPercent: 100,
+                                      resetsAt: window.resetsAt + 604800)
+    let next = UsageWindow(usedPercent: 0, durationMinutes: 10080, resetsAt: rollover.resetsAt)
+    let after = HistoryComparison(history: WeeklyUsageHistory(readings: rows + [rollover]), window: next)
+    #expect(after.points.last == rollover)
+}
+
+@Test func staleReadingsDoNotChangeHourlyThreeHourOrAdaptiveConsumption() throws {
+    let points = (0...192).map { i in
+        WeeklyUsageReading(date: anchor - Double(192-i) * 900, remainingPercent: 96 - Double(i) / 4,
+                           resetsAt: anchor + 86400)
+    }
+    var noisy = points
+    for i in [189, 151] {
+        noisy.insert(.init(date: points[i].date + 5, remainingPercent: points[i].remainingPercent + 6,
+                           resetsAt: points[i].resetsAt), at: i + 1)
+    }
+    let w = UsageWindow(usedPercent: 52, durationMinutes: 10080, resetsAt: anchor + 86400)
+    let clean = HistoryComparison(history: WeeklyUsageHistory(readings: points), window: w)
+    let history = WeeklyUsageHistory(readings: noisy)
+    let filtered = HistoryComparison(history: history, window: w)
+    #expect(filtered.points == points)
+    #expect(filtered.profile.hours.map(\.rate) == clean.profile.hours.map(\.rate))
+    let rate = try #require(clean.historicalRate)
+    #expect(filtered.historicalRate == rate)
+    let report = UsagePatterns(history: history, snapshot: PaceSnapshot(weeklyWindow: w, fetchedAt: anchor),
+                               deadline: w.resetsAt, hours: nil)
+    #expect(report.recent == 3)
+}
+
+@Test @MainActor func historyHoverAndLegendDistinguishRecordedValuesFromGaps() throws {
+    let suite = "HistoryHover.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let snapshot = PaceSnapshot(weeklyWindow: window, fetchedAt: anchor)
+    let model = PaceViewModel(snapshot: snapshot, now: anchor, pollingEnabled: false, defaults: defaults)
+    model.historyMode = .all
+    func chart(_ matched: Bool) -> WeeklyHistoryChart {
+        var rows = [WeeklyUsageReading(date: anchor - 604800 - 3600, remainingPercent: 60, resetsAt: window.startedAt)]
+        if matched { rows.append(.init(date: anchor - 604800, remainingPercent: 58, resetsAt: window.startedAt)) }
+        rows.append(.init(date: anchor - 3600, remainingPercent: 82, resetsAt: window.resetsAt))
+        return WeeklyHistoryChart(history: WeeklyUsageHistory(readings: rows), snapshot: snapshot, model: model, scale: 1)
+    }
+    let gap = chart(false)
+    #expect(gap.ghostLabel == nil)
+    #expect(!gap.accessibilitySummary.contains("Ghost"))
+    #expect(gap.hoverValues(at: anchor - 3600).contains("Current 82%   Ghost 60%   Target 89.73%"))
+    #expect(gap.hoverValues(at: anchor - 1800).contains("Current —   Ghost —"))
+    #expect(gap.hoverValues(at: anchor + 600).contains("Current —"))
+    let matched = chart(true)
+    #expect(matched.ghostLabel == "Ghost 58%")
+    #expect(matched.hoverValues(at: anchor).contains("Current 76%   Ghost 58%"))
 }

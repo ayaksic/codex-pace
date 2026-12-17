@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.8.0 — 2026-12-17
+
+- Ignore stale increases in Current, Ghost and historical consumption within each weekly period. Keep the raw readings and recognize resets even when the first new balance is below 100%.
+- Show Current, Ghost and Target on chart hover. Hide the Ghost legend when there is no matching balance and keep the previous period’s line.
+- Combine both Timeline layouts under One bar and Two bars. Remove the standalone Allowance view and return to History when credit spending ends.
+- Place History between the pacing menu and Patterns. Keep header icons aligned across views.
+
 ## 3.7.0 — 2026-12-16
 
 - Hover over a gray quiet-hours band in Adaptive History to see its start and end times in Eastern time, including half hours.

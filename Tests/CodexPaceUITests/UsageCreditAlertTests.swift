@@ -286,24 +286,24 @@ private func creditReading(
         settle()
     }
 
-    let allowanceHeight = referenceHeight(.allowance)
-    #expect(allowanceHeight != creditChartHeight)
-    #expect(allowanceHeight != creditBarsHeight)
+    let historyHeight = referenceHeight(.history)
+    #expect(historyHeight != creditChartHeight)
+    #expect(historyHeight != creditBarsHeight)
     try click(atDepth: 135) // Credit chart
     #expect(host.fittingSize.height == creditChartHeight)
 
     // Start each explicit selection in the same panel to test subsequent spending updates.
-    host.rootView = content(.allowance)
+    host.rootView = content(.history)
     settle()
-    #expect(host.fittingSize.height == allowanceHeight)
+    #expect(host.fittingSize.height == historyHeight)
     record("98", 30)
-    #expect(host.fittingSize.height == allowanceHeight)
+    #expect(host.fittingSize.height == historyHeight)
 
-    try click(atDepth: 70) // Allowance gauge panel
-    #expect(host.fittingSize.height == allowanceHeight)
+    try click(atDepth: 70) // History gauge panel
+    #expect(host.fittingSize.height == historyHeight)
     host.rootView = content(.bars)
     settle()
-    try click(atDepth: 135) // Bars
+    try click(atDepth: 135) // Two bars
     #expect(host.fittingSize.height == creditBarsHeight)
     record("97", 45)
     #expect(host.fittingSize.height == creditBarsHeight)
@@ -312,8 +312,8 @@ private func creditReading(
     #expect(host.fittingSize.height == creditChartHeight)
     record("120", 90)
     #expect(model.creditsPerSecond == nil)
-    #expect(host.fittingSize.height == referenceHeight(.allowance))
-    #expect(referenceHeight(.creditConsumption) == referenceHeight(.allowance))
+    #expect(host.fittingSize.height == referenceHeight(.history))
+    #expect(referenceHeight(.creditConsumption) == referenceHeight(.history))
 }
 
 @Test func creditComparisonUsesTheDisplayedPrecision() {
