@@ -163,19 +163,20 @@ public enum PaceComparisonMode: CaseIterable, Sendable {
     }
 
     private func summaryRow(size: CGFloat) -> some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 7 * scale) {
             legendKeys.fixedSize()
-            Spacer(minLength: 7 * scale)
-            projectionSummary(size: size).fixedSize()
+            projectionSummary(size: size)
         }
     }
 
     private func projectionSummary(size: CGFloat) -> some View {
-        HStack(spacing: 12 * scale) {
+        HStack(spacing: 7 * scale) {
             Text(outcome).foregroundStyle(runoutAt == nil ? Color.primary : runoutColor)
+                .fixedSize()
+                .frame(maxWidth: .infinity, alignment: runoutAt == nil ? .trailing : .center)
             if let stopUntil {
                 let duration = Duration.seconds(max(0, stopUntil.timeIntervalSince(now))).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
-                Text("Pause \(duration)").foregroundStyle(PaceColors.secondary)
+                Text("Pause \(duration)").foregroundStyle(PaceColors.secondary).fixedSize()
                     .help("Pause until \(timestamp(stopUntil)) to return to target")
             }
         }
@@ -241,7 +242,7 @@ public enum PaceComparisonMode: CaseIterable, Sendable {
         let plan = outlook
         return VStack(spacing: 3 * scale) {
             metric("Recent", hourlyRates?.recentPercent, hourly: true)
-            metric("Next 1h budget", plan.map { percent($0.next) })
+            metric("1h budget", plan.map { percent($0.next) })
             if let plan, plan.span > 0 {
                 metric("\(plan.span)h budget", percent(plan.budget))
                 metric("\(plan.span)h forecast", plan.projected.map(percent),
@@ -606,7 +607,7 @@ public enum PaceComparisonMode: CaseIterable, Sendable {
         }
         if let hourlyRates {
             if forecast?.hours.adaptive != nil {
-                description += " Adaptive. Recent: \(hourlyRates.recentPercent)/hour. Next hour budget: \(nextBudgetText)."
+                description += " Adaptive. Recent: \(hourlyRates.recentPercent)/hour. 1h budget: \(nextBudgetText)."
             } else { description += " " + hourlyRates.summary }
         }
         description += " " + outcome + "."

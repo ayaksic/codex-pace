@@ -4,7 +4,7 @@ struct BuildDetailsView: View {
     @ObservedObject var model: PaceViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("Codex Pace \(model.appBuildInfo.version)")
                 .font(.system(size: 14, weight: .medium))
             Text("Build \(model.appBuildInfo.build) · \(model.appBuildInfo.shortRevision)")
@@ -33,8 +33,9 @@ struct BuildDetailsView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(.system(size: 12))
-        .frame(idealWidth: 208, maxWidth: 240, alignment: .leading)
-        .padding(16)
+        .frame(width: 208, alignment: .leading)
+        .padding(12)
+        .fixedSize()
     }
 }
 

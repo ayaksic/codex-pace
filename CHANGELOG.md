@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.8.1 — 2026-12-17
+
+- Size the build and update popover to fit its contents, including longer sync messages.
+- Center Runout between the History legend and Pause, with or without Ghost. Shorten the hourly budget label to “1h budget”.
+
 ## 3.8.0 — 2026-12-17
 
 - Ignore stale increases in Current, Ghost and historical consumption within each weekly period. Keep the raw readings and recognize resets even when the first new balance is below 100%.

@@ -336,7 +336,7 @@ struct ActiveForecast {
         let reduction = rates.recentPerHour > rates.remainingPerHour
             ? "Slow down (\(Int(ceil(100 * (1 - rates.remainingPerHour / rates.recentPerHour))))%)\n" : ""
         if let nextHourBudget {
-            return reduction + "Recent usage: \(rates.recentPercent)/hour\nNext hour budget: \(nextHourBudget.formatted(.number.precision(.fractionLength(0...3))))%"
+            return reduction + "Recent usage: \(rates.recentPercent)/hour\n1h budget: \(nextHourBudget.formatted(.number.precision(.fractionLength(0...3))))%"
         }
         return reduction + rates.summary
     }

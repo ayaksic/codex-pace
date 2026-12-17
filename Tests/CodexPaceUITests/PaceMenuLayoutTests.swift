@@ -646,6 +646,21 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
                 }
             }
             #expect(Set(legendRows).intersection(runoutRows).count >= 4)
+            // Compare the two visible gaps around Runout, allowing for glyph bearings.
+            let ink = try (13...452).filter { x in
+                try (88...102).contains { y in try color(x, y).brightnessComponent > 0.55 }
+            }
+            let orange = try ink.filter { x in
+                try runoutRows.contains { y in
+                    let c = try color(x, y)
+                    return c.redComponent - c.blueComponent > 0.5
+                }
+            }
+            let first = try #require(orange.first)
+            let last = try #require(orange.last)
+            let legendEnd = try #require(ink.last { $0 < first - 3 })
+            let pauseStart = try #require(ink.first { $0 > last + 3 })
+            #expect(abs((first - legendEnd) - (pauseStart - last)) <= 3)
             // The reset line extends past the old plot edge at x = 286.
             let resetLine = try (300...310).contains { x in
                 try (120...220).allSatisfy { y in try color(x, y).brightnessComponent > 0.35 }
@@ -775,4 +790,22 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
         let long = try height(large: large, extra: 23 * 3600 + 59 * 60)
         #expect(abs(long - short) <= 1)
     }
+}
+
+@Test @MainActor func buildDetailsFitContentEvenWithTallWindowProposal() throws {
+    let suite = "BuildDetailsLayout.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let model = PaceViewModel(now: Date(), pollingEnabled: false, defaults: defaults)
+    func size(_ message: String) throws -> CGSize {
+        model.syncStatus = message
+        let renderer = ImageRenderer(content: BuildDetailsView(model: model))
+        renderer.proposedSize = ProposedViewSize(width: 466, height: 543)
+        return try #require(renderer.nsImage).size
+    }
+    let normal = try size("iCloud settings sync enabled")
+    let wrapped = try size(String(repeating: "Long status message. ", count: 6))
+    #expect(normal.height < 180)
+    #expect(wrapped.width == normal.width)
+    #expect(wrapped.height > normal.height)
 }

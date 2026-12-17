@@ -800,7 +800,11 @@ public struct PaceMenuView: View {
                 + "\(model.appBuildInfo.shortRevision), \(model.appUpdateStatusText). Show build details."
         )
         .popover(isPresented: presentsBuildDetails ? $isShowingBuildDetails : .constant(false)) {
-            BuildDetailsView(model: model)
+            if #available(macOS 15, *) {
+                BuildDetailsView(model: model).presentationSizing(.fitted)
+            } else {
+                BuildDetailsView(model: model)
+            }
         }
     }
 
