@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.9.0 — 2026-12-17
+
+- Switch between History and Timeline with one centered button. Keep the selected pacing mode and Timeline layout when switching views.
+- Choose One bar, Two bars or Dates from the Timeline layout menu. Credits appears fourth while spending credits.
+- Open Workload beside Timeline and Forecast details from the History pacing menu. Use the status icon for build details in either view.
+- Add screenshots and a worked pacing example to the README. Move detailed calculations, alerts and sync setup to the [user guide](docs/guide.md).
+
 ## 3.8.1 — 2026-12-17
 
 - Size the build and update popover to fit its contents, including longer sync messages.

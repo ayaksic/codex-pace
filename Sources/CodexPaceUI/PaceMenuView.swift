@@ -15,8 +15,8 @@ public struct PaceMenuView: View {
     @State private var isShowingBuildDetails = false
     @State private var isShowingResetEditor = false
     @State private var isShowingIdleEditor = false
-    @State private var comparisonMode: PaceComparisonMode
-    @State private var timelineMode: PaceComparisonMode
+    @State private var navigation: PaceNavigation
+    private var comparisonMode: PaceComparisonMode { navigation.current }
     @State private var showsWorkload = false
     @State private var history: WeeklyUsageHistory?
     @State private var comparison: HistoryComparison?
@@ -41,8 +41,7 @@ public struct PaceMenuView: View {
         self.model = model
         self._isLargeDisplay = isLargeDisplay ?? .constant(false)
         let initialMode = initialComparison ?? model.launchComparison(timeline: showsWeeklyTimelineInitially)
-        self._timelineMode = State(initialValue: initialMode == .bars ? .bars : .timeline)
-        self._comparisonMode = State(initialValue: initialMode == .creditConsumption && model.creditsPerSecond == nil ? .history : initialMode)
+        self._navigation = State(initialValue: PaceNavigation(initial: initialMode, spending: model.creditsPerSecond != nil))
         self._history = State(initialValue: fixedHistory)
         if let fixedHistory, let window = model.snapshot?.weeklyWindow {
             self._comparison = State(initialValue: HistoryComparison(history: fixedHistory, window: window, asOf: model.snapshot?.fetchedAt, workload: model.pacingWorkload))
@@ -69,11 +68,7 @@ public struct PaceMenuView: View {
                 }
             }
             .onChange(of: model.creditsPerSecond != nil) { spending in
-                if spending && comparisonMode != .history {
-                    comparisonMode = .creditConsumption
-                } else if !spending && comparisonMode == .creditConsumption {
-                    comparisonMode = .history
-                }
+                navigation.spendingChanged(spending)
             }
             .task(id: HistoryRequest(mode: comparisonMode, reset: model.snapshot?.weeklyWindow.resetsAt,
                                      account: model.snapshot?.accountID, revision: model.combinedRevision)) {
@@ -251,6 +246,7 @@ public struct PaceMenuView: View {
 
     private func header(presentsBuildDetails: Bool) -> some View {
         let gap = 5 * displayScale
+        let layoutWidth: CGFloat = 76
         return HStack(spacing: gap) {
             HStack(spacing: gap) {
                 Button {
@@ -293,37 +289,37 @@ public struct PaceMenuView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 10 * displayScale) {
-                if comparisonMode == .history { historyHoursControl }
-                if comparisonMode.showsProjectionRows { timelineControl }
-                if model.snapshot != nil {
-                    Menu {
-                        ForEach(PaceComparisonMode.available(spending: model.creditsPerSecond != nil), id: \.self) { choice in
-                            Button(choice.menuTitle) {
-                                if choice == .history { model.historyMode = .adaptive }
-                                comparisonMode = choice == .timeline ? timelineMode : choice
-                            }
-                        }
-                        Divider()
-                        if comparisonMode == .history {
-                            Button("Forecast details") { showsForecast = true }
-                        } else {
-                            Button("Workload…") { showsWorkload = true }
-                        }
-                    } label: {
-                        menuTitle(comparisonMode.title)
-                    }
-                    .menuStyle(.button)
-                    .buttonStyle(.plain)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .accessibilityLabel("View, \(comparisonMode.title)")
-                    .popover(isPresented: presentsBuildDetails ? $showsWorkload : .constant(false)) {
-                        WorkloadPanel(model: model)
-                            .font(.callout).frame(width: 410, alignment: .leading).padding(16)
-                            .onExitCommand { showsWorkload = false }
-                    }
+                Group {
+                    if comparisonMode == .history { historyHoursControl }
+                    else { timelineControl }
                 }
-                if comparisonMode == .history {
+                .frame(width: layoutWidth * displayScale, alignment: .trailing)
+                if model.snapshot != nil {
+                    Button { navigation.toggle() } label: {
+                        HStack(spacing: 3 * displayScale) {
+                            Text(navigation.title)
+                            Image(systemName: "arrow.left.arrow.right").imageScale(.small)
+                        }
+                        .font(.system(size: 11 * displayScale, weight: .medium))
+                        .frame(width: 68 * displayScale, height: 15 * displayScale)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(navigation.action)
+                    .accessibilityLabel(navigation.action)
+                }
+                if comparisonMode != .history {
+                    Button("Workload") { showsWorkload.toggle() }
+                        .font(.system(size: 11 * displayScale, weight: .medium))
+                        .buttonStyle(.plain)
+                        .frame(width: layoutWidth * displayScale, alignment: .leading)
+                        .help("Token activity and usage history")
+                        .popover(isPresented: presentsBuildDetails ? $showsWorkload : .constant(false)) {
+                            WorkloadPanel(model: model)
+                                .font(.callout).frame(width: 410, alignment: .leading).padding(16)
+                                .onExitCommand { showsWorkload = false }
+                        }
+                } else {
                     HStack(spacing: 10 * displayScale) {
                         Button { showsPatterns.toggle() } label: {
                             Text("Patterns").fixedSize()
@@ -332,6 +328,7 @@ public struct PaceMenuView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .frame(width: layoutWidth * displayScale, alignment: .leading)
                         .focused($patternsFocused)
                         .onChange(of: showsPatterns) { open in
                             if !open && presentsBuildDetails { patternsFocused = true }
@@ -463,14 +460,11 @@ public struct PaceMenuView: View {
 
     private var timelineControl: some View {
         Menu {
-            ForEach(PaceComparisonMode.timelineOptions, id: \.self) { choice in
-                Button(choice.barTitle) {
-                    timelineMode = choice
-                    comparisonMode = choice
-                }
+            ForEach(PaceComparisonMode.timelineOptions(spending: model.creditsPerSecond != nil), id: \.self) { choice in
+                Button(choice.title) { navigation.select(choice) }
             }
         } label: {
-            menuTitle(timelineMode.barTitle)
+            menuTitle(comparisonMode.title)
                 .padding(.horizontal, 5 * displayScale)
                 .background(Color.primary.opacity(0.07), in: Capsule())
         }
@@ -478,7 +472,7 @@ public struct PaceMenuView: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .accessibilityLabel("Timeline layout, \(timelineMode.barTitle)")
+        .accessibilityLabel("Timeline layout, \(comparisonMode.title)")
     }
 
     private var historyHoursControl: some View {
@@ -497,6 +491,8 @@ public struct PaceMenuView: View {
             ForEach(HistoryPaceMode.allCases, id: \.self) { choice in
                 Button(choice.title) { model.historyMode = choice }
             }
+            Divider()
+            Button("Forecast details") { showsForecast = true }
         } label: {
             menuTitle(mode.title)
                 .padding(.horizontal, 5 * displayScale)
@@ -787,7 +783,6 @@ public struct PaceMenuView: View {
             HStack(spacing: 8 * displayScale) {
                 Image(systemName: appUpdateStatusSymbol)
                     .foregroundStyle(model.appUpdateStatus.color)
-                if comparisonMode != .history { Text(model.appBuildInfo.version) }
             }
             .font(Font.system(size: 11 * displayScale))
             .foregroundStyle(PaceColors.secondary)

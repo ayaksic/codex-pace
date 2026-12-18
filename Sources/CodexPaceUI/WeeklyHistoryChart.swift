@@ -4,24 +4,53 @@ import SwiftUI
 public enum PaceComparisonMode: CaseIterable, Sendable {
     case history, bars, timeline, upcomingDates, creditConsumption
 
-    var menuTitle: String { self == .history ? "Adaptive History" : title }
-
     var title: String {
         switch self {
-        case .bars, .timeline: "Timeline"
         case .history: "History"
+        case .timeline: "One bar"
+        case .bars: "Two bars"
         case .upcomingDates: "Dates"
         case .creditConsumption: "Credits"
         }
     }
 
-    static let timelineOptions: [Self] = [.timeline, .bars]
-    var barTitle: String { self == .bars ? "Two bars" : "One bar" }
+    static func timelineOptions(spending: Bool) -> [Self] {
+        var options: [Self] = [.timeline, .bars, .upcomingDates]
+        if spending { options.append(.creditConsumption) }
+        return options
+    }
 
     var showsProjectionRows: Bool { self == .bars || self == .timeline }
+}
 
-    static func available(spending: Bool) -> [Self] {
-        allCases.filter { $0 != .bars && ($0 != .creditConsumption || spending) }
+struct PaceNavigation {
+    private(set) var current: PaceComparisonMode
+    private var layout: PaceComparisonMode
+
+    init(initial: PaceComparisonMode, spending: Bool) {
+        current = initial == .creditConsumption && !spending ? .history : initial
+        layout = current == .history ? .timeline : current
+    }
+
+    var title: String { current == .history ? "History" : "Timeline" }
+    var action: String { current == .history ? "Switch to Timeline" : "Switch to History" }
+
+    mutating func toggle() {
+        current = current == .history ? layout : .history
+    }
+
+    mutating func select(_ choice: PaceComparisonMode) {
+        layout = choice
+        current = choice
+    }
+
+    mutating func spendingChanged(_ spending: Bool) {
+        if spending && current != .history {
+            current = .creditConsumption
+        } else if !spending {
+            if current == .creditConsumption { current = .history }
+            if layout == .creditConsumption { layout = .timeline }
+        }
     }
 }
 

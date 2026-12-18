@@ -472,15 +472,40 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     }
 }
 
-@Test func topMenuOffersEveryAvailableViewInOrder() {
-    #expect(PaceComparisonMode.timelineOptions.map(\.barTitle) == ["One bar", "Two bars"])
-    #expect(PaceComparisonMode.timelineOptions.map(\.title) == ["Timeline", "Timeline"])
-    #expect(PaceComparisonMode.history.menuTitle == "Adaptive History")
+@Test func timelineLayoutsAndHistoryRoundTrip() {
+    let layouts = PaceComparisonMode.timelineOptions(spending: false)
+    #expect(layouts.map(\.title) == ["One bar", "Two bars", "Dates"])
+    #expect(PaceComparisonMode.timelineOptions(spending: true) == layouts + [.creditConsumption])
     #expect(HistoryPaceMode.allCases == [.adaptive, .all])
-    #expect(PaceComparisonMode.available(spending: true) ==
-            [.history, .timeline, .upcomingDates, .creditConsumption])
-    #expect(PaceComparisonMode.available(spending: false) ==
-            [.history, .timeline, .upcomingDates])
+    var navigation = PaceNavigation(initial: .history, spending: false)
+    #expect(navigation.title == "History")
+    navigation.toggle()
+    #expect(navigation.current == .timeline)
+    for layout in layouts {
+        navigation.select(layout)
+        #expect(navigation.title == "Timeline")
+        navigation.toggle()
+        #expect(navigation.current == .history)
+        navigation.toggle()
+        #expect(navigation.current == layout)
+    }
+}
+
+@Test func creditTransitionsKeepTimelineReachable() {
+    var navigation = PaceNavigation(initial: .upcomingDates, spending: false)
+    navigation.spendingChanged(true)
+    #expect(navigation.current == .creditConsumption)
+    navigation.spendingChanged(false)
+    #expect(navigation.current == .history)
+    navigation.spendingChanged(true)
+    #expect(navigation.current == .history)
+    navigation.toggle()
+    #expect(navigation.current == .upcomingDates)
+    navigation.select(.creditConsumption)
+    navigation.toggle()
+    navigation.spendingChanged(false)
+    navigation.toggle()
+    #expect(navigation.current == .timeline)
 }
 
 @Test @MainActor func historyLabelsTheFirstMiddleAndLastMidnightTicks() throws {
@@ -626,11 +651,11 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
                     $0.greenComponent - $0.redComponent > 0.2 })
             }
             // History, pacing mode and Patterns all grow with the window.
-            for range in [147...188, 210...248, 280...310] {
+            for range in [129...170, 210...248, 280...310] {
                 let rows = try (6...22).filter { y in
                     try range.contains { x in try color(x, y).brightnessComponent > 0.65 }
                 }
-                #expect(rows.count >= 7)
+                #expect(rows.count >= 7, "Header range \(range), \(mode), \(size), rows \(rows)")
             }
             // Legend and runout share the strip above the expanded plot.
             let legendRows = try (88...102).filter { y in
