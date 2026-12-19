@@ -50,8 +50,12 @@ struct HistoryComparison: Sendable {
         historicalRate = history.isPartial ? nil : profile.historicalRate(
             readings: readings, asOf: cutoff)
         reset = window.resetsAt
+        // At rollover the reported deadline can advance across the first
+        // couple of polls. Exclude those provisional deadlines from ghost
+        // selection without widening the match for actual balance readings.
+        let previousCutoff = window.resetsAt.addingTimeInterval(-2 * 60)
         let previous = readings.last {
-            $0.date < window.startedAt && $0.resetsAt < window.resetsAt.addingTimeInterval(-1)
+            $0.date < window.startedAt && $0.resetsAt < previousCutoff
                 && $0.date < $0.resetsAt && $0.resetsAt.timeIntervalSince($0.date) <= 604801
         }?.resetsAt
         previousReset = previous

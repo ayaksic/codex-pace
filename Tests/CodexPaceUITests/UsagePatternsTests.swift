@@ -232,3 +232,28 @@ private func observedHour(_ values: [Double], start: Date = evening, span: Doubl
     #expect(matched.ghostLabel == "Ghost 58%")
     #expect(matched.hoverValues(at: anchor).contains("Current 76%   Ghost 58%"))
 }
+
+@Test func ghostSkipsProvisionalResetsDuringEarlyRollover() {
+    let start = window.startedAt
+    let previous = start + 176410
+    let priorStart = previous - 604800
+    let prior = [
+        WeeklyUsageReading(date: priorStart + 40, remainingPercent: 100, resetsAt: previous),
+        WeeklyUsageReading(date: priorStart + 120, remainingPercent: 100, resetsAt: previous),
+        WeeklyUsageReading(date: start - 26, remainingPercent: 1, resetsAt: previous)
+    ]
+    // Session readings straddling the Dec 19 reset, relative to the settled start.
+    let rollover = [
+        WeeklyUsageReading(date: start - 6, remainingPercent: 100, resetsAt: window.resetsAt - 9),
+        WeeklyUsageReading(date: start - 5, remainingPercent: 1, resetsAt: previous),
+        WeeklyUsageReading(date: start, remainingPercent: 100, resetsAt: window.resetsAt - 5),
+        WeeklyUsageReading(date: start + 117, remainingPercent: 100, resetsAt: window.resetsAt)
+    ]
+    let chart = HistoryComparison(history: WeeklyUsageHistory(readings: prior + rollover), window: window)
+    #expect(chart.previousReset == previous)
+    #expect(chart.ghost(at: start + 49) == 100)
+    #expect(chart.points.count == 4)
+    #expect(chart.points.last == rollover.last)
+    let firstWeek = HistoryComparison(history: WeeklyUsageHistory(readings: rollover), window: window)
+    #expect(firstWeek.previousReset == nil)
+}

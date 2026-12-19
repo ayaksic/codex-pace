@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.9.1 — 2026-12-19
+
+- Keep the previous week’s Ghost line visible when the reported reset time shifts by a few seconds during rollover.
+
 ## 3.9.0 — 2026-12-17
 
 - Switch between History and Timeline with one centered button. Keep the selected pacing mode and Timeline layout when switching views.
