@@ -242,9 +242,15 @@ struct ActiveForecast {
     let runout: Date?
     let stop: Date?
     let projectedRate: Double?
+    private let recentWeight: Double
     enum Basis {
         case recent
         case adaptive(Double?)
+
+        var historicalRate: Double? {
+            if case .adaptive(let rate) = self { return rate }
+            return nil
+        }
     }
 
     let basis: Basis
@@ -265,7 +271,12 @@ struct ActiveForecast {
         firstHourUnits = hours.units(from: reading, to: min(reading.addingTimeInterval(3600), hours.deadline))
         nextHourBudget = hours.adaptive != nil && available > 0 && fresh && remaining > 0
             ? balance * firstHourUnits / available : nil
-        guard position != nil, let recent, available > 0 else {
+        // Use the actual observation span so a late first poll or a gap
+        // cannot give a short sample the weight of a full hour.
+        let start = snapshot.weeklyWindow.startedAt
+        let span = reading.timeIntervalSince(max(recentStart ?? start, start))
+        recentWeight = recent == nil ? 0 : min(0.75, max(0, span) / 3600)
+        guard position != nil, available > 0 else {
             rates = nil
             projectedRate = nil
             projectedBalance = nil
@@ -281,25 +292,18 @@ struct ActiveForecast {
             let quiet = span - hours.seconds(from: recentStart, to: reading)
             factor = (hours.units(from: recentStart, to: reading) + quiet) / span
         }
-        let rate = recent / factor
         let budget = balance * 3600 / available
-        rates = PaceHourlyRates(recentPerHour: recent, remainingPerHour: budget * factor)
-        if case .adaptive(nil) = basis, rate == 0 {
+        rates = recent.map { PaceHourlyRates(recentPerHour: $0, remainingPerHour: budget * factor) }
+        let normalized = recent.map { $0 / factor }
+        let limitedAndIdle = if case .adaptive(nil) = basis { recent == 0 } else { false }
+        guard let later = basis.historicalRate ?? normalized, !limitedAndIdle else {
             projectedRate = nil
             projectedBalance = nil
             runout = nil
             stop = nil
             return
         }
-        let initial: Double
-        let later: Double
-        if case .adaptive(let baseline?) = basis {
-            initial = 0.75 * rate + 0.25 * baseline
-            later = baseline
-        } else {
-            initial = rate
-            later = rate
-        }
+        let initial = later + recentWeight * ((normalized ?? later) - later)
         projectedRate = initial
         let first = initial * firstHourUnits / 3600
         let total = first + later * (available - firstHourUnits) / 3600
@@ -324,10 +328,14 @@ struct ActiveForecast {
     }
 
     var forecastExplanation: String {
+        guard projectedRate != nil else { return "" }
         switch basis {
         case .recent: return ""
         case .adaptive(nil): return "Limited history. Only the recent rate is available."
-        case .adaptive(.some): return "First hour uses 75% recent pace and 25% history. Later hours use history."
+        case .adaptive(.some):
+            guard rates != nil else { return "Forecast uses history alone until 15 minutes of recent readings are available." }
+            let share = Int((100 * recentWeight).rounded())
+            return "First hour uses \(share)% recent pace and \(100 - share)% history. Later hours use history."
         }
     }
 

@@ -229,3 +229,65 @@ private func profile(_ days: Int = 3) -> HourlyUsage {
     let early = ActiveHours(start: noon, deadline: reset.addingTimeInterval(-7 * 3600))
     #expect(abs(early.activeWeekPercent(at: noon) - 138.0 / 168 * 100) < 1e-10)
 }
+
+@Test func adaptiveForecastStartsWithHistoryAndRampsOnlyTheNextHour() throws {
+    let end = noon + 604800
+    let hours = ActiveHours(start: noon, deadline: end, profile: profile(0))
+    func forecast(_ minutes: Double, recent: Double?, baseline: Double? = 2, fresh: Bool = true) -> ActiveForecast {
+        let now = noon + minutes * 60
+        let snapshot = PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: 0, durationMinutes: 10080,
+                                                              resetsAt: end), fetchedAt: now)
+        return ActiveForecast(hours: hours, snapshot: snapshot, now: now, fresh: fresh,
+                              recent: recent, allowsStop: true, recentStart: noon, basis: .adaptive(baseline))
+    }
+    let first = forecast(0, recent: nil)
+    #expect(first.rates == nil)
+    #expect(first.projectedUse(units: 21600) == 12)
+    #expect(first.forecastExplanation.contains("history alone"))
+    let runout = try #require(first.runout)
+    #expect(first.projectedUse(units: hours.units(from: noon, to: runout)) == 100)
+    #expect(forecast(14, recent: nil).projectedRate == 2)
+    #expect(forecast(0, recent: nil, baseline: nil).projectedRate == nil)
+    #expect(forecast(0, recent: nil, fresh: false).projectedRate == nil)
+    #expect(forecast(15, recent: 0).projectedRate == 1.5)
+    #expect(forecast(15, recent: 4, baseline: nil).projectedRate == 4)
+    for (minute, rate) in [(15.0, 2.5), (22.5, 2.75), (30, 3), (45, 3.5), (60, 3.5)] {
+        let result = forecast(minute, recent: 4)
+        #expect(result.projectedRate == rate)
+        #expect(result.projectedUse(units: 21600) == rate + 10)
+        #expect(result.rates?.recentPerHour == 4)
+    }
+    #expect(forecast(30, recent: 4).forecastExplanation.contains("50% recent pace and 50% history"))
+}
+
+@Test @MainActor func resetChartUsesHistoryUntilMeasuredZeroIsAvailable() throws {
+    let suite = "AdaptiveTests.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let prior = (0...48).map { i in
+        WeeklyUsageReading(date: noon - Double(49 - i) * 3600, remainingPercent: Double(100 - i), resetsAt: noon)
+    }
+    let window = UsageWindow(usedPercent: 0, durationMinutes: 10080, resetsAt: noon + 604800)
+    let model = PaceViewModel(snapshot: PaceSnapshot(weeklyWindow: window, fetchedAt: noon), now: noon,
+                              pollingEnabled: false, opensAdaptiveHistory: true, defaults: defaults)
+    for offset in [899.0, 900, 1800, 2700, 3600] {
+        let snapshot = PaceSnapshot(weeklyWindow: window, fetchedAt: noon + offset)
+        model.applyFreshSnapshot(snapshot, now: snapshot.fetchedAt)
+        let chart = WeeklyHistoryChart(history: WeeklyUsageHistory(readings: prior), snapshot: snapshot, model: model, scale: 1)
+        let forecast = try #require(chart.forecast)
+        let baseline = try #require(chart.comparison?.historicalRate)
+        let plan = try #require(WorkloadOutlook(snapshot: snapshot, deadline: window.resetsAt,
+                                               hours: forecast.hours, rate: nil, forecast: forecast))
+        #expect(plan.projected != nil)
+        #expect(!chart.accessibilitySummary.contains("Forecast unavailable"))
+        if offset < 900 {
+            #expect(chart.hourlyRates == nil)
+            #expect(chart.forecastHelp(plan).contains("history alone"))
+            #expect(forecast.projectedRate == baseline)
+        } else {
+            #expect(chart.hourlyRates?.recentPerHour == 0)
+            let rate = try #require(forecast.projectedRate)
+            #expect(abs(rate - baseline * (1 - min(0.75, offset / 3600))) < 1e-9)
+        }
+    }
+}

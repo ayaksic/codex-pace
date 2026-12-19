@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.10.0 — 2026-12-19
+
+- Show an Adaptive forecast as soon as the allowance resets when enough history is available. Recent stays blank until readings span 15 minutes.
+- Increase the weight of recent usage in the next forecast hour from 25% at 15 minutes to 75% at 45 minutes. Forecast details shows the current mix. Later hours use history alone.
+
 ## 3.9.1 — 2026-12-19
 
 - Keep the previous week’s Ghost line visible when the reported reset time shifts by a few seconds during rollover.
