@@ -1,18 +1,78 @@
 # Codex Pace
 
-Codex Pace is a native macOS app that estimates whether your weekly Codex allowance will last until reset. Check the menu bar for a quick reading, or open **History** to see when you might run out and how long a break would put you back on target.
+I got tired of looking at my remaining Codex allowance and trying to figure out whether it was going to last me the rest of the week.
 
-![Adaptive History with sample readings showing 38% left against a 50.5% target and a projected runout before reset](docs/history.png)
+Having 40% left on Wednesday might be perfectly fine. It depends on when your allowance resets, how much work you have planned and how quickly you've been using it.
 
-In this example, **38%** of the allowance remains. The pink target line says you'd have **50.5%** left if you were on pace. That's a gap of **12.5 percentage points**. Pace forecasts **5.98%** of the weekly allowance over the next six hours against a **5.03%** budget. Keeping that pattern would put runout on August 22, a few hours before reset.
+I built Codex Pace to take some of the guesswork out of that.
 
-[Build](#build) · [Install](#install) · [User guide](docs/guide.md) · [Changelog](CHANGELOG.md)
+Codex Pace is a native macOS application that tracks your weekly Codex allowance, learns your usage patterns and estimates when you're likely to run out.
 
-## Build
+![Codex Pace History showing remaining allowance, target consumption and projected runout](docs/history.png)
 
-You'll need macOS 13 or later, a Swift 6 toolchain, Git, Python 3 and a local Codex installation signed in to an account with a weekly allowance. For compressed session history, you'll also need `zstd`.
+In this example, I have **38%** of my allowance left. Based on my usual working patterns, I should have **50.5%** left. If I continue at the projected rate, I'll run out about five hours before my next reset.
 
-To try Pace without installing it, run these commands in Terminal. The in-app updater expects this checkout location.
+I can slow down, take a break or decide I'm comfortable spending credits. Pace leaves that decision to me.
+
+## How it works
+
+Codex Pace lives in your menu bar. A reading of `82% / 83.0%` means you have 82% of your weekly allowance left and approximately 83% of your available time remaining on a seven-day scale.
+
+Open the application for a more detailed picture.
+
+### History
+
+The History chart shows how your allowance has changed throughout the week.
+
+| Indicator | What it tells you |
+|---|---|
+| **Current** | How much of your allowance remains. |
+| **Target** | How much you should have left to stay on pace. |
+| **Ghost** | How much you had left at the same point during your previous recorded week. |
+| **Runout** | When you're projected to exhaust your allowance. |
+| **Pause** | How long a break would bring you back on target. |
+
+By default, Pace uses **Adaptive** pacing. It learns when you typically work, when you're usually away and how quickly you consume your allowance at different times of day.
+
+That's why your remaining time and your target allowance can be different. If you normally do most of your work in the evening, Pace can reserve more of your allowance for those hours.
+
+Choose **All hours** if you'd prefer to spread your allowance evenly.
+
+Forecasts are estimates. They'll change as your usage changes.
+
+### Timeline
+
+Timeline gives you a simpler comparison of remaining allowance and remaining time. It also shows upcoming resets and credit expirations.
+
+Timeline uses your recent consumption rate to estimate when you'll run out. Adaptive History also considers your longer-term usage patterns, so the two estimates can differ.
+
+### Patterns and workload
+
+Explore when you use Codex most heavily, how your consumption varies throughout the week and how much token activity your sessions generate.
+
+See the [user guide](docs/guide.md) for a detailed explanation of the calculations, charts and controls.
+
+## Resets and credits
+
+You can tell Pace when you expect to be away from Codex or when you anticipate an early reset. It adjusts your available time and spending budget accordingly.
+
+Pace can also:
+
+- Alert you when your weekly allowance returns to 100%.
+- Warn you when a banked reset is approaching expiration.
+- Detect when you've started spending Codex credits.
+- Show your remaining credit balance in the menu bar and estimate how long it will last.
+- Remind you to check manually recorded API credit balances and expiration dates.
+
+Codex credits and API credits are separate. Pace reads your Codex credit balance automatically. You enter your API credit balance yourself.
+
+**Pace never stops your work or applies a reset on your behalf.**
+
+## Build and install
+
+You'll need macOS 13 or later, Swift 6, Git, Python 3 and a local Codex installation signed in to an account with a weekly allowance. Reading compressed session history also requires `zstd`.
+
+To try Pace without installing it, run the following commands in Terminal. The built-in updater expects the repository at this location.
 
 ```sh
 git clone https://github.com/ayaksic/codex-pace.git ~/Documents/codex-pace
@@ -21,47 +81,44 @@ cd ~/Documents/codex-pace
 open "dist/Codex Pace.app"
 ```
 
-The build also creates a terminal report. Run `dist/bin/codex-pace` for text or `dist/bin/codex-pace --json` for JSON.
+To install Pace permanently, run:
 
-## Install
+```sh
+./Scripts/install.sh
+```
 
-For a permanent installation, run `./Scripts/install.sh` from the checkout. It rebuilds the app, copies it to `/Applications/Codex Pace.app`, verifies the signature and launches it. It also installs `~/Library/LaunchAgents/com.andrew.codex-pace.plist` so Pace opens at login.
+This builds the application, installs it in `/Applications`, verifies its signature and configures it to open at login.
 
-Click the status icon in the toolbar to check for updates. **Update and Relaunch** advances a clean `main` checkout to `origin/main` and rebuilds the installed app. See [signing and updates](docs/guide.md#signing-and-updates) if macOS repeatedly asks for Documents access.
+Click the status icon in the toolbar to check for updates. **Update and Relaunch** downloads the latest changes from `main` and rebuilds the installed application. The local checkout must be clean.
 
-## Read your pace
+See [signing and updates](docs/guide.md#signing-and-updates) if macOS repeatedly requests access to your Documents folder.
 
-The menu bar shows **allowance left / time left**. For example, `82% / 83.0%` means 82% of your allowance remains with about 83% of the week to go. Closing the window leaves Pace running. Click the Dock icon to bring it back.
+### Command line
 
-**History** opens with **Adaptive** pacing by default. It learns when you usually work and how quickly you spend your allowance at different hours. Switch to **All hours** for a steady target across the week.
+The build also includes a command-line utility.
 
-| In History | What to look for |
-| --- | --- |
-| **Current** | The blue line tracks your balance. Below the pink **Target** means you've spent more than planned. |
-| **Ghost** | The gray line shows the previous observed week at the same elapsed time. |
-| **Recent** and **1h budget** | Compare your measured hourly rate with what you can spend in the next hour. |
-| **Runout** | The orange dot marks when Pace expects your allowance to reach zero. |
-| **Pause** | How long it would take the target to reach your current balance if you stopped spending now. Hover for the time to resume. |
+```sh
+dist/bin/codex-pace
+```
 
-Hover over the chart to compare balances or over a shaded band to see quiet hours in Eastern time. Open **Patterns** to explore allowance use and token activity. The [guide](docs/guide.md) explains why the forecast can differ from your recent rate.
+For JSON output:
 
-Click **History** to switch to **Timeline**. The button shows the current view. Click it again to return to History.
-
-The menu to the left of **Timeline** offers **One bar**, **Two bars** and **Dates**, in that order. Choose **Dates** to see upcoming resets and expirations. During credit spending, **Credits** appears fourth. Switching views keeps your pacing and layout choices. Click **Workload** to the right of the toggle to see token activity.
-
-## Resets and credits
-
-- Use the moon button to set aside time you plan to be away before reset. Use the calendar and clock to enter an expected early reset.
-- Pace alerts you when your allowance returns to 100% and warns you during the final 12 hours of a banked reset. You apply banked resets yourself in Codex.
-- At 0%, Pace watches for a confirmed drop in your Codex credit balance. It can alert you and estimate how long those credits will last. **Pace never stops active work.**
-- API credits are separate. Use the dollar sign to record a balance and expiration manually. Pace doesn't monitor API billing.
+```sh
+dist/bin/codex-pace --json
+```
 
 ## Data and privacy
 
-Pace calls the local Codex app server's read-only `account/rateLimits/read` method using your existing login. It reads local session logs for history and keeps usage records on this Mac indefinitely, even after you remove the logs. The database excludes message bodies and authentication tokens.
+Codex Pace uses your existing Codex login to retrieve allowance and credit information through the local Codex app server. It reads local session logs to reconstruct your usage history.
 
-Pace checks GitHub for updates. Builds with iCloud sync enabled also share selected settings and summarized activity between Macs. See [local data](docs/guide.md#local-data) and [iCloud sync](docs/guide.md#icloud-sync) for storage locations, shared fields and setup.
+**Usage history is retained on your Mac indefinitely**, even if you delete the original session logs. The database does not contain message bodies or authentication tokens.
+
+Pace checks GitHub for application updates. Builds configured for iCloud synchronization can also share selected settings and summarized activity between Macs.
+
+See [local data](docs/guide.md#local-data) and [iCloud synchronization](docs/guide.md#icloud-sync) for details.
 
 ## License
 
-[MIT](LICENSE). Codex Pace is an independent community project. It has no affiliation with or endorsement from OpenAI. Codex and OpenAI are trademarks of their respective owners.
+[MIT](LICENSE) · [Changelog](CHANGELOG.md)
+
+Codex Pace is an independent community project. It has no affiliation with or endorsement from OpenAI. Codex and OpenAI are trademarks of their respective owners.
