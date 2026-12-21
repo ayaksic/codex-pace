@@ -163,3 +163,70 @@ private func compressedLog(_ text: String) throws -> Data {
     let recovered = try await store.refresh(f.snapshot(110))
     #expect(!recovered.partial && recovered.hours.first?.updates == 1)
 }
+
+private func expectSameHistory(_ value: WorkloadHistory, _ rebuilt: WorkloadHistory) throws {
+    func totals(_ history: WorkloadHistory) -> [[Int]] {
+        history.hours.map { hour in
+            [Int(hour.date.timeIntervalSince1970), hour.updates, hour.fresh, hour.cached,
+             hour.output, hour.reasoning, hour.exhausted]
+        }
+    }
+    #expect(totals(value) == totals(rebuilt))
+    #expect(value.creditChange == rebuilt.creditChange)
+    #expect(value.partial == rebuilt.partial)
+    #expect(value.skipped == rebuilt.skipped)
+    let a = try #require(value.packet)
+    let b = try #require(rebuilt.packet)
+    #expect(a.owner == b.owner && a.stamp == b.stamp)
+    #expect(a.activity == b.activity)
+    #expect(a.allowance == b.allowance)
+    #expect(a.credits == b.credits)
+    #expect(a.polls == b.polls)
+    let encoded = try #require(value.encodedPacket)
+    #expect(encoded == rebuilt.encodedPacket)
+    #expect(HistoryPacket.decode(encoded, now: value.asOf)?.activity == a.activity)
+}
+
+@Test func incrementalHistoryMatchesRebuildAcrossLateImportsAndRollingCutoffs() async throws {
+    let f = try Fixture()
+    defer { try? FileManager.default.removeItem(at: f.root) }
+    let store = f.store
+    let span = Int(HistoryWindow.duration)
+    func event(_ seconds: Int) -> String {
+        f.event(seconds).replacingOccurrences(of: "1800400000", with: String(1_800_000_000 + seconds / 3600 * 3600 + 4000))
+            .replacingOccurrences(of: "\"balance\":\"\(100 - seconds)\"", with: "\"balance\":\"100\"")
+    }
+    let offsets = [1, 2, 3, 61, 62, 120, 3599, 3600, 3650, 7200, 86405, 172800, span, span + 70, span + 7201]
+    let input = f.header("fixture-owner") + offsets.map(event).joined()
+    try Data(input.utf8).write(to: f.log)
+    for offset in [0.5, 60.5, 120.5, 3600, 7300, 86401, 300] {
+        if offset == 60.5 {
+            // Resume an older session, including a duplicate and a previously empty hour.
+            let late = f.header("fixture-owner") + [7200, 7201, 10801, 172799].map(event).joined()
+            try Data(late.utf8).write(to: f.archive.appendingPathComponent("late.jsonl"))
+        }
+        let snapshot = f.snapshot(Double(span) + offset)
+        let updated = try await store.refresh(snapshot)
+        let rebuilt = try await f.store.load(accountID: "fixture-owner", asOf: snapshot.fetchedAt)
+        try expectSameHistory(updated, rebuilt)
+        if offset == 60.5 {
+            #expect(updated.hours.first?.updates == 7)
+            #expect(updated.packet?.activity.first?[2] == 4)
+            #expect(updated.hours.contains { $0.date == f.start.addingTimeInterval(10800) })
+        }
+    }
+}
+
+@Test func incrementalHistoryRebuildsAfterAnotherConnectionImportsOlderEvents() async throws {
+    let f = try Fixture()
+    defer { try? FileManager.default.removeItem(at: f.root) }
+    let store = f.store
+    try Data((f.header("fixture-owner") + f.event(1)).utf8).write(to: f.log)
+    _ = try await store.refresh(f.snapshot(200000))
+    let late = f.header("fixture-owner") + f.event(2)
+    try Data(late.utf8).write(to: f.archive.appendingPathComponent("late.jsonl"))
+    _ = try await f.store.refresh(f.snapshot(200010))
+    let updated = try await store.refresh(f.snapshot(200070))
+    #expect(updated.hours.first?.updates == 2)
+    try expectSameHistory(updated, try await f.store.load(accountID: "fixture-owner", asOf: updated.asOf))
+}

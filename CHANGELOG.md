@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.10.5 — 2026-12-21
+
+- Reduce CPU use during refreshes by reusing completed local and synced history summaries. Recalculate affected periods when older activity arrives or the sync window moves.
+
 ## 3.10.4 — 2026-12-21
 
 - Update the menu bar only when its text or accessibility label changes. Skip redundant clock updates in hidden windows while keeping background monitoring active.

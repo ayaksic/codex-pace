@@ -75,6 +75,15 @@ private final class Database {
         }
     }
 
+    // A rolled-back file may leave an extra dirty hour. Re-reading that hour
+    // from SQLite is safe. Never consume these marks until a whole load succeeds.
+    var changedHours = Set<Int>()
+
+    func insert(_ sql: String, _ values: [Any?], stamp: Double) throws {
+        try run(sql, values)
+        if sqlite3_changes(handle) > 0 { changedHours.insert(Int(stamp) / 3600 * 3600) }
+    }
+
     func transaction(_ body: () throws -> Void) throws {
         try run("BEGIN IMMEDIATE")
         do { try body(); try run("COMMIT") }
@@ -114,6 +123,50 @@ public struct WorkloadHistory: Sendable {
     }
 }
 
+/// Rebuild whole UTC buckets so a late import can replace an existing total.
+/// The oldest sync bucket is clipped to the moving cutoff. The newest range
+/// starts at the previous partial bucket, including any intervening hours.
+private struct AggregationPlan {
+    let previousEnd: Double?
+    let end: Double
+    let changedHours: Set<Int>
+
+    func update<Row>(_ previous: [Row], since start: Double = -.greatestFiniteMagnitude,
+                     bucket: Int = 3600, stamp: (Row) -> Int,
+                     read: (Double, Double) throws -> [Row]) rethrows -> [Row] {
+        guard let previousEnd, previousEnd >= HistoryWindow.duration + 3600, previousEnd < end,
+              end - previousEnd < HistoryWindow.duration else {
+            return try read(start, end)
+        }
+        let tail = Int(previousEnd) / bucket * bucket
+        guard start < Double(tail) else { return try read(start, end) }
+        var changed = Set(changedHours.map { $0 / bucket * bucket })
+        let lower = start > 0 ? Int(start) / bucket * bucket : Int.min
+        if start > 0 { changed.insert(lower) }
+        // Large backfills are cheaper as one indexed range query.
+        if changed.count > 64 { return try read(start, end) }
+        var result = [Row]()
+        result.reserveCapacity(previous.count)
+        var index = previous.startIndex
+        func reuse(before limit: Int) {
+            while index < previous.endIndex {
+                let row = previous[index]
+                let time = stamp(row)
+                guard time < limit else { break }
+                if time >= lower && !changed.contains(time / bucket * bucket) { result.append(row) }
+                index += 1
+            }
+        }
+        for time in changed.sorted() where time >= lower && time < tail {
+            reuse(before: time)
+            result += try read(max(start, Double(time)), Double(time + bucket).nextDown)
+        }
+        reuse(before: tail)
+        result += try read(Double(tail), end)
+        return result
+    }
+}
+
 public actor WorkloadStore {
     public static let local: WorkloadStore = {
         let env = ProcessInfo.processInfo.environment["CODEX_HOME"] ?? ""
@@ -127,6 +180,9 @@ public actor WorkloadStore {
     private var connection: Database?
     private var cached: WorkloadHistory?
     private var lastOwner: String?
+    private var dataVersion: Int64?
+    private var firstCredits = [[Int]]()
+    private var lastCredits = [[Int]]()
     private var partial = false
     private var skipped = 0
 
@@ -141,9 +197,10 @@ public actor WorkloadStore {
         if connection == nil { connection = try Database(file) }
         guard let db = connection else { throw StoreError.database }
         let window = snapshot.weeklyWindow
-        try db.run("INSERT OR IGNORE INTO readings VALUES(?,?,?,?,?,?)",
-                   [owner, snapshot.fetchedAt.timeIntervalSince1970, "poll", window.usedPercent,
-                    window.resetsAt.timeIntervalSince1970, snapshot.creditBalance])
+        let stamp = snapshot.fetchedAt.timeIntervalSince1970
+        try db.insert("INSERT OR IGNORE INTO readings VALUES(?,?,?,?,?,?)",
+                   [owner, stamp, "poll", window.usedPercent,
+                    window.resetsAt.timeIntervalSince1970, snapshot.creditBalance], stamp: stamp)
         return try load(accountID: id, asOf: snapshot.fetchedAt)
     }
 
@@ -157,10 +214,19 @@ public actor WorkloadStore {
             return cached
         }
         try scan(db, owner: owner)
-        var value = try history(db, owner: owner, now: now)
-        let local = try packet(db, owner: owner, account: accountID, now: now)
+        // Changes from a different SQLite connection bypass our insert tracking.
+        // Read the version before the queries so a racing writer forces a rebuild.
+        var version: Int64 = 0
+        try db.run("PRAGMA data_version") { version = sqlite3_column_int64($0, 0) }
+        let previous = owner == lastOwner && version == dataVersion ? cached : nil
+        let plan = AggregationPlan(previousEnd: previous?.asOf.timeIntervalSince1970,
+                                   end: now.timeIntervalSince1970, changedHours: db.changedHours)
+        var value = try history(db, owner: owner, now: now, plan: plan)
+        let local = try packet(db, owner: owner, account: accountID, now: now, plan: plan)
         value.packet = local
         value.encodedPacket = local.encoded()
+        dataVersion = version
+        db.changedHours.removeAll(keepingCapacity: true)
         lastOwner = owner
         cached = value
         return value
@@ -261,8 +327,8 @@ public actor WorkloadStore {
                 used = window?["used_percent"] as? Double
                 let credits = (limits["credits"] as? Object)?["balance"]
                 let balance = credits as? String ?? (credits as? NSNumber)?.stringValue
-                try db.run("INSERT OR IGNORE INTO readings VALUES(?,?,?,?,?,?)",
-                           [owner, time, session, used, window?["resets_at"] as? Double, balance])
+                try db.insert("INSERT OR IGNORE INTO readings VALUES(?,?,?,?,?,?)",
+                           [owner, time, session, used, window?["resets_at"] as? Double, balance], stamp: time)
             }
             guard let info = payload["info"] as? Object,
                   let total = info["total_token_usage"] as? Object,
@@ -276,9 +342,9 @@ public actor WorkloadStore {
             guard cached >= 0, input >= cached, output >= 0, reasoning >= 0 else { state.incomplete = true; return }
             let fields = ["input_tokens","cached_input_tokens","output_tokens","reasoning_output_tokens","total_tokens"]
             let counter = fields.map { String(total[$0] as? Int ?? 0) }.joined(separator: "/")
-            try db.run("INSERT OR IGNORE INTO usage VALUES(?,?,?,?,?,?,?,?,?,?)",
+            try db.insert("INSERT OR IGNORE INTO usage VALUES(?,?,?,?,?,?,?,?,?,?)",
                        [owner, session, counter, time, state.model, input - cached, cached,
-                        output, reasoning, used.map { $0 == 100 ? 1 : 0 }])
+                        output, reasoning, used.map { $0 == 100 ? 1 : 0 }], stamp: time)
         default: break
         }
     }
@@ -286,34 +352,46 @@ public actor WorkloadStore {
 
     // Read only account-scoped rows. Polling while idle must never count as
     // work or supply activity coverage for the allowance heatmap.
-    private func packet(_ db: Database, owner: String, account: String, now: Date) throws -> HistoryPacket {
+    private func packet(_ db: Database, owner: String, account: String, now: Date,
+                        plan: AggregationPlan) throws -> HistoryPacket {
         var packet = HistoryPacket(account: account, now: now)
         let end = now.timeIntervalSince1970
         let start = end - HistoryWindow.duration
-        try db.run("""
-            SELECT CAST(stamp/3600 AS INTEGER)*3600,session,count(*),sum(fresh),sum(cached),
-                   sum(output),sum(reasoning),sum(exhausted)
-            FROM usage WHERE owner=? AND stamp BETWEEN ? AND ? GROUP BY 1,2 ORDER BY 1,2
-            """, [owner, start, end]) { row in
-                let session = String(cString: sqlite3_column_text(row,1))
-                guard let id = Data(base64Encoded: session), id.count >= 8 else { return }
-                let tag = id.withUnsafeBytes { Int($0.loadUnaligned(as: Int64.self).littleEndian) }
-                var values = [Int(sqlite3_column_int64(row,0)),tag]
-                for column: Int32 in 2...7 { values.append(Int(sqlite3_column_int64(row,column))) }
-                packet.activity.append(values)
-            }
+        packet.activity = try plan.update(cached?.packet?.activity ?? [], since: start, stamp: { $0[0] }) { low, high in
+            var rows = [[Int]]()
+            try db.run("""
+                SELECT CAST(stamp/3600 AS INTEGER)*3600,session,count(*),sum(fresh),sum(cached),
+                       sum(output),sum(reasoning),sum(exhausted)
+                FROM usage WHERE owner=? AND stamp BETWEEN ? AND ? GROUP BY 1,2 ORDER BY 1,2
+                """, [owner, low, high]) { row in
+                    let session = String(cString: sqlite3_column_text(row,1))
+                    guard let id = Data(base64Encoded: session), id.count >= 8 else { return }
+                    let tag = id.withUnsafeBytes { Int($0.loadUnaligned(as: Int64.self).littleEndian) }
+                    var values = [Int(sqlite3_column_int64(row,0)),tag]
+                    for column: Int32 in 2...7 { values.append(Int(sqlite3_column_int64(row,column))) }
+                    rows.append(values)
+                }
+            return rows
+        }
         // Preserve the start and end of observed stretches, including sparse
         // hours. Account polls must not turn idle hours into activity.
-        try db.run("""
-            SELECT stamp,used,reset FROM readings
-            WHERE owner=? AND stamp BETWEEN ? AND ? AND source != 'poll'
-              AND used BETWEEN 0 AND 100 AND reset BETWEEN stamp AND stamp+604801
-            ORDER BY stamp,source
-            """, [owner,start-3600,end]) { row in
-                let point = [Int(sqlite3_column_double(row,0)), Int((sqlite3_column_double(row,1)*1000).rounded()),
-                             Int(sqlite3_column_double(row,2))]
-                packet.observe(point)
-            }
+        packet.allowance = try plan.update(cached?.packet?.allowance ?? [], since: start - 3600,
+                                           stamp: { $0[0] }) { low, high in
+            // The packet collapses equal readings only within ten-minute slots.
+            // No slot straddles an hourly query boundary.
+            var segment = HistoryPacket(account: account, now: now)
+            try db.run("""
+                SELECT stamp,used,reset FROM readings
+                WHERE owner=? AND stamp BETWEEN ? AND ? AND source != 'poll'
+                  AND used BETWEEN 0 AND 100 AND reset BETWEEN stamp AND stamp+604801
+                ORDER BY stamp,source
+                """, [owner, low, high]) { row in
+                    let point = [Int(sqlite3_column_double(row,0)), Int((sqlite3_column_double(row,1)*1000).rounded()),
+                                 Int(sqlite3_column_double(row,2))]
+                    segment.observe(point)
+                }
+            return segment.allowance
+        }
         try db.run("""
             SELECT max(stamp),used,reset FROM readings
             WHERE owner=? AND stamp BETWEEN ? AND ? AND source = 'poll'
@@ -323,32 +401,45 @@ public actor WorkloadStore {
                 packet.polls.append([Int(sqlite3_column_double(row,0)), Int((sqlite3_column_double(row,1)*1000).rounded()),
                                      Int(sqlite3_column_double(row,2))])
             }
-        for endpoint in ["min","max"] {
-            try db.run("""
-                SELECT \(endpoint)(stamp),credits FROM readings
-                WHERE owner=? AND stamp BETWEEN ? AND ? AND credits IS NOT NULL
-                GROUP BY CAST(stamp/86400 AS INTEGER) ORDER BY 1
-                """, [owner,start,end]) { row in
-                    guard let amount = Double(String(cString: sqlite3_column_text(row,1))),
-                          (0...1_000_000_000).contains(amount) else { return }
-                    packet.credits.append([Int(sqlite3_column_double(row,0)), Int((amount * 1e6).rounded())])
-                }
+        func credits(_ endpoint: String, previous: [[Int]]) throws -> [[Int]] {
+            try plan.update(previous, since: start, bucket: 86400, stamp: { $0[0] }) { low, high in
+                var rows = [[Int]]()
+                try db.run("""
+                    SELECT \(endpoint)(stamp),credits FROM readings
+                    WHERE owner=? AND stamp BETWEEN ? AND ? AND credits IS NOT NULL
+                    GROUP BY CAST(stamp/86400 AS INTEGER) ORDER BY 1
+                    """, [owner, low, high]) { row in
+                        guard let amount = Double(String(cString: sqlite3_column_text(row,1))),
+                              (0...1_000_000_000).contains(amount) else { return }
+                        rows.append([Int(sqlite3_column_double(row,0)), Int((amount * 1e6).rounded())])
+                    }
+                return rows
+            }
         }
+        let first = try credits("min", previous: firstCredits)
+        let last = try credits("max", previous: lastCredits)
+        packet.credits = first + last
+        firstCredits = first
+        lastCredits = last
         return packet
     }
 
-    private func history(_ db: Database, owner: String, now: Date) throws -> WorkloadHistory {
-        var hours = [WorkloadHour]()
+    private func history(_ db: Database, owner: String, now: Date,
+                         plan: AggregationPlan) throws -> WorkloadHistory {
         let end = now.timeIntervalSince1970
-        try db.run("""
-            SELECT CAST(stamp/3600 AS INTEGER)*3600, count(*), sum(fresh), sum(cached),
-                   sum(output), sum(reasoning), sum(exhausted)
-            FROM usage WHERE owner=? AND stamp<=? GROUP BY 1 ORDER BY 1
-            """, [owner,end]) { row in
-            func value(_ i: Int32) -> Int { Int(sqlite3_column_int64(row,i)) }
-            hours.append(WorkloadHour(date: Date(timeIntervalSince1970: sqlite3_column_double(row,0)),
-                updates: value(1), fresh: value(2), cached: value(3), output: value(4),
-                reasoning: value(5), exhausted: value(6)))
+        let hours = try plan.update(cached?.hours ?? [], stamp: { Int($0.date.timeIntervalSince1970) }) { low, high in
+            var rows = [WorkloadHour]()
+            try db.run("""
+                SELECT CAST(stamp/3600 AS INTEGER)*3600, count(*), sum(fresh), sum(cached),
+                       sum(output), sum(reasoning), sum(exhausted)
+                FROM usage WHERE owner=? AND stamp BETWEEN ? AND ? GROUP BY 1 ORDER BY 1
+                """, [owner, low, high]) { row in
+                func value(_ i: Int32) -> Int { Int(sqlite3_column_int64(row,i)) }
+                rows.append(WorkloadHour(date: Date(timeIntervalSince1970: sqlite3_column_double(row,0)),
+                    updates: value(1), fresh: value(2), cached: value(3), output: value(4),
+                    reasoning: value(5), exhausted: value(6)))
+            }
+            return rows
         }
         var balances = [(Double, Double)]()
         for order in ["ASC","DESC"] {
