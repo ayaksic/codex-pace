@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.10.1 — 2026-12-20
+
+- Keep the center time gauge rolling to four decimal places across Timeline and History, including banked reset expirations, manual reset estimates and planned idle time.
+
 ## 3.10.0 — 2026-12-19
 
 - Show an Adaptive forecast as soon as the allowance resets when enough history is available. Recent stays blank until readings span 15 minutes.

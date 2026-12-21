@@ -820,6 +820,9 @@ func recommendsSlowingDownEvenWithAllowanceAboveTheChartLine(sampleMinutes: Int)
     model.setManualResetAt(now.addingTimeInterval(30))
     #expect(model.timeRemainingPercentageText == "0.50%")
     #expect(model.menuBarText == "80% / 0.50%")
+    let row = AllowanceGaugeRow(snapshot: try #require(model.snapshot), model: model, scale: 1)
+    #expect(row.summary.contains("0.5000% Early reset"))
+    #expect(row.rollingTimeWindow?.resetsAt == now.addingTimeInterval(30))
 }
 
 @MainActor

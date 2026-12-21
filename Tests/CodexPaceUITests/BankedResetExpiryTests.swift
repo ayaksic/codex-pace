@@ -55,6 +55,12 @@ func bankedDeadlineDrivesPercentPaceTimingAndBothBarInputsTogether() throws {
     #expect(abs(window.timeRemainingPercent(at: model.now) - expectedTime) < 0.0001)
     #expect(model.menuBarText == "100% / 86.5%")
     #expect(model.timeRemainingLabel == "To expiration")
+    for horizontal in [false, true] {
+        let row = AllowanceGaugeRow(snapshot: try #require(model.snapshot), model: model,
+                                    scale: 1, horizontal: horizontal)
+        #expect(row.summary.contains("86.4749% To expiration"))
+        #expect(row.rollingTimeWindow?.resetsAt == expiry)
+    }
     #expect(model.timelineLabel == "Expiry")
     #expect(model.timelineDescription.contains("banked reset expiration"))
     #expect(abs(try #require(model.currentPaceDelta) - (100 - expectedTime)) < 0.0001)

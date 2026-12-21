@@ -19,6 +19,11 @@ struct AllowanceGaugeRow: View {
     }
     private var timeWindow: UsageWindow { model.effectiveWeeklyWindow ?? snapshot.weeklyWindow }
 
+    var rollingTimeWindow: UsageWindow? {
+        guard forecast == nil, timeWindow.resetsAt > model.now else { return nil }
+        return timeWindow
+    }
+
     private var pace: (title: String, detail: String, position: Double?, color: Color) {
         if snapshot.weeklyWindow.usageRemainingPercent == 0 {
             let reset = model.weeklyResetTarget
@@ -81,7 +86,7 @@ struct AllowanceGaugeRow: View {
             AllowanceGauge(value: timeText,
                            label: timeLabel,
                            style: .time(forecast?.hours.activeWeekPercent(at: model.now) ?? timeWindow.timeRemainingPercent(at: model.now)),
-                           scale: scale, rollingWeek: forecast == nil ? model.rollingWeekWindow : nil,
+                           scale: scale, rollingWeek: rollingTimeWindow,
                            rollingActiveHours: forecast?.hours,
                            liveClock: model.hasLiveClock)
             divider
@@ -180,7 +185,7 @@ private struct AllowanceGauge: View {
             .frame(width: horizontal ? 68 * scale : nil, height: (horizontal ? 39 : 29) * scale)
             .accessibilityHidden(true)
             VStack(spacing: 2 * scale) {
-                RollingWeekPercentage(value: value, window: rollingWeek,
+                RollingWeekPercentage(value: value, window: liveClock ? rollingWeek : nil,
                                       fontSize: (horizontal && (rollingWeek != nil || rollingActiveHours != nil) ? 13 : 17) * scale,
                                       activeHours: liveClock ? rollingActiveHours : nil)
                     .frame(height: 20 * scale)
