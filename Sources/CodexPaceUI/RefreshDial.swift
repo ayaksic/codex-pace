@@ -2,8 +2,9 @@ import AppKit
 import SwiftUI
 
 struct RefreshDial: View {
-    @ObservedObject var model: PaceViewModel
+    let model: PaceViewModel
     let scale: CGFloat
+    @ObservedObject var updates: DashboardUpdates
     @State private var visible = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

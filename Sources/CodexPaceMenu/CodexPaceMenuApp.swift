@@ -8,12 +8,14 @@ private enum PaceWindow {
 
 @main
 struct CodexPaceMenuApp: App {
-    @StateObject private var model = PaceViewModel(workloadStore: .local, enableCloudSync: true, opensAdaptiveHistory: true)
+    @StateObject private var menu = MenuBarPresentation(
+        model: PaceViewModel(workloadStore: .local, enableCloudSync: true, opensAdaptiveHistory: true)
+    )
     @AppStorage("largeDisplayEnabled") private var isLargeDisplay = false
 
     var body: some Scene {
         Window("Codex Pace", id: PaceWindow.id) {
-            PaceMainWindowView(model: model, isLargeDisplay: $isLargeDisplay)
+            PaceMainWindowView(model: menu.model, isLargeDisplay: $isLargeDisplay)
         }
         .windowResizability(.automatic)
         .defaultSize(width: 466, height: 380)
@@ -26,9 +28,9 @@ struct CodexPaceMenuApp: App {
         }
 
         MenuBarExtra {
-            MenuBarContent(model: model)
+            MenuBarContent(model: menu.model)
         } label: {
-            let label = model.menuBarLabel
+            let label = menu.label
             Text(label.text)
                 .font(PaceTypography.font(size: 13, weight: .medium))
                 .monospacedDigit()
@@ -53,7 +55,7 @@ private struct WindowAccessor: NSViewRepresentable {
 }
 
 private struct MenuBarContent: View {
-    @ObservedObject var model: PaceViewModel
+    let model: PaceViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     @StateObject private var resizeCoordinator = PaceWindowSizer()

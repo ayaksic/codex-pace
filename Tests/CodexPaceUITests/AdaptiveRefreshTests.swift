@@ -172,3 +172,41 @@ func refreshSweepPreservesPhaseAndReschedulesForANewDeadline(interval: TimeInter
     panel.orderFrontRegardless()
     try await expectAnimations(!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
 }
+
+@MainActor @Test func menuBarPublishesOnlyChangedLabelsAfterModelWrites() async throws {
+    let suite = "MenuBarPresentation.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let start = Date(timeIntervalSince1970: 2_000_000_000)
+    func snapshot(_ used: Double) -> PaceSnapshot {
+        PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: used, durationMinutes: 10_080,
+                                               resetsAt: start.addingTimeInterval(302_400)),
+                     fetchedAt: start)
+    }
+    func settle() async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+    }
+    let model = PaceViewModel(snapshot: snapshot(25), now: start, pollingEnabled: false, defaults: defaults)
+    let menu = MenuBarPresentation(model: model)
+    var changes = 0
+    let subscription = menu.objectWillChange.sink { changes += 1 }
+    defer { subscription.cancel() }
+    #expect(menu.label.text == "75% / 50.0%")
+    for tick in 1...3 {
+        model.updateClock(at: start.addingTimeInterval(Double(tick)))
+        await settle()
+    }
+    #expect(changes == 0)
+    model.updateClock(at: start.addingTimeInterval(605))
+    await settle()
+    #expect(changes == 1)
+    #expect(menu.label.text == "75% / 49.9%")
+    model.applyFreshSnapshot(snapshot(26), now: start)
+    model.applyFreshSnapshot(snapshot(27), now: start)
+    await settle()
+    #expect(changes == 2)
+    #expect(menu.label.text == "73% / 50.0%")
+    #expect(menu.label.accessibilityLabel == model.menuBarLabel.accessibilityLabel)
+}

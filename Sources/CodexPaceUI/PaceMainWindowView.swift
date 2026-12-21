@@ -5,7 +5,8 @@ import SwiftUI
 /// content aspect ratio. Row changes fit the height at the chosen width;
 /// content scrolls once the available screen height is reached.
 public struct PaceMainWindowView: View {
-    @ObservedObject private var model: PaceViewModel
+    private let model: PaceViewModel
+    @StateObject private var updates = DashboardUpdates()
     @Binding private var isLargeDisplay: Bool
     @StateObject private var sizer = PaceWindowSizer(allowsManualResize: true)
     @State private var awaitingFirstReading = true
@@ -26,6 +27,7 @@ public struct PaceMainWindowView: View {
                 displayScale: geometry.size.width / PaceMenuLayout.width
             )
         }
+        .dashboardUpdates(model, updates)
         .frame(minWidth: PaceMenuLayout.width, minHeight: PaceMenuLayout.minimumWindowHeight)
         .background {
             MainWindowAccessor { window in

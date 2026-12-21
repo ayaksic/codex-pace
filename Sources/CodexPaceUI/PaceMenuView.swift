@@ -7,14 +7,26 @@ func runoutPrecedesStoppage(runout: Date?, stoppage: Date?) -> Bool {
     return runout < stoppage
 }
 
-// Keep each window's presentation subscription independent. The model still
-// publishes every tick to the menu bar and background monitoring continues.
+// Forward clock and model changes only to visible dashboard views.
+// Publishing visibility also refreshes a restored window with the latest values.
 @MainActor
 final class DashboardUpdates: ObservableObject {
     @Published var visible = true
 
     func modelChanged() {
         if visible { objectWillChange.send() }
+    }
+}
+
+extension View {
+    @MainActor
+    func dashboardUpdates(_ model: PaceViewModel, _ updates: DashboardUpdates) -> some View {
+        onReceive(model.objectWillChange) { updates.modelChanged() }
+            .background {
+                if model.hasLiveClock {
+                    WindowVisibility(visible: Binding(get: { updates.visible }, set: { updates.visible = $0 }))
+                }
+            }
     }
 }
 
@@ -73,10 +85,7 @@ public struct PaceMenuView: View {
 
     public var body: some View {
         responsiveContent
-            .onReceive(model.objectWillChange) { updates.modelChanged() }
-            .background {
-                if model.hasLiveClock { WindowVisibility(visible: $updates.visible) }
-            }
+            .dashboardUpdates(model, updates)
             .fixedSize(horizontal: false, vertical: true)
             .background {
                 GeometryReader { geometry in
@@ -365,7 +374,7 @@ public struct PaceMenuView: View {
             }
             .fixedSize()
             HStack(spacing: gap) {
-                RefreshDial(model: model, scale: displayScale)
+                RefreshDial(model: model, scale: displayScale, updates: updates)
                 if let popOutAction {
                     Button(action: popOutAction) {
                         Image(systemName: "macwindow")

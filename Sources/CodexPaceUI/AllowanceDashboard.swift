@@ -3,11 +3,12 @@ import SwiftUI
 
 struct AllowanceGaugeRow: View {
     let snapshot: PaceSnapshot
-    @ObservedObject var model: PaceViewModel
+    let model: PaceViewModel
     let scale: CGFloat
 
     var forecast: ActiveForecast? = nil
     var horizontal = false
+    @StateObject private var updates = DashboardUpdates()
 
     private var positionPoints: Double? {
         if let forecast { return forecast.position }
@@ -101,6 +102,7 @@ struct AllowanceGaugeRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Allowance gauges")
         .accessibilityValue(summary)
+        .dashboardUpdates(model, updates)
     }
 
     private var divider: some View {
