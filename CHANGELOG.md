@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.10.2 — 2026-12-20
+
+- Keep the time gauge rolling smoothly in History and Timeline while the dashboard updates. Core Animation now moves the digits independently of dashboard layout.
+
 ## 3.10.1 — 2026-12-20
 
 - Keep the center time gauge rolling to four decimal places across Timeline and History, including banked reset expirations, manual reset estimates and planned idle time.
