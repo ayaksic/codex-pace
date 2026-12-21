@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct RefreshDial: View {
@@ -22,9 +23,10 @@ struct RefreshDial: View {
             Task { await model.refresh() }
         } label: {
             Group {
-                if visible && model.hasLiveClock && !reduceMotion && deadline != nil && !refreshing {
-                    TimelineView(.animation(minimumInterval: 1.0 / 60)) { tick in
-                        face(remaining: Self.remaining(at: tick.date, deadline: deadline, interval: interval))
+                if visible && model.hasLiveClock && !reduceMotion && !refreshing, let deadline {
+                    track.overlay {
+                        RefreshSweep(deadline: deadline, interval: interval)
+                            .allowsHitTesting(false)
                     }
                 } else {
                     face(remaining: Self.remaining(at: model.now, deadline: deadline, interval: interval))
@@ -47,11 +49,15 @@ struct RefreshDial: View {
         .disabled(refreshing)
     }
 
+    private var track: some View {
+        Circle().fill(Color(white: 0.12))
+            .overlay(Circle().strokeBorder(.primary.opacity(0.38), lineWidth: 1.25 * scale))
+    }
+
     private func face(remaining: Double) -> some View {
         let gold = Color(red: 0.98, green: 0.81, blue: 0.49)
         return ZStack {
-            Circle().fill(Color(white: 0.12))
-            Circle().strokeBorder(.primary.opacity(0.38), lineWidth: 1.25 * scale)
+            track
             if !model.isRefreshing {
                 // The hand sweeps clockwise, leaving the empty track behind it.
                 Circle().trim(from: 1 - remaining, to: 1)
@@ -65,5 +71,85 @@ struct RefreshDial: View {
                 Circle().fill(gold).frame(width: 2.5 * scale, height: 2.5 * scale)
             }
         }
+    }
+}
+
+// The compositor sweeps the hand and shrinks the arc together. Model ticks
+// update the tooltip without recreating either animation.
+private struct RefreshSweep: NSViewRepresentable {
+    let deadline: Date
+    let interval: TimeInterval
+
+    func makeNSView(context: Context) -> RefreshSweepView { RefreshSweepView() }
+
+    func updateNSView(_ view: RefreshSweepView, context: Context) {
+        view.configure(deadline: deadline, interval: interval)
+    }
+}
+
+final class RefreshSweepView: NSView {
+    private let arc = CAShapeLayer()
+    private let hand = CALayer()
+    private let hub = CALayer()
+    private var deadline: Date?
+    private var interval: TimeInterval = 0
+    private var start: CFTimeInterval = 0
+
+    func configure(deadline: Date, interval: TimeInterval) {
+        guard interval > 0 else { return }
+        let now = CACurrentMediaTime()
+        let nextStart = now + deadline.timeIntervalSinceNow - interval
+        guard self.deadline != deadline || self.interval != interval || abs(nextStart - start) > 0.02 else { return }
+        self.deadline = deadline
+        self.interval = interval
+        start = nextStart
+        if !wantsLayer {
+            wantsLayer = true
+        }
+        if arc.superlayer == nil {
+            let gold = NSColor(srgbRed: 0.98, green: 0.81, blue: 0.49, alpha: 1).cgColor
+            arc.strokeColor = gold
+            arc.fillColor = nil
+            arc.strokeStart = 1
+            hand.backgroundColor = NSColor.white.cgColor
+            hub.backgroundColor = gold
+            for item in [arc, hand, hub] { layer?.addSublayer(item) }
+            needsLayout = true
+        }
+        // Model layers already show the final state when the deadline passes.
+        for (item, key, target) in [(arc as CALayer, "strokeStart", 1.0),
+                                    (hand, "transform.rotation.z", -2 * Double.pi)] {
+            let animation = CABasicAnimation(keyPath: key)
+            animation.fromValue = 0.0
+            animation.toValue = target
+            animation.beginTime = start
+            animation.duration = interval
+            animation.timingFunction = CAMediaTimingFunction(name: .linear)
+            animation.fillMode = .backwards
+            item.add(animation, forKey: "sweep")
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        let scale = min(bounds.width, bounds.height) / 16
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let path = CGMutablePath()
+        path.addArc(center: center, radius: 7.375 * scale, startAngle: .pi / 2,
+                    endAngle: -1.5 * .pi, clockwise: true)
+        arc.frame = bounds
+        arc.path = path
+        arc.lineWidth = 1.25 * scale
+        arc.contentsScale = window?.backingScaleFactor ?? 2
+        hand.bounds.size = CGSize(width: 1.1 * scale, height: 8.75 * scale)
+        hand.anchorPoint = CGPoint(x: 0.5, y: 0.5 - 2.75 / 8.75)
+        hand.position = center
+        hand.cornerRadius = hand.bounds.width / 2
+        hub.bounds.size = CGSize(width: 2.5 * scale, height: 2.5 * scale)
+        hub.position = center
+        hub.cornerRadius = hub.bounds.width / 2
     }
 }

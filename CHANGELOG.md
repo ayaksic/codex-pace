@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.10.3 — 2026-12-21
+
+- Reduce dashboard CPU use by animating the refresh dial with Core Animation and skipping dashboard updates while hidden. Monitoring and menu bar updates continue in the background.
+
 ## 3.10.2 — 2026-12-20
 
 - Keep the time gauge rolling smoothly in History and Timeline while the dashboard updates. Core Animation now moves the digits independently of dashboard layout.

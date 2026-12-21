@@ -7,8 +7,20 @@ func runoutPrecedesStoppage(runout: Date?, stoppage: Date?) -> Bool {
     return runout < stoppage
 }
 
+// Keep each window's presentation subscription independent. The model still
+// publishes every tick to the menu bar and background monitoring continues.
+@MainActor
+final class DashboardUpdates: ObservableObject {
+    @Published var visible = true
+
+    func modelChanged() {
+        if visible { objectWillChange.send() }
+    }
+}
+
 public struct PaceMenuView: View {
-    @ObservedObject var model: PaceViewModel
+    let model: PaceViewModel
+    @StateObject private var updates = DashboardUpdates()
     @Binding private var isLargeDisplay: Bool
     @State private var isChoosingSyncSettings = false
     @State private var isShowingCreditEditor = false
@@ -61,6 +73,10 @@ public struct PaceMenuView: View {
 
     public var body: some View {
         responsiveContent
+            .onReceive(model.objectWillChange) { updates.modelChanged() }
+            .background {
+                if model.hasLiveClock { WindowVisibility(visible: $updates.visible) }
+            }
             .fixedSize(horizontal: false, vertical: true)
             .background {
                 GeometryReader { geometry in

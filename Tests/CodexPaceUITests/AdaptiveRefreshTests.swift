@@ -1,3 +1,6 @@
+import AppKit
+import SwiftUI
+import Combine
 import CodexPaceCore
 import Foundation
 import Testing
@@ -78,4 +81,94 @@ func refreshDialTracksFractionalSecondsAndClampsAtDeadline(interval: TimeInterva
     #expect(fraction(interval / 2) == 0.5)
     #expect(fraction(0.25) == 0.25 / interval)
     #expect(fraction(-1) == 0)
+}
+
+@MainActor @Test(arguments: [15.0, 60.0])
+func refreshSweepPreservesPhaseAndReschedulesForANewDeadline(interval: TimeInterval) throws {
+    _ = NSApplication.shared
+    let view = RefreshSweepView(frame: NSRect(x: 0, y: 0, width: 64, height: 64))
+    let deadline = Date().addingTimeInterval(interval / 2)
+    view.configure(deadline: deadline, interval: interval)
+    view.layoutSubtreeIfNeeded()
+    let layers = try #require(view.layer?.sublayers)
+    let arc = try #require(layers.first as? CAShapeLayer)
+    let hand = try #require(layers.dropFirst().first)
+    let sweep = try #require(arc.animation(forKey: "sweep") as? CABasicAnimation)
+    let turn = try #require(hand.animation(forKey: "sweep") as? CABasicAnimation)
+    #expect(sweep.keyPath == "strokeStart")
+    #expect(turn.keyPath == "transform.rotation.z")
+    #expect(sweep.beginTime == turn.beginTime)
+    #expect(sweep.duration == interval)
+    #expect(turn.duration == interval)
+    #expect(abs(sweep.beginTime + interval - CACurrentMediaTime() - deadline.timeIntervalSinceNow) < 0.02)
+    #expect(arc.strokeStart == 1)
+    view.configure(deadline: deadline, interval: interval)
+    #expect(arc.animation(forKey: "sweep")?.beginTime == sweep.beginTime)
+    view.configure(deadline: deadline.addingTimeInterval(2), interval: interval)
+    let updated = try #require(arc.animation(forKey: "sweep"))
+    #expect(abs(updated.beginTime - sweep.beginTime - 2) < 0.02)
+}
+
+@MainActor @Test func dashboardUpdatesAreIndependentAndResumeOnShow() {
+    let window = DashboardUpdates()
+    let popover = DashboardUpdates()
+    var updates = 0
+    var menuUpdates = 0
+    let first = window.objectWillChange.sink { updates += 1 }
+    let second = popover.objectWillChange.sink { menuUpdates += 1 }
+    defer { first.cancel(); second.cancel() }
+    window.visible = false
+    let hiddenCount = updates
+    for _ in 0..<10 {
+        window.modelChanged()
+        popover.modelChanged()
+    }
+    #expect(updates == hiddenCount)
+    #expect(menuUpdates == 10)
+    window.visible = true
+    #expect(updates == hiddenCount + 1)
+    window.modelChanged()
+    #expect(updates == hiddenCount + 2)
+}
+
+@MainActor @Test func hiddenDashboardKeepsRefreshAndRestoresBothAnimations() async throws {
+    _ = NSApplication.shared
+    let suite = "DashboardVisibility.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let now = Date()
+    let end = now.addingTimeInterval(400_000)
+    let snapshot = PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: 20, durationMinutes: 10_080,
+                                                          resetsAt: end), fetchedAt: now)
+    let fresh = PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: 37, durationMinutes: 10_080,
+                                                       resetsAt: end), fetchedAt: now.addingTimeInterval(1))
+    let model = PaceViewModel(snapshot: snapshot, now: now, defaults: defaults,
+                              snapshotProvider: { snapshot }, latestRevisionProvider: { "fixture" })
+    let host = NSHostingView(rootView: PaceMenuView(model: model, initialComparison: .timeline,
+                                                    fixedHistory: WeeklyUsageHistory(readings: [])))
+    let panel = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    panel.contentView = host
+    defer { panel.orderOut(nil) }
+    func contains(_ type: NSView.Type, in view: NSView) -> Bool {
+        view.isKind(of: type) || view.subviews.contains { contains(type, in: $0) }
+    }
+    func expectAnimations(_ expected: Bool) async throws {
+        for _ in 0..<50 {
+            try await Task.sleep(for: .milliseconds(20))
+            if contains(RefreshSweepView.self, in: host) == expected &&
+                contains(ReelView.self, in: host) == expected { return }
+        }
+        #expect(contains(RefreshSweepView.self, in: host) == expected)
+        #expect(contains(ReelView.self, in: host) == expected)
+    }
+    panel.orderFrontRegardless()
+    try await expectAnimations(!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+    panel.orderOut(nil)
+    try await expectAnimations(false)
+    model.applyFreshSnapshot(fresh, now: fresh.fetchedAt)
+    #expect(model.menuBarText.hasPrefix("63% / "))
+    #expect(model.hasLiveClock)
+    panel.orderFrontRegardless()
+    try await expectAnimations(!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
 }
