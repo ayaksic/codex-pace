@@ -6,7 +6,7 @@ public struct UsagePatternsView: View {
     private let patterns: UsagePatterns
     private let stale: Bool
     private let balance: Double
-    private let mode: HistoryPaceMode
+    private let adaptive: Bool
     private let schedule: String
     private let quietHours: QuietHours
     private let projectedUse: Double?
@@ -28,7 +28,7 @@ public struct UsagePatternsView: View {
         let aligned = comparison ?? HistoryComparison(history: history, window: snapshot.weeklyWindow, asOf: snapshot.fetchedAt, workload: model.pacingWorkload)
         let forecast = model.historyForecast(using: aligned)
         let hours = forecast?.hours
-        mode = model.historyMode
+        adaptive = forecast != nil
         let quiet = hours?.quiet ?? .fixed
         quietHours = quiet
         schedule = "\(quiet.learned ? "Learned" : "Default") · \(quiet.label) · \(hours?.adaptive?.observedHours ?? 0) hours observed outside breaks"
@@ -82,7 +82,7 @@ public struct UsagePatternsView: View {
                     Text("Workload").tag(true)
                 }.pickerStyle(.segmented).labelsHidden().frame(width: 212)
                 Spacer()
-                if !showsWorkload { Text(mode.title).foregroundStyle(.secondary) }
+                if !showsWorkload { Text(adaptive ? "Adaptive" : "All hours").foregroundStyle(.secondary) }
             }
             if showsWorkload {
                 WorkloadPanel(model: model, fixture: fixture)
@@ -152,7 +152,7 @@ public struct UsagePatternsView: View {
             if patterns.partial { Text("Some local logs could not be read.").foregroundStyle(.orange) }
         }
         UsageHeatmap(profile: patterns.profile)
-        if mode == .adaptive {
+        if adaptive {
             if quietHours.weekdays.isEmpty {
                 Text(schedule).font(.caption).foregroundStyle(.secondary)
             } else {

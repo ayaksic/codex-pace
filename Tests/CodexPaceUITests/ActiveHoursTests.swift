@@ -22,7 +22,7 @@ private func instant(_ value: String) -> Date {
     }
 }
 
-@Test @MainActor func historySwitchIsLocalAndSkipsSixNights() throws {
+@Test @MainActor func adaptiveHistoryIsLocalAndSkipsSixNights() throws {
     let suite = "ActiveHoursTests.\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -34,9 +34,10 @@ private func instant(_ value: String) -> Date {
         model.applyFreshSnapshot(PaceSnapshot(weeklyWindow: window, fetchedAt: date), now: date)
     }
     let original = model.projectedRunoutAt
-    #expect(model.activeForecast == nil)
-    model.historyActiveHours = true
-    let active = try #require(model.activeForecast)
+    #expect(model.historyForecast(using: nil) == nil)
+    let comparison = HistoryComparison(history: adaptiveFixture(before: now, reset: reset),
+                                       window: try #require(model.snapshot).weeklyWindow, asOf: now)
+    let active = try #require(model.historyForecast(using: comparison))
     #expect(active.hours.breaks.count == 7)
     #expect(active.hours.duration == 143.5 * 3600)
     #expect(active.remaining == reset.timeIntervalSince(now) - 21 * 3600)
@@ -50,13 +51,10 @@ private func instant(_ value: String) -> Date {
     #expect(abs(active.hours.percent(at: stop) - 76) < 0.0001)
     #expect(model.projectedRunoutAt == original)
     #expect(model.weeklyResetTarget?.date == reset)
-    #expect(PaceViewModel(now: now, pollingEnabled: false, defaults: defaults).historyActiveHours)
     model.setPlannedIdleHours(19)
-    let clipped = try #require(model.activeForecast)
+    let clipped = try #require(model.historyForecast(using: comparison))
     #expect(clipped.hours.deadline == reset.addingTimeInterval(-19 * 3600))
     #expect(clipped.remaining == instant("2026-12-18T03:00:00-05:00").timeIntervalSince(now) - 5 * 12600)
-    model.historyActiveHours = false
-    #expect(model.activeForecast == nil)
 }
 
 @Test func hoverFollowsFlatRunoutSegments() {
@@ -65,4 +63,13 @@ private func instant(_ value: String) -> Date {
         waypoints: [CGPoint(x: 20, y: 60), CGPoint(x: 70, y: 60)])
     #expect(HistoryProjectionTrack.hovered(at: CGPoint(x: 35, y: 60), tracks: [track], scale: 1) == [track.projection])
     #expect(HistoryProjectionTrack.hovered(at: CGPoint(x: 35, y: 35), tracks: [track], scale: 1).isEmpty)
+}
+
+func adaptiveFixture(before date: Date, reset: Date, rate: Double = 1) -> WeeklyUsageHistory {
+    let start = date.addingTimeInterval(-12 * 3600)
+    let readings = (0...44).map { i in
+        WeeklyUsageReading(date: start.addingTimeInterval(Double(i) * 900),
+                           remainingPercent: 100 - rate * Double(i) / 4, resetsAt: reset)
+    }
+    return WeeklyUsageHistory(readings: readings)
 }

@@ -476,7 +476,6 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     let layouts = PaceComparisonMode.timelineOptions(spending: false)
     #expect(layouts.map(\.title) == ["One bar", "Two bars", "Dates"])
     #expect(PaceComparisonMode.timelineOptions(spending: true) == layouts + [.creditConsumption])
-    #expect(HistoryPaceMode.allCases == [.adaptive, .all])
     var navigation = PaceNavigation(initial: .history, spending: false)
     #expect(navigation.title == "History")
     navigation.toggle()
@@ -618,8 +617,9 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
                            resetsAt: reset.addingTimeInterval(-604800)),
         WeeklyUsageReading(date: now, remainingPercent: 97, resetsAt: reset)
     ])
-    for mode in HistoryPaceMode.allCases {
-        model.historyMode = mode
+    for mode in ["adaptive", "all"] {
+        let history = mode == "adaptive" ? WeeklyUsageHistory(readings:
+            adaptiveFixture(before: now - 604800, reset: reset - 604800, rate: 0).readings + history.readings) : history
         for size in [CGSize(width: 1845, height: 1039), CGSize(width: 932, height: 524)] {
             let host = NSHostingView(rootView: PaceMenuView(model: model, isLargeDisplay: .constant(true),
                 maximumHeight: size.height, displayScale: size.width / PaceMenuLayout.width,
@@ -650,7 +650,7 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
                 #expect(colors.contains { x == 18 ? $0.redComponent - $0.greenComponent > 0.2 :
                     $0.greenComponent - $0.redComponent > 0.2 })
             }
-            // History, pacing mode and Patterns all grow with the window.
+            // History, Forecast and Patterns all grow with the window.
             for range in [129...170, 210...248, 280...310] {
                 let rows = try (6...22).filter { y in
                     try range.contains { x in try color(x, y).brightnessComponent > 0.65 }
@@ -708,7 +708,7 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
             }
             if let directory = ProcessInfo.processInfo.environment["CODEX_PACE_RESIZE_RENDER_DIRECTORY"] {
                 try bitmap.representation(using: .png, properties: [:])?.write(to:
-                    URL(fileURLWithPath: directory).appendingPathComponent("history-\(mode == .all ? "" : mode.rawValue + "-")\(Int(size.height)).png"))
+                    URL(fileURLWithPath: directory).appendingPathComponent("history-\(mode == "all" ? "" : mode + "-")\(Int(size.height)).png"))
             }
         }
     }
@@ -733,13 +733,12 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     model.setCreditExpirationNote(try #require(CreditExpirationNote("2026-12-31")))
     try #require(model.projectedRunoutAt != nil)
     try #require(model.visibleExpirationRows.count + model.visibleResetCountdownTargets.count == 3)
-    let history = WeeklyUsageHistory(readings: [
+    let history = WeeklyUsageHistory(readings: adaptiveFixture(before: now - 604800, reset: reset - 604800).readings + [
         WeeklyUsageReading(date: now.addingTimeInterval(-604800), remainingPercent: 41,
                            resetsAt: reset.addingTimeInterval(-604800)),
         WeeklyUsageReading(date: now, remainingPercent: 66, resetsAt: reset)
     ])
 
-    model.historyMode = .adaptive
     let snapshot = try #require(model.snapshot)
     let forecast = try #require(model.historyForecast(using: HistoryComparison(history: history, window: snapshot.weeklyWindow)))
     let gauges = AllowanceGaugeRow(snapshot: snapshot, model: model, scale: 1, forecast: forecast, horizontal: true)
@@ -790,7 +789,6 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
         let model = PaceViewModel(snapshot: snapshot, now: now, pollingEnabled: false, defaults: defaults)
         model.applyFreshSnapshot(snapshot, now: now)
         model.setCreditExpirationNote(try #require(CreditExpirationNote("2026-12-31")))
-        model.historyMode = .adaptive
         try #require(model.visibleExpirationRows.count == 2)
         let host = NSHostingView(rootView: PaceMenuView(model: model, isLargeDisplay: .constant(large),
             initialComparison: .history, fixedHistory: WeeklyUsageHistory(readings: []))

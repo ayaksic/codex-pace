@@ -8,7 +8,7 @@ The three gauges show allowance left, time left and the difference between your 
 
 **Active time left** uses a 168-hour week as its denominator. With seven 3½-hour breaks, a new week starts with 85.4167% active time left and a 100% allowance target. The clock pauses during quiet hours. The target also accounts for how much you usually spend during each active hour. That's why subtracting the two gauges can give a different answer from the third gauge.
 
-Choose **All hours** in the pacing menu to spread the allowance evenly. Choose **Adaptive** to resume weighted pacing. Switching between History and Timeline preserves the pacing choice. Open the pacing menu for **Forecast details**. Planned idle time applies in either mode. Overlapping breaks count only once.
+History uses **All hours** until it has usage rates for at least two distinct clock hours outside quiet time. It then switches to **Adaptive** automatically. Click **Forecast** for details. Planned idle time applies in either mode. Overlapping breaks count only once.
 
 ### Reading the chart
 
@@ -32,7 +32,7 @@ Patterns shows each weekday’s quiet window and activity date count. **Overall*
 
 ### Budgets and forecasts
 
-Adaptive compares each observed clock hour with the median rate across hours outside the overnight break. For a zero median it uses the mean. It bounds relative rates between 0.5 and 2, then blends them toward 1 with a history share of days / (days + 3), halved for partial-hour evidence. Unknown hours have weight 1. Fewer than two observed hours or all-zero rates give uniform active pacing. A partially active hour uses its own hourly profile. The heatmap and ghost retain the original observations.
+Adaptive compares each observed clock hour with the median rate across hours outside the overnight break. For a zero median it uses the mean. It bounds relative rates between 0.5 and 2, then blends them toward 1 with a history share of days / (days + 3), halved for partial-hour evidence. Unknown hours have weight 1. If all observed rates are zero, Adaptive spreads the allowance evenly across active hours. A partially active hour uses its own hourly profile. The heatmap and ghost retain the original observations.
 
 The pink **Target** starts at 100% and spends in proportion to those weights. **1h budget** and the workload budgets divide the actual remaining allowance across future weighted time. With enough history, Adaptive forecasts immediately after reset using history alone. Recent stays blank until readings span 15 minutes. For the next forecast hour, the measured rate then gets 25% weight at 15 minutes of readings, rising continuously to 50% at 30 minutes and 75% at 45 minutes, where it stays. History supplies the rest of that hour and all later hours. Both rates are normalized for hour-of-day weights before applying the upcoming weights. Both lines pause during upcoming quiet periods. The chart, runout, projected balance and Patterns use the same forecast.
 

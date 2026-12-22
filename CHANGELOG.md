@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.11.0 — 2026-12-21
+
+- History now switches from All hours to Adaptive automatically once it has usage rates for two distinct hours outside quiet time. The Forecast button opens details directly. Previous pacing selections no longer apply.
+
 ## 3.10.5 — 2026-12-21
 
 - Reduce CPU use during refreshes by reusing completed local and synced history summaries. Recalculate affected periods when older activity arrives or the sync window moves.

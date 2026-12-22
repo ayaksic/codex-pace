@@ -1,21 +1,11 @@
 import Foundation
 
-public enum HistoryPaceMode: String, CaseIterable, Sendable {
-    case adaptive, all
-
-    var title: String {
-        switch self {
-        case .all: "All hours"
-        case .adaptive: "Adaptive"
-        }
+extension HourlyUsage {
+    var observedActiveRates: [Double] {
+        hours.compactMap { quiet.includesActiveTime($0.hour) ? $0.rate : nil }
     }
 
-    var next: Self {
-        switch self {
-        case .all: .adaptive
-        case .adaptive: .all
-        }
-    }
+    var supportsAdaptivePacing: Bool { observedActiveRates.count >= 2 }
 }
 
 /// Relative demand, independent of the current allowance and burn rate.
@@ -32,9 +22,8 @@ struct AdaptivePace {
     let observedHours: Int
 
     static func weights(_ profile: HourlyUsage) -> [Double] {
-        let usable = profile.hours.filter { profile.quiet.includesActiveTime($0.hour) && $0.rate != nil }
-        let rates = usable.compactMap(\.rate).sorted()
-        guard rates.count >= 2 else { return Array(repeating: 1, count: 24) }
+        guard profile.supportsAdaptivePacing else { return Array(repeating: 1, count: 24) }
+        let rates = profile.observedActiveRates.sorted()
         let median = (rates[rates.count / 2] + rates[(rates.count - 1) / 2]) / 2
         // A zero median is common with whole-percent readings.
         let baseline = median > 0 ? median : rates.reduce(0, +) / Double(rates.count)
@@ -49,7 +38,7 @@ struct AdaptivePace {
 
     init(profile: HourlyUsage, start: Date, deadline: Date, breaks: [DateInterval]) {
         let weights = Self.weights(profile)
-        observedHours = profile.hours.filter { profile.quiet.includesActiveTime($0.hour) && $0.rate != nil }.count
+        observedHours = profile.observedActiveRates.count
         let calendar = UsagePatterns.eastern
         var pieces: [Segment] = []
         var cursor = start

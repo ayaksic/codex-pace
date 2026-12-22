@@ -78,7 +78,7 @@ private func profile(_ days: Int = 3) -> HourlyUsage {
     #expect(none.units(from: now, to: end) == none.seconds(from: now, to: end))
 }
 
-@Test @MainActor func adaptiveSelectionMigratesAndStaysInHistory() throws {
+@Test @MainActor func adaptivePacingIgnoresLegacySwitch() throws {
     let suite = "AdaptiveTests.\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -86,14 +86,7 @@ private func profile(_ days: Int = 3) -> HourlyUsage {
     let snapshot = PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: 24, durationMinutes: 10080,
         resetsAt: noon.addingTimeInterval(86400)), fetchedAt: noon)
     let model = PaceViewModel(snapshot: snapshot, now: noon, pollingEnabled: false, defaults: defaults)
-    #expect(model.historyMode == .adaptive)
-    #expect(defaults.string(forKey: "historyPaceMode") == "adaptive")
-    model.historyMode = model.historyMode.next
-    #expect(model.historyMode == .all)
-    #expect(PaceViewModel(now: noon, pollingEnabled: false, defaults: defaults).historyMode == .all)
     let original = model.timeRemainingPercentageText
-    model.historyMode = model.historyMode.next
-    #expect(model.historyMode == .adaptive)
     let chart = WeeklyHistoryChart(history: history(), snapshot: snapshot, model: model, scale: 1)
     #expect(chart.forecast?.hours.adaptive != nil)
     #expect(chart.forecast?.nextHourBudget != nil)
@@ -107,10 +100,7 @@ private func profile(_ days: Int = 3) -> HourlyUsage {
     #expect(chart.forecastHelp(plan).contains("Expected balance"))
     #expect(chart.forecastHelp(plan).contains(hours.quiet.label))
     #expect(model.timeRemainingPercentageText == original)
-    #expect(PaceViewModel(now: noon, pollingEnabled: false, defaults: defaults).historyMode == .adaptive)
-    model.historyMode = model.historyMode.next
-    #expect(model.historyMode == .all)
-    #expect(model.historyForecast(using: chart.comparison) == nil)
+    #expect(model.historyForecast(using: chart.comparison) != nil)
 }
 
 @Test func adaptiveForecastLetsRecentActivityExpireAfterOneHour() throws {
@@ -160,23 +150,26 @@ private func profile(_ days: Int = 3) -> HourlyUsage {
     #expect(try #require(uniform.historicalRate(readings: idle, asOf: noon)) < rate)
 }
 
-@Test @MainActor func dashboardOpensAdaptiveAndRemembersLaterChoices() throws {
+@Test @MainActor func dashboardIgnoresSavedPacingChoices() throws {
     let suite = "DashboardLaunch.\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
+    let window = UsageWindow(usedPercent: 0, durationMinutes: 10080, resetsAt: noon + 604800)
+    let snapshot = PaceSnapshot(weeklyWindow: window, fetchedAt: noon)
     func launch() -> PaceViewModel {
-        PaceViewModel(now: noon, pollingEnabled: false, opensAdaptiveHistory: true, defaults: defaults)
+        PaceViewModel(snapshot: snapshot, now: noon, pollingEnabled: false, opensAdaptiveHistory: true, defaults: defaults)
     }
     for prior in [nil, "all", "active", "adaptive"] as [String?] {
         defaults.removePersistentDomain(forName: suite)
         defaults.set(prior, forKey: "historyPaceMode")
         let model = launch()
         #expect(model.launchComparison() == .history)
-        #expect(model.historyMode == (prior == "all" ? .all : .adaptive))
-        #expect(defaults.string(forKey: "historyPaceMode") == model.historyMode.rawValue)
-        #expect(launch().historyMode == model.historyMode)
-        model.historyMode = .all
-        #expect(launch().historyMode == .all)
+        for count in [5, 9, 5] {
+            let sample = WeeklyUsageHistory(readings: Array(history(days: 1).readings.prefix(count)))
+            let aligned = HistoryComparison(history: sample, window: window, asOf: noon)
+            #expect(aligned.profile.observedActiveRates.count == (count - 1) / 4)
+            #expect((model.historyForecast(using: aligned) != nil) == (count == 9))
+        }
     }
 }
 
@@ -203,11 +196,15 @@ private func profile(_ days: Int = 3) -> HourlyUsage {
     let snapshot = PaceSnapshot(weeklyWindow: window, fetchedAt: noon)
     let model = PaceViewModel(snapshot: snapshot, now: noon, pollingEnabled: false, defaults: defaults)
     #expect(AllowanceGaugeRow(snapshot: snapshot, model: model, scale: 1).summary.contains("100.0000% Week left"))
-    model.historyMode = .adaptive
     for hasHistory in [false, true] {
         let chart = WeeklyHistoryChart(history: hasHistory ? history() : nil, snapshot: snapshot, model: model, scale: 1)
+        if !hasHistory {
+            #expect(chart.forecast == nil)
+            #expect(chart.evenPacePercent(at: noon + 86400) == 100 * 6.0 / 7)
+            continue
+        }
         let forecast = try #require(chart.forecast)
-        #expect((forecast.hours.adaptive != nil) == hasHistory)
+        #expect(forecast.hours.adaptive != nil)
         #expect(forecast.hours.quiet == .fixed)
         let gauges = AllowanceGaugeRow(snapshot: snapshot, model: model, scale: 1, forecast: forecast)
         #expect(gauges.summary.contains("85.4167% Active time left"))
@@ -264,8 +261,8 @@ private func profile(_ days: Int = 3) -> HourlyUsage {
     let suite = "AdaptiveTests.\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    let prior = (0...48).map { i in
-        WeeklyUsageReading(date: noon - Double(49 - i) * 3600, remainingPercent: Double(100 - i), resetsAt: noon)
+    let prior = (0...192).map { i in
+        WeeklyUsageReading(date: noon - 3600 - Double(192 - i) * 900, remainingPercent: 100 - Double(i) / 4, resetsAt: noon)
     }
     let window = UsageWindow(usedPercent: 0, durationMinutes: 10080, resetsAt: noon + 604800)
     let model = PaceViewModel(snapshot: PaceSnapshot(weeklyWindow: window, fetchedAt: noon), now: noon,

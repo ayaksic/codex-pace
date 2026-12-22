@@ -315,7 +315,7 @@ public struct PaceMenuView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 10 * displayScale) {
                 Group {
-                    if comparisonMode == .history { historyHoursControl }
+                    if comparisonMode == .history { forecastButton }
                     else { timelineControl }
                 }
                 .frame(width: layoutWidth * displayScale, alignment: .trailing)
@@ -500,35 +500,15 @@ public struct PaceMenuView: View {
         .accessibilityLabel("Timeline layout, \(comparisonMode.title)")
     }
 
-    private var historyHoursControl: some View {
-        let mode = model.historyMode
-        let active = mode != .all
-        let forecast = model.historyForecast(using: comparison)
-        let quiet = forecast?.hours.quiet ?? .fixed
-        let source = quiet.weekdays.isEmpty
-            ? (quiet.learned ? "Learned from token activity · " : "Default until enough history · ")
-            : "Quiet hours by weekday\n"
-        let detail = mode == .adaptive ? "\(source)\(quiet.label)\nAdaptive weights hours by past usage."
-            : "All hours count."
-        let remaining = forecast?.remaining ?? model.activeTimeRemainingSeconds
-        let time = Duration.seconds(floor(remaining)).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
-        return Menu {
-            ForEach(HistoryPaceMode.allCases, id: \.self) { choice in
-                Button(choice.title) { model.historyMode = choice }
-            }
-            Divider()
-            Button("Forecast details") { showsForecast = true }
-        } label: {
-            menuTitle(mode.title)
-                .padding(.horizontal, 5 * displayScale)
-                .background(active ? Color.accentColor.opacity(0.22) : Color.primary.opacity(0.07), in: Capsule())
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .accessibilityLabel("Pacing, \(mode.title)")
-        .help("\(time) left. \(detail)")
+    private var forecastButton: some View {
+        Button("Forecast") { showsForecast = true }
+            .font(.system(size: 11 * displayScale, weight: .medium))
+            .buttonStyle(.plain)
+            .disabled(model.snapshot == nil)
+            .accessibilityLabel("Forecast details")
+            .help(model.historyForecast(using: comparison) == nil
+                  ? "All hours count until enough history is available for Adaptive pacing."
+                  : "Adaptive pacing weights hours by past usage.")
     }
 
     private func menuTitle(_ title: String) -> some View {
@@ -602,7 +582,7 @@ public struct PaceMenuView: View {
                 } ?? model.activeTimeRemainingFields
                 historyItem("Active time left", fields: active)
             }
-            if !model.historyActiveHours, !showsStopUntil,
+            if model.historyForecast(using: comparison) == nil, !showsStopUntil,
                let label = model.visiblePaceTimeLabel, let fields = model.paceTimeFields {
                 historyItem(label == "Stoppage time" ? "Extra pause" : label,
                             fields: fields, date: model.stoppageEndsAt)

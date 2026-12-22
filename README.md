@@ -32,11 +32,11 @@ The History chart shows how your allowance has changed throughout the week.
 | **Runout** | When you're projected to exhaust your allowance. |
 | **Pause** | How long a break would bring you back on target. |
 
-By default, Pace uses **Adaptive** pacing. It learns when you typically work, when you're usually away and how quickly you consume your allowance at different times of day.
+Once it has enough history, Pace uses **Adaptive** pacing. It learns when you typically work, when you're usually away and how quickly you consume your allowance at different times of day.
 
 That's why your remaining time and your target allowance can be different. If you normally do most of your work in the evening, Pace can reserve more of your allowance for those hours.
 
-Choose **All hours** if you'd prefer to spread your allowance evenly.
+Until then, **All hours** spreads your allowance evenly.
 
 Forecasts are estimates. They'll change as your usage changes.
 

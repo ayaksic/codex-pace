@@ -215,7 +215,6 @@ private func observedHour(_ values: [Double], start: Date = evening, span: Doubl
     defer { defaults.removePersistentDomain(forName: suite) }
     let snapshot = PaceSnapshot(weeklyWindow: window, fetchedAt: anchor)
     let model = PaceViewModel(snapshot: snapshot, now: anchor, pollingEnabled: false, defaults: defaults)
-    model.historyMode = .all
     func chart(_ matched: Bool) -> WeeklyHistoryChart {
         var rows = [WeeklyUsageReading(date: anchor - 604800 - 3600, remainingPercent: 60, resetsAt: window.startedAt)]
         if matched { rows.append(.init(date: anchor - 604800, remainingPercent: 58, resetsAt: window.startedAt)) }

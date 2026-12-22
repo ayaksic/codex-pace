@@ -97,27 +97,18 @@ public final class PaceViewModel: ObservableObject {
         return creditsPerSecond != nil ? .creditConsumption : .bars
     }
 
-    @Published public var historyMode: HistoryPaceMode {
-        didSet { defaults.set(historyMode.rawValue, forKey: "historyPaceMode") }
-    }
-
-    public var historyActiveHours: Bool {
-        get { historyMode != .all }
-        set { historyMode = newValue ? .adaptive : .all }
-    }
-
-    var activeForecast: ActiveForecast? { historyForecast(using: nil) }
-
     func historyForecast(using comparison: HistoryComparison?) -> ActiveForecast? {
-        guard historyActiveHours, let snapshot, let deadline = plannedStoppingTime else { return nil }
+        guard let snapshot, let deadline = plannedStoppingTime, let comparison,
+              comparison.reset == snapshot.weeklyWindow.resetsAt,
+              comparison.profile.supportsAdaptivePacing else { return nil }
         let window = snapshot.weeklyWindow
-        let profile = comparison?.reset == window.resetsAt ? comparison?.profile : nil
+        let profile = comparison.profile
         let hours = ActiveHours(start: min(window.startedAt, snapshot.fetchedAt), deadline: deadline, profile: profile)
         return ActiveForecast(hours: hours, snapshot: snapshot, now: now, fresh: hasCurrentUsageReading,
                               recent: hourlyRates?.recentPerHour,
                               allowsStop: resetCountdownTarget?.kind != .bankedResetExpiry,
                               recentStart: rateHistory?.observationStart,
-                              basis: .adaptive(profile == nil ? nil : comparison?.historicalRate))
+                              basis: .adaptive(comparison.historicalRate))
     }
 
     private static let idlePlanKey = "plannedIdleTime"
@@ -292,16 +283,6 @@ public final class PaceViewModel: ObservableObject {
         self.now = now
         self.defaults = defaults
         self.opensAdaptiveHistory = opensAdaptiveHistory
-        let savedMode = defaults.string(forKey: "historyPaceMode")
-        // A saved two-mode selection takes precedence over the older Boolean.
-        if let savedMode, let mode = HistoryPaceMode(rawValue: savedMode) {
-            self.historyMode = mode
-        } else if savedMode == "active" || defaults.bool(forKey: "historyActiveHours") || opensAdaptiveHistory {
-            self.historyMode = .adaptive
-            defaults.set(HistoryPaceMode.adaptive.rawValue, forKey: "historyPaceMode")
-        } else {
-            self.historyMode = .all
-        }
         self.idlePlan = defaults.data(forKey: Self.idlePlanKey)
             .flatMap { try? JSONDecoder().decode(IdlePlan.self, from: $0) }
         self.appBuildInfo = appBuildInfo
