@@ -32,7 +32,7 @@ import SwiftUI
             allowance
             if let quiet = chart.forecast?.hours.quiet {
                 Divider()
-                schedule(quiet)
+                QuietScheduleView(quiet: quiet)
             }
             Divider()
             basis
@@ -89,25 +89,16 @@ import SwiftUI
             .formatted(.units(allowed: [.days, .hours, .minutes, .seconds], width: .narrow))
     }
 
-    private func metric(_ label: String, _ value: String, color: Color = .primary) -> some View {
-        VStack(spacing: 4) {
-            Text(label).foregroundStyle(.secondary)
-            Text(value).font(.title3.weight(.semibold)).foregroundStyle(color)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-    }
-
     private var allowance: some View {
         VStack(alignment: .leading, spacing: Self.gap) {
             HStack(spacing: 0) {
-                metric(chart.fresh ? "Left now" : "Last reading",
+                PatternMetric(chart.fresh ? "Left now" : "Last reading",
                        chart.percent(chart.snapshot.weeklyWindow.usageRemainingPercent), color: PaceColors.usage)
                 if chart.now >= chart.snapshot.weeklyWindow.startedAt {
-                    metric(chart.targetLabel, chart.evenPaceText, color: PaceColors.time)
+                    PatternMetric(chart.targetLabel, chart.evenPaceText, color: PaceColors.time)
                 }
                 if let ghost = chart.comparison?.ghost(at: chart.snapshot.fetchedAt) {
-                    metric("Last period", "\(Int(ghost.rounded()))%")
+                    PatternMetric("Last period", "\(Int(ghost.rounded()))%")
                         .help("Allowance left at the same point in the previous observed period")
                 }
             }
@@ -123,39 +114,11 @@ import SwiftUI
                     HStack(spacing: 0) {
                         Text("Next \(plan.span) hours").fontWeight(.medium)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        metric("Budget", chart.percent(plan.budget))
-                        metric("Expected use", plan.projected.map(chart.percent) ?? "Unavailable",
+                        PatternMetric("Budget", chart.percent(plan.budget))
+                        PatternMetric("Expected use", plan.projected.map(chart.percent) ?? "Unavailable",
                                color: (plan.projected ?? 0) > plan.budget ? PaceColors.warning : .primary)
                     }
                     .help(chart.forecastHelp(plan))
-                }
-            }
-        }
-    }
-
-    private func schedule(_ quiet: QuietHours) -> some View {
-        VStack(alignment: .leading, spacing: Self.gap) {
-            HStack {
-                Label("Quiet hours", systemImage: "moon").font(.headline)
-                Spacer()
-                Text("Eastern time").foregroundStyle(.secondary)
-            }
-            if quiet.weekdays.isEmpty {
-                row(quiet.learned ? "Every day" : "Default", quiet.overall.scheduleTime)
-            } else {
-                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 5) {
-                    ForEach([1, 2, 3, 4, 5, 6, 0], id: \.self) { index in
-                        let day = quiet.weekdays[index]
-                        GridRow {
-                            Text(QuietHours.names[index]).fontWeight(.medium)
-                            Text(day.window.scheduleTime)
-                                .foregroundStyle(day.window.count == 0 ? Color.secondary : .primary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Text(day.specific ? "\(day.dates) dates" : quiet.learned ? "Overall" : "Default")
-                                .foregroundStyle(.secondary).gridColumnAlignment(.trailing)
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
                 }
             }
         }

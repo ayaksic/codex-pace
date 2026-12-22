@@ -21,16 +21,6 @@ struct QuietWindow: Equatable, Sendable {
         return Self(start: first * 2, count: min(length, 10) * 2)
     }
 
-    var compactLabel: String {
-        guard count > 0 else { return "None" }
-        func time(_ slot: Int) -> String {
-            let hour = slot % 48 / 2
-            return "\(hour)\(slot % 2 == 0 ? "" : ":30")"
-        }
-        if start > 0 && start + count < 24 { return "\(time(start))–\(time(start + count)) AM" }
-        return "\(time(start))–\(time(start + count))"
-    }
-
     var label: String { count == 0 ? "No recurring quiet hours" : scheduleTime + " Eastern" }
 
     var scheduleTime: String {

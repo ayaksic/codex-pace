@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.14.0 — 2026-12-22
+
+- Patterns now separates Allowance, Quiet hours and Workload. Compare expected use with the next six hours’ budget, see your weekly quiet-hour total and scan three-hour blocks by weekday.
+- Workload dates now read “Wed, Aug 19.” Hover over a row for the full date and token details.
+
 ## 3.13.0 — 2026-12-22
 
 - Forecast details now lead with estimated runout or projected balance. Compare your budget with expected use side by side, then scan quiet hours by weekday. Forecast calculations are unchanged.

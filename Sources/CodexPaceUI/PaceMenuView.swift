@@ -341,7 +341,7 @@ public struct PaceMenuView: View {
                         .help("Token activity and usage history")
                         .popover(isPresented: presentsBuildDetails ? $showsWorkload : .constant(false)) {
                             WorkloadPanel(model: model)
-                                .font(.callout).frame(width: 410, alignment: .leading).padding(16)
+                                .font(.body).frame(width: 452, alignment: .leading).padding(18)
                                 .onExitCommand { showsWorkload = false }
                         }
                 } else {

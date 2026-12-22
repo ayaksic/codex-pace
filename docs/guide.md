@@ -44,11 +44,15 @@ Hover over the forecast for expected spending and the projected balance. For exa
 
 ### Allowance
 
-The Allowance heatmap shows median allowance spent per observed hour in Eastern time over the past 13 weeks. Hover for the sample count. Orange intensity reflects cost. Dots flag preliminary results, dashes mean unknown and zero means measured zero. The high and low summary favors hours with at least three days of 45 minutes or more. These rates describe activity when observed and cannot predict whether you will work.
+The Allowance heatmap shows median allowance spent per observed hour in Eastern time over the past 13 weeks. Hover for the sample count. Orange intensity reflects cost. Tildes flag preliminary results, dashes mean unknown and zero means measured zero. The high and low summary favors hours with at least three days of 45 minutes or more. These rates describe activity when observed and cannot predict whether you will work.
 
 Local History reads 92 days of logs to cover 13 weeks and the first boundary. In hourly and three-hour estimates, observations from the latest five weeks receive twice the weight of older observations. Sample counts and coverage thresholds still use actual observations. The hourly estimate uses changes between nearby readings up to 20 minutes apart, splitting changes at clock boundaries in proportion to elapsed time. A one-point rebound does not count twice. Reset crossings, exhausted intervals and larger refills are excluded. Each local day contributes one rate per completed clock hour with at least 15 observed minutes. Three or more days with 45 minutes of coverage take priority. Otherwise shorter samples are included and the result is preliminary.
 
-Each row compares three hours against the remaining budget. Direct three-hour comparisons require readings within 15 minutes of each endpoint, gaps no longer than 45 minutes and no depletion, reset crossing, large rebound or unequal daylight-saving duration. With three matching days the median takes priority, favoring the same weekday when available. Otherwise Pace combines hourly medians weighted by time, using the minimum hourly day count. If any hour is unknown, one or two direct observations can still supply a preliminary estimate. A tilde marks preliminary rows. In All hours, the next six hours sum two complete estimates. Advice uses a half-point margin and never suggests extra work from preliminary estimates.
+The top row compares expected use with your budget for the next six hours, or three if only one full block remains. Historical use summarizes matching past blocks. Each table row compares historical use for three hours against the budget for that block. Direct three-hour comparisons require readings within 15 minutes of each endpoint, gaps no longer than 45 minutes and no depletion, reset crossing, large rebound or unequal daylight-saving duration. With three matching days the median takes priority, favoring the same weekday when available. Otherwise Pace combines hourly medians weighted by time, using the minimum hourly day count. If any hour is unknown, one or two direct observations can still supply a preliminary estimate. A tilde marks preliminary rows. Differences larger than half a percentage point are highlighted.
+
+### Quiet hours
+
+**Patterns → Quiet hours** shows the weekly total and each weekday’s schedule in Eastern time. The total counts the scheduled hours in a typical seven-day week. In All hours mode, Pace explains when quiet hours become available.
 
 ### Workload
 

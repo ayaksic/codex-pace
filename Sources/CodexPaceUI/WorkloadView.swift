@@ -43,8 +43,9 @@ struct WorkloadView: View {
         return style
     }()
 
-    private func label(_ date: Date) -> String {
-        var format = Date.FormatStyle.dateTime.month(.abbreviated).day().year(.twoDigits)
+    private func label(_ date: Date, includingYear: Bool = false) -> String {
+        var format = Date.FormatStyle.dateTime.weekday(.abbreviated).month(.abbreviated).day()
+        if includingYear { format = format.year() }
         format.timeZone = UsagePatterns.eastern.timeZone
         return date.formatted(format)
     }
@@ -53,33 +54,41 @@ struct WorkloadView: View {
         n.formatted(.number.notation(.compactName).precision(.significantDigits(1...3)))
     }
 
-    private func metric(_ title: String, _ value: String) -> some View {
-        VStack(spacing: 3) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).fontWeight(.semibold)
-        }.frame(maxWidth: .infinity)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if history.partial { Text("Some local readings couldn’t be imported.").foregroundStyle(.orange) }
             if history.skipped > 0 {
-                Text("Unidentified logs skipped · \(history.skipped)").font(.caption).foregroundStyle(.secondary)
+                Text("Unidentified logs skipped · \(history.skipped)").font(.callout).foregroundStyle(.secondary)
             }
             if summary.days.isEmpty {
                 Text(allMacs ? "No activity recorded in 13 weeks." : "No matching workload recorded on this Mac.")
             } else {
                 HStack {
-                    Text("Last 13 weeks").fontWeight(.semibold)
+                    Text("Last 13 weeks").font(.headline)
                     Spacer()
-                    Text("ET · \(history.asOf.formatted(Self.time))").foregroundStyle(.secondary)
+                    Text("As of \(history.asOf.formatted(Self.time)) ET").foregroundStyle(.secondary)
                 }
                 HStack(spacing: 4) {
-                    metric("Hours with activity", summary.recent.count.formatted())
-                    metric("Token updates", summary.recent.reduce(0) { $0 + $1.updates }.formatted())
-                    metric("At 0% left", summary.recent.reduce(0) { $0 + $1.exhausted }.formatted())
+                    PatternMetric("Active hours", summary.recent.count.formatted())
+                    PatternMetric("Token updates", summary.recent.reduce(0) { $0 + $1.updates }.formatted())
+                    PatternMetric("Updates at 0%", summary.recent.reduce(0) { $0 + $1.exhausted }.formatted())
                 }
-                Text("Days with activity by hour").fontWeight(.medium)
+                .padding(.vertical, 9)
+                .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
+                if let net = history.creditChange {
+                    HStack {
+                        Text("Account credit change").foregroundStyle(.secondary)
+                        Spacer()
+                        Text(net.formatted(.number.sign(strategy: .always()).precision(.fractionLength(0...2))))
+                            .fontWeight(.medium)
+                    }.help("Last balance minus first observed balance. Includes all devices and adjustments.")
+                }
+                Divider()
+                HStack {
+                    Text("Active days by hour").font(.headline)
+                    Spacer()
+                    Text("Eastern time").foregroundStyle(.secondary)
+                }
                 Grid(horizontalSpacing: 3, verticalSpacing: 4) {
                     GridRow {
                         Color.clear.frame(width: 24, height: 1)
@@ -99,33 +108,26 @@ struct WorkloadView: View {
                             }
                         }
                     }
-                }.font(.caption)
-                if let net = history.creditChange {
-                    HStack {
-                        Text("Account credit change · 13 weeks")
-                        Spacer()
-                        Text(net.formatted(.number.sign(strategy: .always()).precision(.fractionLength(0...2))))
-                    }.help("Last balance minus first observed balance. Includes all devices and adjustments.")
-                }
+                }.font(.callout)
                 Divider()
                 HStack {
-                    Text("Recorded days · \(summary.days.count)").fontWeight(.semibold)
+                    Text("\(summary.days.count) recorded \(summary.days.count == 1 ? "day" : "days")").font(.headline)
                     Spacer()
-                    Text("Tokens include cached input").font(.caption).foregroundStyle(.secondary)
+                    Text("Tokens include cached input").font(.callout).foregroundStyle(.secondary)
                 }
                 row("Date", "Hours", "Updates", "At 0%", "Tokens").foregroundStyle(.secondary)
                 ScrollView {
-                    LazyVStack(spacing: 6) {
+                    LazyVStack(spacing: 8) {
                         ForEach(summary.days) { day in
                             row(label(day.id), String(day.hours.count), day.updates.formatted(),
                                 day.exhausted.formatted(), number(day.tokens))
                                 .frame(height: 16)
-                                .help("\(day.tokens.formatted()) tokens · \(day.hours.reduce(0) { $0 + $1.cached }.formatted()) cached input · \(day.hours.reduce(0) { $0 + $1.output }.formatted()) output")
+                                .help("\(label(day.id, includingYear: true))\n\(day.tokens.formatted()) tokens · \(day.hours.reduce(0) { $0 + $1.cached }.formatted()) cached input · \(day.hours.reduce(0) { $0 + $1.output }.formatted()) output")
                         }
                     }
-                }.frame(height: min(7, CGFloat(summary.days.count)) * 22 - 6)
-                Text("At 0% counts updates with no weekly allowance left. Dashes mean no observations.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }.frame(height: min(7, CGFloat(summary.days.count)) * 24 - 8)
+                Text("At 0% counts updates after runout. A dash means no observations.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }.monospacedDigit()
     }
@@ -137,6 +139,6 @@ struct WorkloadView: View {
             Text(updates).frame(width: 68, alignment: .trailing)
             Text(zero).frame(width: 56, alignment: .trailing)
             Text(tokens).frame(width: 78, alignment: .trailing)
-        }.font(.callout).padding(.trailing, 12)
+        }.font(.body).padding(.trailing, 12)
     }
 }

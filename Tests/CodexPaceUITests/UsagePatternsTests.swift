@@ -276,3 +276,24 @@ private func observedHour(_ values: [Double], start: Date = evening, span: Doubl
     let early = HistoryComparison(history: history, window: window, asOf: now.addingTimeInterval(-1800))
     #expect(early.currentDuration(window: window, now: now) == nil)
 }
+
+@Test func patternDifferencesUseDisplayedPercentages() {
+    #expect(PatternGap(used: 3.164, budget: 0.176).points == 2.98)
+    #expect(PatternGap(used: 0.501, budget: 0.504).label == "On budget")
+    #expect(PatternGap(used: 2, budget: 1).label == "1 pt over")
+    #expect(PatternGap(used: 1, budget: 3).label == "2 pts under")
+}
+
+@Test @MainActor func weeklyQuietTotalCountsHalfHoursAndDaysWithoutBreaks() {
+    let days = [0, 4, 2, 4, 0, 4, 5]
+    let hours = (1...1680).compactMap { offset -> WorkloadHour? in
+        let date = anchor.addingTimeInterval(-Double(offset) * 3600)
+        let calendar = UsagePatterns.eastern
+        guard calendar.component(.hour, from: date) >= days[calendar.component(.weekday, from: date) - 1] else { return nil }
+        return WorkloadHour(date: date, updates: 1, fresh: 100, cached: 0, output: 0, reasoning: 0, exhausted: 0)
+    }
+    let quiet = QuietHours.learn(WorkloadHistory(hours: hours, asOf: anchor), asOf: anchor)
+    #expect(quiet.weekdays.count == 7)
+    #expect(QuietScheduleView.weeklyTotal(quiet) == Duration.seconds(19 * 3600).formatted(.units(allowed: [.hours, .minutes], width: .narrow)))
+    #expect(QuietScheduleView.weeklyTotal(.fixed) == Duration.seconds(1470 * 60).formatted(.units(allowed: [.hours, .minutes], width: .narrow)))
+}

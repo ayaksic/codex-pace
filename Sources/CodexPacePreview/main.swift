@@ -207,7 +207,7 @@ struct CodexPacePreview {
             return
         }
         let workload: WorkloadHistory?
-        if arguments.contains("--forecast-details") && arguments.contains("--workload") {
+        if arguments.contains("--quiet-hours") || (arguments.contains("--forecast-details") && arguments.contains("--workload")) {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = TimeZone(identifier: "America/New_York")!
             let schedule = [0..<0, 6..<10, 5..<7, 0..<4, 0..<0, 19..<23, 4..<9]
@@ -234,7 +234,7 @@ struct CodexPacePreview {
             : showsUsageResetAlert ? AnyView(UsageResetAlertView(dismiss: {}))
             : arguments.contains("--forecast-details") ? AnyView(ForecastDetails(
                 history: sampleHistory, snapshot: snapshot, model: model, workload: workload))
-            : arguments.contains("--patterns") ? AnyView(UsagePatternsView(history: sampleHistory, snapshot: snapshot, model: model, previewWorkload: workload))
+            : arguments.contains("--patterns") ? AnyView(UsagePatternsView(history: sampleHistory, snapshot: snapshot, model: model, previewWorkload: workload, previewQuietHours: arguments.contains("--quiet-hours")))
             : AnyView(PaceMenuView(
             model: model,
             isLargeDisplay: .constant(isLargeDisplay),

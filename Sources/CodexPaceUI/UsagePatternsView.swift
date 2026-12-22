@@ -2,24 +2,26 @@ import SwiftUI
 import CodexPaceCore
 
 public struct UsagePatternsView: View {
-    @Environment(\.colorScheme) private var scheme
     private let patterns: UsagePatterns
     private let stale: Bool
     private let balance: Double
     private let adaptive: Bool
-    private let schedule: String
+    private let observedHours: Int
     private let quietHours: QuietHours
     private let projectedUse: Double?
     private let ghost: Double?
     @ObservedObject private var model: PaceViewModel
-    @State private var showsWorkload = false
+    private enum Tab { case allowance, quiet, workload }
+    @State private var selection = Tab.allowance
     private var fixture: WorkloadHistory?
 
     public init(history: WeeklyUsageHistory, snapshot: PaceSnapshot, model: PaceViewModel,
-                previewWorkload: WorkloadHistory? = nil) {
-        self.init(history: history, snapshot: snapshot, model: model, comparison: nil)
+                previewWorkload: WorkloadHistory? = nil, previewQuietHours: Bool = false) {
+        let aligned = HistoryComparison(history: history, window: snapshot.weeklyWindow,
+                                        asOf: snapshot.fetchedAt, workload: previewWorkload ?? model.pacingWorkload)
+        self.init(history: history, snapshot: snapshot, model: model, comparison: aligned)
         fixture = previewWorkload
-        _showsWorkload = State(initialValue: previewWorkload != nil)
+        _selection = State(initialValue: previewQuietHours ? .quiet : previewWorkload == nil ? .allowance : .workload)
     }
 
     init(history: WeeklyUsageHistory, snapshot: PaceSnapshot, model: PaceViewModel,
@@ -29,9 +31,8 @@ public struct UsagePatternsView: View {
         let forecast = model.historyForecast(using: aligned)
         let hours = forecast?.hours
         adaptive = forecast != nil
-        let quiet = hours?.quiet ?? .fixed
-        quietHours = quiet
-        schedule = "\(quiet.learned ? "Learned" : "Default") · \(quiet.label) · \(hours?.adaptive?.observedHours ?? 0) hours observed outside breaks"
+        quietHours = hours?.quiet ?? .fixed
+        observedHours = hours?.adaptive?.observedHours ?? 0
         patterns = UsagePatterns(history: history, snapshot: snapshot,
                                  deadline: model.plannedStoppingTime ?? snapshot.weeklyWindow.resetsAt, hours: hours, cached: aligned.profile)
         projectedUse = WorkloadOutlook(snapshot: snapshot, deadline: model.plannedStoppingTime ?? snapshot.weeklyWindow.resetsAt,
@@ -45,138 +46,207 @@ public struct UsagePatternsView: View {
         amount.formatted(.number.precision(.fractionLength(0...2))) + "%"
     }
 
+    private func weekday(_ date: Date) -> String {
+        QuietHours.names[UsagePatterns.eastern.component(.weekday, from: date) - 1]
+    }
+
     private func time(_ date: Date) -> String {
         var style = Date.FormatStyle.dateTime.hour().minute()
         style.timeZone = UsagePatterns.eastern.timeZone
         return date.formatted(style)
     }
 
-    private var guidance: String {
-        let next = patterns.blocks.prefix(2)
-        let budget = next.reduce(0) { $0 + $1.budget }
-        let span = next.count * 3
-        let summary = "Next \(span)h · Budget \(percent(budget))"
-        guard let projectedUse else { return summary + " · Forecast unavailable" }
-        // Keep the displayed difference consistent with both rounded figures.
-        let delta = ((projectedUse * 100).rounded() - (budget * 100).rounded()) / 100
-        let difference = abs(delta) < 0.005 ? "On budget" :
-            "\(abs(delta).formatted(.number.precision(.fractionLength(0...2)))) pts \(delta > 0 ? "over" : "under")"
-        return "\(summary) · Projected \(percent(projectedUse)) · \(difference)"
-    }
-
-    private var historical: String {
-        let blocks = patterns.blocks.prefix(2)
-        let estimates = blocks.compactMap(\.estimate)
-        guard estimates.count == blocks.count else {
-            return "History · \(estimates.count) of \(blocks.count) blocks estimated"
-        }
-        let note = blocks.contains { $0.preliminary } ? " · ~ Preliminary" : ""
-        return "Historical use · \(blocks.count * 3)h · \(percent(estimates.reduce(0, +)))\(note)"
-    }
-
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Picker("Usage patterns", selection: $showsWorkload) {
-                    Text("Allowance").tag(false)
-                    Text("Workload").tag(true)
-                }.pickerStyle(.segmented).labelsHidden().frame(width: 212)
-                Spacer()
-                if !showsWorkload { Text(adaptive ? "Adaptive" : "All hours").foregroundStyle(.secondary) }
+        VStack(alignment: .leading, spacing: 14) {
+            Picker("Usage patterns", selection: $selection) {
+                Text("Allowance").tag(Tab.allowance)
+                Text("Quiet hours").tag(Tab.quiet)
+                Text("Workload").tag(Tab.workload)
             }
-            if showsWorkload {
+            .pickerStyle(.segmented).labelsHidden()
+            switch selection {
+            case .allowance:
+                BoundedContentLayout(maximumHeight: 560, fillsHeight: false, respectsProposal: true) {
+                    allowanceContent.hidden().accessibilityHidden(true).allowsHitTesting(false)
+                    ScrollView { allowanceContent }
+                }
+            case .quiet:
+                quietContent
+            case .workload:
                 WorkloadPanel(model: model, fixture: fixture)
-            } else {
-                allowanceContent
             }
         }
         .accessibilityElement(children: .contain)
-        .font(.callout)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(width: 410, alignment: .leading)
-        .padding(16)
+        .font(.body)
+        .monospacedDigit()
+        .frame(width: 452, alignment: .leading)
+        .padding(18)
     }
 
-    @ViewBuilder private var allowanceContent: some View {
-        if !stale && balance > 0 && !patterns.blocks.isEmpty {
-            Text(guidance).fontWeight(.semibold).focusable()
+    @ViewBuilder private var quietContent: some View {
+        if adaptive {
+            QuietScheduleView(quiet: quietHours, showsWeeklyTotal: true)
+            Divider()
+            if quietHours.weekdays.isEmpty {
+                Text("\(observedHours) hours observed outside quiet hours.")
+            } else {
+                Text("Each week carries twice the weight of the week before it.")
+                if quietHours.weekdays.contains(where: { !$0.specific }) {
+                    Text("Pace uses the overall pattern or the default schedule when a weekday has too few observations.")
+                }
+            }
+            Text("An hour counts as quiet when usage falls below 25% of the median nonempty hour over the last 14 days. Pace excludes cached input.")
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        } else {
+            Text("All hours").font(.headline)
+            Text("Quiet hours are inactive until Pace has usage rates for two different hours outside quiet time.")
+                .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var allowanceContent: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            details
+            if patterns.partial { Text("Some local logs could not be read.").foregroundStyle(PaceColors.warning) }
+            Divider()
+            UsageHeatmap(profile: patterns.profile)
+        }
+        .frame(width: 452)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var details: some View {
         if stale {
             Text("Waiting for a fresh allowance reading.")
         } else {
-            if let ghost {
-                let delta = balance - ghost
-                let direction = delta == 0 ? "Level with" : delta > 0 ? "ahead of" : "behind"
-                let gap = delta == 0 ? "" : "≈\(abs(delta).formatted()) points "
-                Text("\(gap)\(direction) the previous period at the same elapsed time.")
-            } else {
-                Text("No matching reading in the previous period.")
-            }
             if balance <= 0 {
                 Text("Allowance exhausted. Forecast resumes after reset.")
             } else if patterns.blocks.isEmpty {
                 Text("No full three-hour blocks left before the pacing deadline.")
             } else {
-                Text(historical).fontWeight(.medium)
-                Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 6) {
-                    GridRow {
-                        Text("Start (ET)").frame(maxWidth: .infinity, alignment: .leading).gridColumnAlignment(.leading)
-                        Text("Days")
-                        Text("History")
-                        Text("Budget")
-                        Text("History − budget")
-                    }
-                    .foregroundStyle(.secondary)
-                    ForEach(patterns.blocks, id: \.start) { block in
-                        GridRow {
-                            Text(time(block.start)).focusable()
-                                .accessibilityLabel("\(time(block.start)) Eastern, \(block.samples) days, \(block.preliminary ? "preliminary" : ""), historical use \(block.estimate.map(percent) ?? "unknown"), budget \(percent(block.budget)), difference \(block.difference?.formatted(.number.precision(.fractionLength(1))) ?? "unknown") points")
-                            Text(block.samples == 0 ? "—" : "\(block.samples)\(block.sameWeekday ? "*" : "")")
-                            Text(block.estimate.map { (block.preliminary ? "~" : "") + percent($0) } ?? "—")
-                                .help(block.hourly ? "Hourly medians weighted by time. Days shows the smallest hourly sample." : "Median change across matching three-hour periods.")
-                            Text(percent(block.budget))
-                            if let delta = block.difference {
-                                Text(abs(delta) < 0.05 ? "0.0 pt" : delta.formatted(.number.sign(strategy: .always()).precision(.fractionLength(1))) + " pt")
-                                    .foregroundStyle(delta > 0.5 ? (scheme == .dark ? Color.orange : Color.brown) : delta < -0.5 ? (scheme == .dark ? Color.green : Color(red: 0, green: 0.4, blue: 0.2)) : Color.secondary)
-                            } else { Text("—") }
-                        }
-                    }
-                }
-                .monospacedDigit()
-                if let recent = patterns.recent, let typical = patterns.recentTypical {
-                    Text("Last 3h · Used \(percent(recent)) · Typical \(percent(typical))")
-                }
-                Text("3-hour blocks · ~ Preliminary · Days shows the minimum sample." + (patterns.blocks.contains { $0.sameWeekday } ? " * Same weekday only." : ""))
-                    .font(.caption).foregroundStyle(.secondary)
+                outlook
             }
-            if patterns.partial { Text("Some local logs could not be read.").foregroundStyle(.orange) }
-        }
-        UsageHeatmap(profile: patterns.profile)
-        if adaptive {
-            if quietHours.weekdays.isEmpty {
-                Text(schedule).font(.caption).foregroundStyle(.secondary)
-            } else {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Quiet hours · ET").foregroundStyle(.secondary)
-                        .help("Hours below 25% of the median nonempty hour over the last 14 days count as quiet. Uses fresh input and output tokens.")
-                    HStack(spacing: 2) {
-                        ForEach([1,2,3,4,5,6,0], id: \.self) { index in
-                            let day = quietHours.weekdays[index]
-                            let window = day.window
-                            VStack(spacing: 3) {
-                                Text(QuietHours.names[index]).foregroundStyle(.secondary)
-                                Text(window.compactLabel).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
-                                Text(day.specific ? "\(day.dates) days" : quietHours.learned ? "Overall" : "Default")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .help("\(QuietHours.names[index]) · \(window.label) · \(day.dates) dates with activity")
-                        }
-                    }
-                }.font(.caption)
+            comparisons
+            if balance > 0 && !patterns.blocks.isEmpty {
+                Divider()
+                blockTable
             }
         }
     }
+
+    private var outlook: some View {
+        let next = patterns.blocks.prefix(2)
+        let budget = next.reduce(0) { $0 + $1.budget }
+        let estimates = next.compactMap(\.estimate)
+        let complete = estimates.count == next.count
+        let preliminary = next.contains { $0.preliminary }
+        let historical = complete ? (preliminary ? "~" : "") + percent(estimates.reduce(0, +))
+            : "\(estimates.count) of \(next.count) blocks"
+        return VStack(spacing: 8) {
+            HStack {
+                Text("Next \(next.count * 3) hours").font(.headline)
+                Spacer()
+                if let projectedUse {
+                    let gap = PatternGap(used: projectedUse, budget: budget)
+                    Text(gap.points == 0 ? gap.label : gap.label + " budget").fontWeight(.semibold).foregroundStyle(gap.color)
+                } else {
+                    Text("Forecast unavailable").foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            HStack(spacing: 0) {
+                PatternMetric("Budget", percent(budget))
+                PatternMetric("Expected use", projectedUse.map(percent) ?? "—",
+                              color: (projectedUse ?? 0) > budget ? PaceColors.warning : .primary)
+                PatternMetric(complete ? "Historical use" : "History available", historical)
+            }
+            .padding(.vertical, 9)
+            .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
+        }
+    }
+
+    private var comparisons: some View {
+        VStack(spacing: 6) {
+            if let recent = patterns.recent, let typical = patterns.recentTypical {
+                HStack {
+                    Text("Last 3 hours").foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(percent(recent)) used")
+                    Text("vs. \(percent(typical)) typical").foregroundStyle(.secondary)
+                }.accessibilityElement(children: .combine)
+            }
+            HStack {
+                Text("Same point last period").foregroundStyle(.secondary)
+                Spacer()
+                if let ghost {
+                    let gap = balance - ghost
+                    Text(gap == 0 ? "Level" : "≈\(abs(gap).formatted(.number.precision(.fractionLength(0...2)))) pts \(gap > 0 ? "ahead" : "behind")")
+                } else {
+                    Text("No match").foregroundStyle(.secondary)
+                }
+            }.accessibilityElement(children: .combine)
+        }
+    }
+
+    private var blockTable: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("3-hour blocks").font(.headline)
+                Spacer()
+                Text(adaptive ? "Adaptive" : "All hours").foregroundStyle(.secondary)
+            }
+            Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 6) {
+                GridRow {
+                    Text("Start (ET)").frame(maxWidth: .infinity, alignment: .leading).gridColumnAlignment(.leading)
+                    Text("Days")
+                    Text("History")
+                    Text("Budget")
+                    Text("History vs. budget")
+                }.foregroundStyle(.secondary)
+                ForEach(patterns.blocks, id: \.start) { block in
+                    GridRow {
+                        HStack(spacing: 6) {
+                            Text(weekday(block.start)).foregroundStyle(.secondary)
+                                .frame(width: 30, alignment: .leading)
+                            Text(time(block.start))
+                        }
+                        .focusable()
+                        Text(block.samples == 0 ? "—" : "\(block.samples)\(block.sameWeekday ? "*" : "")")
+                        Text(block.estimate.map { (block.preliminary ? "~" : "") + percent($0) } ?? "—")
+                            .help(block.hourly ? "Hourly medians weighted by time. Days shows the smallest hourly sample." : "Median change across matching three-hour periods.")
+                        Text(percent(block.budget))
+                        if let amount = block.estimate {
+                            let gap = PatternGap(used: amount, budget: block.budget)
+                            Text(gap.label).foregroundStyle(abs(block.difference ?? 0) > 0.5 ? gap.color : Color.secondary)
+                        } else { Text("—").foregroundStyle(.secondary) }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("\(weekday(block.start)) \(time(block.start)) Eastern, \(block.samples) days, \(block.preliminary ? "preliminary" : ""), historical use \(block.estimate.map(percent) ?? "unknown"), budget \(percent(block.budget)), difference \(block.difference?.formatted(.number.precision(.fractionLength(2))) ?? "unknown") points")
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            if patterns.blocks.contains(where: { $0.hourly || $0.sameWeekday }) {
+                let notes = [patterns.blocks.contains { $0.sameWeekday } ? "* Same weekday only" : nil,
+                             patterns.blocks.contains { $0.hourly } ? "Hourly estimates use the smallest day count." : nil]
+                Text(notes.compactMap { $0 }.joined(separator: "   "))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+struct PatternGap {
+    let points: Double
+    init(used: Double, budget: Double) {
+        // Compare the displayed figures so the difference agrees with their rounding.
+        points = ((used * 100).rounded() - (budget * 100).rounded()) / 100
+    }
+    var label: String {
+        if points == 0 { return "On budget" }
+        let unit = abs(points) == 1 ? "pt" : "pts"
+        return "\(abs(points).formatted()) \(unit) \(points > 0 ? "over" : "under")"
+    }
+    var color: Color { points > 0 ? PaceColors.warning : PaceColors.success }
 }
 
 struct WorkloadPanel: View {
@@ -195,7 +265,7 @@ struct WorkloadPanel: View {
                         Text("This Mac").tag(false)
                     }.pickerStyle(.segmented).labelsHidden().frame(width: 168)
                     Spacer()
-                    Text(model.historyExchange.label).font(.caption).foregroundStyle(.secondary)
+                    Text(model.historyExchange.label).font(.callout).foregroundStyle(.secondary)
                         .help(model.historyExchange.received.map { "Peer history read from iCloud cache " + $0.formatted() } ?? "No matching peer history received.")
                 }
                 WorkloadView(allMacs ? (model.combined?.workload ?? history) : history,
@@ -239,8 +309,8 @@ private struct UsageHeatmap: View {
               let low = available.min(by: { ($0.rate ?? 0) < ($1.rate ?? 0) }),
               let peak = high.rate, let minimum = low.rate else { return "No observed hours yet." }
         if peak == minimum { return detail(high) }
-        let prefix = reliable.isEmpty ? "Preliminary · " : "3+ full samples · "
-        return "\(prefix)High \(label(high.hour)) · \(rateText(peak))%     Low \(label(low.hour)) · \(rateText(minimum))%"
+        let prefix = reliable.isEmpty ? "Preliminary" : "3+ full samples"
+        return "High \(rateText(peak))% at \(label(high.hour))   ·   Low \(rateText(minimum))% at \(label(low.hour))   ·   \(prefix)"
     }
 
     private func tile(_ hour: HourlyUsage.Hour, peak: Double) -> some View {
@@ -248,7 +318,7 @@ private struct UsageHeatmap: View {
             Color.orange.opacity(0.12 + 0.68 * min(1, value / peak))
         } ?? Color.secondary.opacity(0.09)
         return Text(hour.rate.map { (hour.preliminary ? "~" : "") + rateText($0) } ?? "—")
-            .font(.system(size: 10, weight: .medium).monospacedDigit())
+            .font(.system(size: 11, weight: .medium).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
             .foregroundStyle(scheme == .dark && (hour.rate ?? 0) / peak > 0.65 ? Color.black : Color.primary)
             .frame(maxWidth: .infinity, minHeight: 24)
             .background(fill, in: RoundedRectangle(cornerRadius: 4))
@@ -268,9 +338,9 @@ private struct UsageHeatmap: View {
         let peak = max(1, profile.hours.compactMap(\.rate).max() ?? 1)
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text("Observed % per hour · ET").fontWeight(.medium)
+                Text("Use per hour (%, ET)").font(.headline)
                 Spacer()
-                Text("~ Preliminary   — Unknown").foregroundStyle(.secondary)
+                Text("~ Preliminary    — Unknown").foregroundStyle(.secondary)
             }
             Grid(horizontalSpacing: 3, verticalSpacing: 3) {
                 GridRow {
@@ -286,8 +356,8 @@ private struct UsageHeatmap: View {
                     }
                 }
             }
-            Text(summary).monospacedDigit()
+            Text(summary).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.85)
         }
-        .font(.caption)
+        .font(.callout)
     }
 }
