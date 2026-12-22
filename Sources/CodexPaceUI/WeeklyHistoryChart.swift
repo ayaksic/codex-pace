@@ -603,10 +603,17 @@ struct PaceNavigation {
 
     private var targetLabel: String { forecast?.hours.adaptive == nil ? "Even pace" : "Target" }
 
+    private var currentLabel: String {
+        let window = snapshot.weeklyWindow
+        let label = "Current \(Int(window.usageRemainingPercent.rounded()))%"
+        guard fresh, let duration = comparison?.currentDuration(window: window, now: now) else { return label }
+        return "\(label) (\(duration))"
+    }
+
     private var legendKeys: some View {
         HStack(spacing: 5 * scale) {
             if let ghostLabel { legendKey(ghostLabel, symbol: "square.fill", color: PaceColors.secondary) }
-            legendKey("Current \(Int(snapshot.weeklyWindow.usageRemainingPercent.rounded()))%", symbol: "circle.fill", color: PaceColors.usage)
+            legendKey(currentLabel, symbol: "circle.fill", color: PaceColors.usage)
             legendKey("\(targetLabel) \(evenPaceText)", symbol: "line.diagonal", color: PaceColors.time)
         }
     }

@@ -42,6 +42,16 @@ struct HistoryComparison: Sendable {
     let profile: HourlyUsage
     let historicalRate: Double?
     private let ghostCount: Int
+    private let currentSince: Date?
+    private let currentPercent: Int
+
+    func currentDuration(window: UsageWindow, now: Date) -> String? {
+        guard let currentSince, now >= currentSince, now < reset, reset == window.resetsAt,
+              currentPercent == Int(window.usageRemainingPercent.rounded()) else { return nil }
+        let minutes = Int(now.timeIntervalSince(currentSince) / 60)
+        if minutes < 60 { return "\(minutes)m" }
+        return "\(minutes / 60)h" + (minutes % 60 == 0 ? "" : " \(minutes % 60)m")
+    }
 
     init(history: WeeklyUsageHistory, window: UsageWindow, asOf: Date? = nil, workload: WorkloadHistory? = nil) {
         let cutoff = asOf ?? history.readings.last?.date ?? window.startedAt
@@ -69,6 +79,14 @@ struct HistoryComparison: Sendable {
             guard aligned >= window.startedAt, aligned <= window.resetsAt else { return nil }
             return WeeklyUsageReading(date: aligned, remainingPercent: reading.remainingPercent, resetsAt: previous)
         }
+        // Accepted balances only decrease within a reset. The first matching
+        // displayed value starts the timer even if subsequent polls repeat it.
+        let percent = Int(window.usageRemainingPercent.rounded())
+        currentPercent = percent
+        currentSince = readings.first {
+            $0.matches(window: window) && $0.date >= window.startedAt && $0.date <= cutoff
+                && Int($0.remainingPercent.rounded()) == percent
+        }?.date
         points = alignedReadings
         ghostCount = alignedReadings.prefix { $0.resetsAt == previous }.count
     }

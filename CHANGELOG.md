@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.12.0 — 2026-12-22
+
+- History shows how long the current percentage has held since its first recorded reading this week.
+- Quiet hours now include light activity below 25% of the median nonempty hour over the last 14 days. Pace counts fresh input and output tokens and excludes cached input.
+
 ## 3.11.0 — 2026-12-21
 
 - History now switches from All hours to Adaptive automatically once it has usage rates for two distinct hours outside quiet time. The Forecast button opens details directly. Previous pacing selections no longer apply.

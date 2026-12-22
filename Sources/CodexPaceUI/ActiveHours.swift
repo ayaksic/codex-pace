@@ -120,8 +120,23 @@ struct QuietHours: Sendable, Equatable {
         let end = eastern.dateInterval(of: .hour, for: min(now, workload.asOf))!.start
         let start = eastern.date(byAdding: .day, value: -HistoryWindow.days, to: end)!
         let recent = eastern.date(byAdding: .day, value: -14, to: end)!
+        // Cached context can dwarf the actual work of a short background turn.
+        // Use a quarter of the typical nonempty hour, excluding incomplete hours.
+        let volumes = workload.hours.compactMap { row -> Int? in
+            guard row.date >= recent, row.date < end, row.fresh + row.output > 0 else { return nil }
+            return row.fresh + row.output
+        }.sorted()
+        let threshold: Double
+        if volumes.isEmpty {
+            threshold = 1
+        } else {
+            let lower = volumes[(volumes.count - 1) / 2]
+            let upper = volumes[volumes.count / 2]
+            threshold = (Double(lower) + Double(upper)) / 8
+        }
         var active = [Date: Set<Int>]()
-        for row in workload.hours where row.date >= start && row.date < end && row.tokens > 0 {
+        for row in workload.hours where row.date >= start && row.date < end
+            && Double(row.fresh + row.output) >= threshold {
             active[eastern.startOfDay(for: row.date), default: []].insert(eastern.component(.hour, from: row.date))
         }
         var pooled = Evidence()

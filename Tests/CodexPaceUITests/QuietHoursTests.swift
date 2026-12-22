@@ -129,3 +129,14 @@ private func routine(_ days: Int, quiet: (Int, Int) -> Bool) -> WorkloadHistory 
     let partial = WorkloadHistory(hours: workload.hours, partial: true, asOf: midnight)
     #expect(QuietHours.learn(partial, asOf: midnight) == .fixed)
 }
+
+@Test func lightBackgroundWorkDoesNotEraseQuietHours() {
+    let hours = routine(14) { _, _ in false }.hours.map { hour in
+        let h = UsagePatterns.eastern.component(.hour, from: hour.date)
+        let volume = (2..<5).contains(h) ? 24 : h == 5 ? 25 : 100
+        return WorkloadHour(date: hour.date, updates: 1, fresh: volume - 10, cached: 5000,
+                            output: 10, reasoning: 5, exhausted: 0)
+    }
+    let workload = WorkloadHistory(hours: hours, asOf: midnight)
+    #expect(QuietHours.learn(workload, asOf: midnight).label == "2 AM–5 AM Eastern")
+}

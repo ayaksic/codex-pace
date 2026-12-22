@@ -256,3 +256,23 @@ private func observedHour(_ values: [Double], start: Date = evening, span: Doubl
     let firstWeek = HistoryComparison(history: WeeklyUsageHistory(readings: rollover), window: window)
     #expect(firstWeek.previousReset == nil)
 }
+
+@Test func currentDurationUsesFirstMatchingDisplayedBalanceInThisWeek() {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let reset = now.addingTimeInterval(86400)
+    let window = UsageWindow(usedPercent: 82, durationMinutes: 10080, resetsAt: reset)
+    let history = WeeklyUsageHistory(readings: [
+        .init(date: now.addingTimeInterval(-604800), remainingPercent: 18, resetsAt: reset.addingTimeInterval(-604800)),
+        .init(date: now.addingTimeInterval(-1800), remainingPercent: 19, resetsAt: reset),
+        .init(date: now.addingTimeInterval(-1680), remainingPercent: 18.3, resetsAt: reset),
+        .init(date: now, remainingPercent: 18, resetsAt: reset)
+    ])
+    let chart = HistoryComparison(history: history, window: window, asOf: now)
+    #expect(chart.currentDuration(window: window, now: now) == "28m")
+    #expect(chart.currentDuration(window: window, now: now.addingTimeInterval(3600)) == "1h 28m")
+    #expect(chart.currentDuration(window: window, now: reset) == nil)
+    let next = UsageWindow(usedPercent: 83, durationMinutes: 10080, resetsAt: reset)
+    #expect(chart.currentDuration(window: next, now: now) == nil)
+    let early = HistoryComparison(history: history, window: window, asOf: now.addingTimeInterval(-1800))
+    #expect(early.currentDuration(window: window, now: now) == nil)
+}

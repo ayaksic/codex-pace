@@ -158,6 +158,7 @@ public struct UsagePatternsView: View {
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Quiet hours · ET").foregroundStyle(.secondary)
+                        .help("Hours below 25% of the median nonempty hour over the last 14 days count as quiet. Uses fresh input and output tokens.")
                     HStack(spacing: 2) {
                         ForEach([1,2,3,4,5,6,0], id: \.self) { index in
                             let day = quietHours.weekdays[index]
