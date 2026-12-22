@@ -131,7 +131,7 @@ struct PaceNavigation {
         forecast?.hours.percent(at: date) ?? snapshot.weeklyWindow.evenPacePercent(at: date, stoppingAt: stoppingTime)
     }
 
-    private var evenPaceText: String {
+    var evenPaceText: String {
         UsageWindow.formattedTimeRemainingPercent(evenPacePercent(at: now))
     }
 
@@ -141,7 +141,7 @@ struct PaceNavigation {
     private var start: Date {
         snapshot.weeklyWindow.startedAt
     }
-    private var readings: [WeeklyUsageReading] {
+    var readings: [WeeklyUsageReading] {
         comparison?.points ?? []
     }
 
@@ -212,7 +212,7 @@ struct PaceNavigation {
         .font(.system(size: size * scale, weight: .semibold))
     }
 
-    private var outcome: String {
+    var outcome: String {
         if snapshot.weeklyWindow.usageRemainingPercent == 0 { return "Allowance exhausted" }
         guard fresh else { return "Waiting for fresh usage" }
         if let runoutAt { return "Runout \(timestamp(runoutAt))" }
@@ -226,12 +226,12 @@ struct PaceNavigation {
         return hourlyRates == nil ? "Forecast unavailable" : "On track through \(stoppingTime == reset.date ? "reset" : "stop")"
     }
 
-    private func percent(_ amount: Double) -> String {
+    func percent(_ amount: Double) -> String {
         if amount > 0 && amount < 0.01 { return "<0.01%" }
         return amount.formatted(.number.precision(.fractionLength(0...2))) + "%"
     }
 
-    private var outlook: WorkloadOutlook? {
+    var outlook: WorkloadOutlook? {
         guard fresh else { return nil }
         return WorkloadOutlook(snapshot: snapshot, deadline: stoppingTime, hours: forecast?.hours,
                                rate: hourlyRates?.recentPerHour, forecast: forecast)
@@ -591,7 +591,7 @@ struct PaceNavigation {
         .foregroundStyle(.primary)
     }
 
-    private var nextBudgetText: String {
+    var nextBudgetText: String {
         guard let amount = forecast?.nextHourBudget else { return "—" }
         return amount.formatted(.number.precision(.significantDigits(1...3))) + "%"
     }
@@ -601,7 +601,7 @@ struct PaceNavigation {
         return "Ghost \(Int(value.rounded()))%"
     }
 
-    private var targetLabel: String { forecast?.hours.adaptive == nil ? "Even pace" : "Target" }
+    var targetLabel: String { forecast?.hours.adaptive == nil ? "Even pace" : "Target" }
 
     private var currentLabel: String {
         let window = snapshot.weeklyWindow
@@ -618,7 +618,7 @@ struct PaceNavigation {
         }
     }
 
-    private func status(hasReadings: Bool) -> String? {
+    func status(hasReadings: Bool) -> String? {
         guard let history else { return "Loading local readings…" }
         if history.isPartial { return "Some local session logs could not be read." }
         return hasReadings ? nil : "No history in this interval."

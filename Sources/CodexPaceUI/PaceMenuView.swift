@@ -126,7 +126,7 @@ public struct PaceMenuView: View {
                     let chart = WeeklyHistoryChart(history: history, snapshot: snapshot, model: model, scale: displayScale,
                                                    stopUntil: showsStopUntil ? model.stoppageEndsAt : nil,
                                                    comparison: comparison?.reset == snapshot.weeklyWindow.resetsAt ? comparison : nil)
-                    Text(chart.accessibilitySummary).frame(width: 300, alignment: .leading).padding()
+                    ForecastDetails(chart: chart)
                         .onExitCommand { showsForecast = false }
                 }
             }
@@ -1015,13 +1015,15 @@ struct PaceNaturalContentSizeKey: PreferenceKey {
 
 // Measure the full content independently of the current window proposal. Grow
 // with disclosure rows, then scroll once the display's available height is used.
-private struct BoundedContentLayout: Layout {
+struct BoundedContentLayout: Layout {
     let maximumHeight: CGFloat
     let fillsHeight: Bool
+    var respectsProposal = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let natural = subviews[0].sizeThatFits(.unspecified)
-        return CGSize(width: natural.width, height: fillsHeight ? maximumHeight : min(natural.height, maximumHeight))
+        let limit = respectsProposal ? min(proposal.height ?? maximumHeight, maximumHeight) : maximumHeight
+        return CGSize(width: natural.width, height: fillsHeight ? limit : min(natural.height, limit))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

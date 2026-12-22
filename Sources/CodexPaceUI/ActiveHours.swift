@@ -31,13 +31,15 @@ struct QuietWindow: Equatable, Sendable {
         return "\(time(start))–\(time(start + count))"
     }
 
-    var label: String {
-        guard count > 0 else { return "No recurring quiet hours" }
+    var label: String { count == 0 ? "No recurring quiet hours" : scheduleTime + " Eastern" }
+
+    var scheduleTime: String {
+        guard count > 0 else { return "None" }
         func time(_ slot: Int) -> String {
             let h = slot % 48 / 2
             return "\(h % 12 == 0 ? 12 : h % 12)\(slot % 2 == 0 ? "" : ":30") \(h < 12 ? "AM" : "PM")"
         }
-        return "\(time(start))–\(time(start + count)) Eastern"
+        return "\(time(start))–\(time(start + count))"
     }
 }
 

@@ -832,3 +832,25 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     #expect(wrapped.width == normal.width)
     #expect(wrapped.height > normal.height)
 }
+
+@Test @MainActor func forecastDetailsFitSparseHistoryAndPreserveQuietTimes() throws {
+    let suite = "ForecastLayout.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let now = Date(timeIntervalSince1970: 1_787_181_600)
+    let window = UsageWindow(usedPercent: 5, durationMinutes: 10080, resetsAt: now + 86400)
+    let snapshot = PaceSnapshot(weeklyWindow: window, fetchedAt: now)
+    let model = PaceViewModel(snapshot: snapshot, now: now, pollingEnabled: false, defaults: defaults)
+    let chart = WeeklyHistoryChart(history: nil, snapshot: snapshot, model: model, scale: 1)
+    let renderer = ImageRenderer(content: ForecastDetails(chart: chart))
+    renderer.proposedSize = ProposedViewSize(width: 600, height: 800)
+    let size = try #require(renderer.nsImage).size
+    #expect(size.width == 378)
+    #expect(size.height > 120 && size.height < 400)
+    let compact = NSHostingController(rootView: ForecastDetails(chart: chart))
+    let constrained = compact.sizeThatFits(in: CGSize(width: 378, height: 120))
+    #expect(constrained.height <= 120)
+    #expect(QuietWindow(start: 0, count: 0).scheduleTime == "None")
+    #expect(QuietWindow(start: 46, count: 7).scheduleTime == "11 PM–2:30 AM")
+    #expect(QuietHours.fixed.overall.label == "3 AM–6:30 AM Eastern")
+}

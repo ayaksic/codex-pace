@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.13.0 — 2026-12-22
+
+- Forecast details now lead with estimated runout or projected balance. Compare your budget with expected use side by side, then scan quiet hours by weekday. Forecast calculations are unchanged.
+
 ## 3.12.1 — 2026-12-22
 
 - Adaptive quiet hours respond faster to schedule changes. Each weekday’s activity now carries half as much weight for every week it ages.
