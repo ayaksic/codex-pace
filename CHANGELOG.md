@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.12.1 — 2026-12-22
+
+- Adaptive quiet hours respond faster to schedule changes. Each weekday’s activity now carries half as much weight for every week it ages.
+
 ## 3.12.0 — 2026-12-22
 
 - History shows how long the current percentage has held since its first recorded reading this week.

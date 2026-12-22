@@ -115,6 +115,17 @@ private func routine(_ days: Int, quiet: (Int, Int) -> Bool) -> WorkloadHistory 
     #expect(hours.advancing(monday, by: 7200) == monday.addingTimeInterval(9 * 3600))
 }
 
+@Test func weekdayVotesHalveEveryWeek() {
+    // The pooled votes split evenly. The newest Monday outweighs the four
+    // older Mondays combined (1 versus 0.5 + 0.25 + 0.125 + 0.0625).
+    let workload = routine(35) { age, hour in
+        age <= 7 && (3..<7).contains(hour)
+    }
+    let quiet = QuietHours.learn(workload, asOf: midnight)
+    let monday = instant("2026-12-14T00:00:00-05:00")
+    #expect(quiet.window(at: monday).label == "3 AM–7 AM Eastern")
+}
+
 @Test func recentWeekdaysOutweighOlderWeeksAndIgnoreExpiredHistory() {
     let workload = routine(98) { age, hour in
         age <= 28 ? (4..<7).contains(hour) : (10..<14).contains(hour)

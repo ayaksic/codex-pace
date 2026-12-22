@@ -158,7 +158,7 @@ struct QuietHours: Sendable, Equatable {
             }
             let age = eastern.dateComponents([.day], from: date, to: eastern.startOfDay(for: end)).day!
             let index = eastern.component(.weekday, from: date) - 1
-            byDay[index].add(hours: worked, available: available, weight: pow(0.5, Double(age / 7) / 2))
+            byDay[index].add(hours: worked, available: available, weight: pow(0.5, Double(age / 7)))
         }
         let base = pooled.estimate()
         let overall = base ?? Self.fixed.overall
