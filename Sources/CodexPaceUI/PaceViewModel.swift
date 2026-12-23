@@ -93,8 +93,8 @@ public final class PaceViewModel: ObservableObject {
 
     func launchComparison(timeline: Bool = false) -> PaceComparisonMode {
         if timeline { return .timeline }
-        if opensAdaptiveHistory { return .history }
-        return creditsPerSecond != nil ? .creditConsumption : .bars
+        if showsCreditTimeline { return .creditConsumption }
+        return opensAdaptiveHistory ? .history : .bars
     }
 
     func historyForecast(using comparison: HistoryComparison?) -> ActiveForecast? {
@@ -384,6 +384,11 @@ public final class PaceViewModel: ObservableObject {
         apiCredit = record
     }
 
+    var showsCreditTimeline: Bool {
+        guard let snapshot else { return false }
+        return recentCreditConsumption.showsCredits(for: snapshot)
+    }
+
     var creditsPerSecond: Double? {
         guard hasCurrentUsageReading, let snapshot, snapshot.weeklyWindow.resetsAt > now,
               recentCreditConsumption.includes(snapshot) else { return nil }
@@ -391,8 +396,10 @@ public final class PaceViewModel: ObservableObject {
     }
 
     var currentCreditGauges: CreditGaugeReading? {
-        guard creditsPerSecond != nil else { return nil }
-        return recentCreditConsumption.currentGauges
+        if creditsPerSecond != nil { return recentCreditConsumption.currentGauges }
+        guard showsCreditTimeline, hasCurrentUsageReading, let snapshot,
+              recentCreditConsumption.includes(snapshot), recentCreditConsumption.measuredSpan > 0 else { return nil }
+        return CreditGaugeReading(rate: 0, minute: recentCreditConsumption.creditsRecordedLastMinute)
     }
 
     var creditGaugeHistory: [CreditGaugeReading] {

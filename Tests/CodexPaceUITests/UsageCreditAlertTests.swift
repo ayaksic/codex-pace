@@ -235,12 +235,12 @@ private func creditReading(
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let model = PaceViewModel(snapshot: creditReading(), now: alertFixtureDate, pollingEnabled: false,
-                              defaults: defaults, creditConsumptionAlert: {})
+                              opensAdaptiveHistory: true, defaults: defaults, creditConsumptionAlert: {}, usageResetAlert: {})
     func content(_ mode: PaceComparisonMode) -> some View {
         PaceMenuView(model: model, initialComparison: mode,
                      fixedHistory: WeeklyUsageHistory(readings: [])).id(mode)
     }
-    let host = NSHostingView(rootView: content(.bars))
+    let host = NSHostingView(rootView: content(.history))
     let panel = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
                         styleMask: [.borderless], backing: .buffered, defer: false)
     panel.isReleasedWhenClosed = false
@@ -267,7 +267,7 @@ private func creditReading(
         return reference.fittingSize.height
     }
     settle()
-    #expect(host.fittingSize.height == referenceHeight(.bars))
+    #expect(host.fittingSize.height == referenceHeight(.history))
     record("99", 15)
     let creditChartHeight = referenceHeight(.creditConsumption)
     let creditBarsHeight = referenceHeight(.bars)
@@ -293,6 +293,8 @@ private func creditReading(
     #expect(host.fittingSize.height == creditChartHeight)
 
     // Start each explicit selection in the same panel to test subsequent spending updates.
+    host.rootView = content(.bars)
+    settle()
     host.rootView = content(.history)
     settle()
     #expect(host.fittingSize.height == historyHeight)
@@ -309,11 +311,49 @@ private func creditReading(
     #expect(host.fittingSize.height == creditBarsHeight)
     record("110", 60)
     record("109", 75)
-    #expect(host.fittingSize.height == creditChartHeight)
+    #expect(host.fittingSize.height == creditBarsHeight)
+    host.rootView = content(.creditConsumption)
+    settle()
     record("120", 90)
     #expect(model.creditsPerSecond == nil)
+    #expect(host.fittingSize.height == referenceHeight(.creditConsumption))
+    record("109", 1000)
+    record("109", 1015)
+    #expect(model.creditsPerSecond == nil)
+    #expect(model.currentCreditGauges?.rate == 0)
+    #expect(host.fittingSize.height == creditChartHeight)
+    let reopened = PaceViewModel(snapshot: model.snapshot, now: model.now, pollingEnabled: false,
+                                 opensAdaptiveHistory: true, defaults: defaults)
+    #expect(reopened.launchComparison() == .creditConsumption)
+    let reset = creditReading(allowed: true, used: 0, offset: 1030, resetOffset: 605830)
+    model.applyFreshSnapshot(reset, now: reset.fetchedAt)
+    settle()
+    #expect(!model.showsCreditTimeline)
+    #expect(!PaceViewModel(snapshot: reset, now: reset.fetchedAt, pollingEnabled: false,
+                           defaults: defaults).showsCreditTimeline)
     #expect(host.fittingSize.height == referenceHeight(.history))
     #expect(referenceHeight(.creditConsumption) == referenceHeight(.history))
+}
+
+@Test func creditTimelineWaitsForResetEvidenceAndANewDrop() {
+    var history = RecentCreditConsumption()
+    history.record(creditReading())
+    history.record(creditReading(balance: "90", offset: 15))
+    let missing = creditReading(balance: nil, offset: 30)
+    history.record(missing)
+    #expect(history.showsCredits(for: missing))
+    #expect(!history.showsCredits(for: creditReading(account: "other")))
+    let reset = creditReading(allowed: true, used: 0, offset: 45)
+    history.record(reset)
+    let flat = creditReading(balance: "90", offset: 60)
+    history.record(flat)
+    #expect(!history.showsCredits(for: flat))
+    let drop = creditReading(balance: "89", offset: 75)
+    history.record(drop)
+    #expect(history.showsCredits(for: drop))
+    let rollover = creditReading(allowed: true, used: 2, offset: 3700, resetOffset: 608400)
+    history.record(rollover)
+    #expect(!history.showsCredits(for: rollover))
 }
 
 @Test func creditComparisonUsesTheDisplayedPrecision() {

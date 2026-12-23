@@ -45,9 +45,9 @@ struct PaceNavigation {
     }
 
     mutating func spendingChanged(_ spending: Bool) {
-        if spending && current != .history {
-            current = .creditConsumption
-        } else if !spending {
+        if spending {
+            select(.creditConsumption)
+        } else {
             if current == .creditConsumption { current = .history }
             if layout == .creditConsumption { layout = .timeline }
         }

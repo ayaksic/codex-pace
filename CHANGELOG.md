@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.16.0 — 2026-12-23
+
+- Pace opens the full Credits timeline when spending begins. It stays there through idle periods and relaunches until Pace detects a reset. You can still switch views manually.
+- The fourth card on the Credits timeline shows your remaining Codex credits. Hover for the full balance.
+
 ## 3.15.0 — 2026-12-22
 
 - Preview and recover older workload updates from sessions missing account IDs with `codex-pace --recover-workload`. Recovery checks weekly reset times and requires approval of the exact batch.

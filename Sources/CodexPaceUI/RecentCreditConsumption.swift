@@ -103,10 +103,28 @@ struct RecentCreditConsumption: Codable {
     private var pendingContext: ContextCandidate?
     private var pendingIncrease: CreditBalanceInterval.Reading?
 
+    // Older caches have gauge samples but no explicit record of spending this week.
+    private var spentThisWeek: Bool?
+    private var hasSpent: Bool { spentThisWeek ?? readings.contains { $0.gauges != nil } }
+
+    func showsCredits(for snapshot: PaceSnapshot) -> Bool {
+        guard hasSpent else { return false }
+        // A poll missing identity cannot confirm an account change or a reset.
+        return snapshot.accountID?.isEmpty != false || matchesAccount(snapshot)
+    }
+
     var hasReadings: Bool { !readings.isEmpty }
 
     mutating func record(_ current: PaceSnapshot, interval: CreditBalanceInterval? = nil) {
         if let last = readings.last, current.fetchedAt <= last.date { return }
+        // A fresh reading can confirm a rollover even if we missed the 100% reading.
+        let week = current.weeklyWindow
+        if matchesAccount(current), let resetsAt, week.resetsAt > current.fetchedAt,
+           week.usedPercent == 0 || (current.fetchedAt >= resetsAt && !Self.sameReset(resetsAt, week.resetsAt)) {
+            // Leave measurements intact so a single bad poll cannot erase the chart.
+            spentThisWeek = false
+        }
+        if spentThisWeek == nil { spentThisWeek = hasSpent }
         guard let account = current.accountID, !account.isEmpty,
               current.ordinaryUsageAllowed == false,
               current.weeklyWindow.usageRemainingPercent == 0,
@@ -134,6 +152,7 @@ struct RecentCreditConsumption: Codable {
                 return
             }
             Self.logger.notice("Confirmed a different credit \(change, privacy: .public).")
+            spentThisWeek = false
             readings.removeAll()
             if candidate.reading.balance >= reading.balance { readings.append(candidate.reading) }
         }
@@ -177,6 +196,9 @@ struct RecentCreditConsumption: Codable {
         if let last = readings.last, reading.balance < last.balance,
            basisReadings.first?.balance == last.balance, measuredSpan >= Self.lookback {
             readings[readings.count - 1].startsNewBasis = true
+        }
+        if let last = readings.last, reading.balance < last.balance {
+            spentThisWeek = true
         }
         readings.append(reading)
         prune(before: cutoff)
