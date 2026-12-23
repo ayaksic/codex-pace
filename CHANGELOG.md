@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.15.0 — 2026-12-22
+
+- Preview and recover older workload updates from sessions missing account IDs with `codex-pace --recover-workload`. Recovery checks weekly reset times and requires approval of the exact batch.
+- Workload now counts only unidentified local logs with token activity in the last 13 weeks. The notice disappears when there are none.
+
 ## 3.14.0 — 2026-12-22
 
 - Patterns now separates Allowance, Quiet hours and Workload. Compare expected use with the next six hours’ budget, see your weekly quiet-hour total and scan three-hour blocks by weekday.

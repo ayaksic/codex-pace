@@ -230,3 +230,80 @@ private func expectSameHistory(_ value: WorkloadHistory, _ rebuilt: WorkloadHist
     #expect(updated.hours.first?.updates == 2)
     try expectSameHistory(updated, try await f.store.load(accountID: "fixture-owner", asOf: updated.asOf))
 }
+
+@Test func reviewedRecoveryReplaysOnlyMatchedSessionsOnce() async throws {
+    let f = try Fixture()
+    defer { try? FileManager.default.removeItem(at: f.root) }
+    let store = f.store
+    let header = #"{"type":"session_meta","payload":{"id":"legacy"}}"# + "\n"
+    let drift = f.event(2).replacingOccurrences(of: "1800400000", with: "1800400060")
+    let missing = f.event(3).replacingOccurrences(of: "1800400000", with: "null")
+    let input = header + f.event(1) + drift + missing
+    try Data((f.header("another") + f.event(4) + input).utf8).write(to: f.log)
+    try compressedLog(input).write(to: f.archive.appendingPathComponent("legacy.jsonl.zst"))
+    let end = f.snapshot(20).fetchedAt
+    let before = try await store.refresh(f.snapshot(20))
+    #expect(before.hours.isEmpty && before.skipped == 2)
+    let preview = try await store.recover(accountID: "fixture-owner", asOf: end)
+    #expect(preview.files == 2 && preview.sessions == 1 && preview.updates == 3 && preview.inserted == 0)
+    await #expect(throws: WorkloadStore.RecoveryError.changedBatch) {
+        _ = try await store.recover(accountID: "fixture-owner", asOf: end, approval: "wrong")
+    }
+    let applied = try await store.recover(accountID: "fixture-owner", asOf: end, approval: preview.fingerprint)
+    #expect(applied.inserted == 3)
+    let history = try await store.load(accountID: "fixture-owner", asOf: end)
+    #expect(history.hours.first?.updates == 3 && history.hours.first?.tokens == 36)
+    #expect(history.packet?.activity.first?[2] == 3 && history.packet?.allowance.isEmpty == true)
+    #expect(history.creditChange == before.creditChange)
+    #expect(history.skipped == 0)
+    try Data((input + f.event(5)).utf8).write(to: f.log)
+    let changed = try await store.refresh(f.snapshot(100))
+    #expect(changed.skipped == 1 && changed.hours.first?.updates == 3)
+    let again = try await f.store.recover(accountID: "fixture-owner", asOf: end)
+    #expect(again.updates == 0)
+}
+
+@Test func recoveryRejectsAmbiguityAndRequiresAnExactAnchor() async throws {
+    let f = try Fixture()
+    defer { try? FileManager.default.removeItem(at: f.root) }
+    let store = f.store
+    func header(_ name: String) -> String {
+        "{\"type\":\"session_meta\",\"payload\":{\"id\":\"\(name)\"}}\n"
+    }
+    let drift = f.event(1).replacingOccurrences(of: "1800400000", with: "1800400001")
+    let conflict = f.event(2).replacingOccurrences(of: "1800400000", with: "1800400061")
+    let input = f.header("another") + header("test-session") + f.event(1)
+        + header("near-only") + drift + header("conflict") + f.event(1) + conflict
+        + header("valid") + f.event(3)
+    try Data(input.utf8).write(to: f.log)
+    let end = f.snapshot(20).fetchedAt
+    _ = try await store.refresh(f.snapshot(20))
+    let preview = try await store.recover(accountID: "fixture-owner", asOf: end)
+    #expect(preview.sessions == 1 && preview.updates == 1)
+    let other = PaceSnapshot(weeklyWindow: f.snapshot(20).weeklyWindow, fetchedAt: end, accountID: "another")
+    _ = try await store.refresh(other)
+    await #expect(throws: WorkloadStore.RecoveryError.changedBatch) {
+        _ = try await store.recover(accountID: "fixture-owner", asOf: end, approval: preview.fingerprint)
+    }
+    let rejected = try await store.recover(accountID: "fixture-owner", asOf: end)
+    #expect(rejected.updates == 0)
+}
+
+@Test func skippedLogsFollowActivityAcrossTheRollingWindow() async throws {
+    let f = try Fixture()
+    defer { try? FileManager.default.removeItem(at: f.root) }
+    let store = f.store
+    let end = f.start.addingTimeInterval(HistoryWindow.duration + 2)
+    try Data(f.event(2).utf8).write(to: f.log)
+    let archive = f.archive.appendingPathComponent("recently-compressed.jsonl.zst")
+    try compressedLog(f.event(1)).write(to: archive)
+    try FileManager.default.setAttributes([.modificationDate: end], ofItemAtPath: archive.path)
+    try Data(#"{"type":"session_meta","payload":{"id":"empty"}}"#.utf8)
+        .write(to: f.live.appendingPathComponent("empty.jsonl"))
+    let initial = try await store.load(accountID: "fixture-owner", asOf: end)
+    #expect(initial.skipped == 1 && initial.hours.isEmpty && !initial.partial)
+    let later = try await store.load(accountID: "fixture-owner", asOf: end.addingTimeInterval(61))
+    #expect(later.skipped == 0)
+    let restarted = try await f.store.load(accountID: "fixture-owner", asOf: end)
+    #expect(restarted.skipped == 1)
+}

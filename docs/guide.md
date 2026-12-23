@@ -253,7 +253,11 @@ fails.
 
 Pace looks for Codex in ChatGPT.app and Codex.app under `/Applications`. To select another binary, set `CODEX_PACE_CODEX_PATH` to its absolute path.
 
-After the first successful account-identified refresh, Pace imports matching records from `sessions` and `archived_sessions` under `CODEX_HOME` (default `~/.codex`). It appends account readings on refresh and checks for new log data about once per minute while refreshing. The initial scan can take longer. Repeated cumulative counters within a session contribute once. Unknown owners are skipped.
+After the first successful account-identified refresh, Pace imports matching records from `sessions` and `archived_sessions` under `CODEX_HOME` (default `~/.codex`). It appends account readings on refresh and checks for new log data about once per minute while refreshing. The initial scan can take longer. Repeated cumulative counters within a session contribute once. Routine imports skip unknown owners. Workload shows a count only for local logs with unidentified token updates in the last 13 weeks. Older activity and recovered logs are excluded.
+
+For a reviewed one-time workload backfill, run `codex-pace --recover-workload YYYY-MM-DDTHH:MM:SSZ` with the UTC end of the 13-week window. Preview first and check the counts. To approve that exact batch, repeat the command with `--apply FINGERPRINT` using the preview value. Use the same signed-in account, Mac, Codex home and timestamp. A changed batch needs a new preview.
+
+Recovery considers unchanged, previously scanned logs ending without an owner, modified since the cutoff. It skips sessions already represented in workload data or linked to an explicit owner. At least one weekly reset must match the account to the second. Other observed resets on deduplicated updates must be within 60 seconds of a verified reset, with no competing account match. This is inferred ownership. Updates without reset data can follow a matched session. Review before approving, especially on shared Macs. Recovery writes workload rows and checkpoint receipts together. It leaves original logs, allowance and credit readings alone. Recovered workload participates in normal history sync.
 
 Workload and balance data remain locally in `~/Library/Application Support/Codex Pace/workload.sqlite` indefinitely, even after source logs are removed. The database includes timestamps, hashed account and session identifiers, model, token counts, balances, allowance readings, resets and import positions. The database itself stays on this Mac and contains no message bodies.
 

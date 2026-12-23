@@ -37,6 +37,7 @@ let arguments = Set(CommandLine.arguments.dropFirst())
 if arguments.contains("--help") || arguments.contains("-h") {
     print("""
     Usage: codex-pace [--json]
+           codex-pace --recover-workload ISO8601 [--apply FINGERPRINT]
 
     Reports Codex usage remaining against time remaining in the seven-day window.
     Set CODEX_PACE_CODEX_PATH to override the Codex executable location.
@@ -48,6 +49,20 @@ do {
     let now = Date()
     let snapshot = try CodexRateLimitClient().fetch(now: now)
 
+    if CommandLine.arguments.dropFirst().first == "--recover-workload" {
+        let args = CommandLine.arguments
+        guard (args.count == 3 || (args.count == 5 && args[3] == "--apply")),
+              let end = try? Date.ISO8601FormatStyle().parse(args[2]), end <= now,
+              let account = snapshot.accountID else {
+            print("Provide a past ISO 8601 timestamp and use a signed-in Codex account.")
+            exit(1)
+        }
+        let result = try await WorkloadStore.local.recover(accountID: account, asOf: end,
+            approval: args.count == 5 ? args[4] : nil)
+        print("\(result.files) files, \(result.sessions) sessions, \(result.updates) updates, \(result.inserted) inserted")
+        if result.updates > 0 && result.inserted == 0 { print("Preview fingerprint \(result.fingerprint)") }
+        exit(0)
+    }
     if arguments.contains("--json") {
         let report = JSONReport(
             usageRemainingPercent: snapshot.weeklyWindow.usageRemainingPercent,

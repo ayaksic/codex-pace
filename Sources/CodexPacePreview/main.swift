@@ -224,7 +224,7 @@ struct CodexPacePreview {
                     WorkloadHour(date: now.addingTimeInterval(-Double(i) * 3600), updates: 10 + i,
                                  fresh: 4000 * i, cached: 80000 * i, output: 300 * i, reasoning: 80 * i,
                                  exhausted: i >= 48 && i < 120 ? 10 + i : 0)
-                }, asOf: now, creditChange: -1200.5) : nil
+                }, skipped: arguments.contains("--skipped") ? 2 : 0, asOf: now, creditChange: -1200.5) : nil
         }
         let content = (arguments.contains("--credit-alert")
             ? AnyView(UsageCreditConsumptionAlertView(dismiss: {}, snooze: { _ in }))

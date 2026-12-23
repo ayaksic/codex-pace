@@ -58,7 +58,9 @@ struct WorkloadView: View {
         VStack(alignment: .leading, spacing: 10) {
             if history.partial { Text("Some local readings couldn’t be imported.").foregroundStyle(.orange) }
             if history.skipped > 0 {
-                Text("Unidentified logs skipped · \(history.skipped)").font(.callout).foregroundStyle(.secondary)
+                Text("Unidentified local logs · Last 13 weeks · \(history.skipped)")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .help("These logs contain recent token updates that couldn’t be linked to your account and were skipped.")
             }
             if summary.days.isEmpty {
                 Text(allMacs ? "No activity recorded in 13 weeks." : "No matching workload recorded on this Mac.")
