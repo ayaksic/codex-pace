@@ -44,7 +44,7 @@ struct UpcomingDateSchedule {
             }
         }
         let apiCredit = model.visibleAPICredit
-        if let expiration = model.creditExpirationAt, expiration > model.now {
+        if model.hasUsageCredits, let expiration = model.creditExpirationAt, expiration > model.now {
             let label = apiCredit == nil ? "Credits expire" : "Codex credits expire"
             dated.append(Event(date: expiration, kind: .credits, label: label))
         }

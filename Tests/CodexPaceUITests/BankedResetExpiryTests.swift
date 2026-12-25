@@ -14,10 +14,10 @@ private func credit(_ id: String = "reset-a", expires: Date?, status: String = "
 }
 
 private func reading(at now: Date, credits: [RateLimitResetCredit], used: Double = 0,
-                     account: String? = "fixture-account") -> PaceSnapshot {
+                     account: String? = "fixture-account", balance: String? = nil) -> PaceSnapshot {
     PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: used, durationMinutes: 10_080,
                                           resetsAt: expiryFixtureNow.addingTimeInterval(7 * 86_400)),
-                 fetchedAt: now, rateLimitResetCredits: RateLimitResetCredits(
+                 fetchedAt: now, creditBalance: balance, rateLimitResetCredits: RateLimitResetCredits(
                     availableCount: credits.filter { $0.status == "available" }.count, credits: credits),
                  accountID: account)
 }
@@ -282,7 +282,7 @@ func upcomingDatesShowsCurrentWeekAndNowAtAnyUsageLevel(used: Double) throws {
 @Test @MainActor func upcomingDatesLeaveMissingAndExpiredResetsUnprojected() throws {
     let h = ExpiryHarness()
     defer { h.cleanUp() }
-    let model = h.model(snapshot: reading(at: expiryFixtureNow, credits: []),
+    let model = h.model(snapshot: reading(at: expiryFixtureNow, credits: [], balance: "1"),
                         now: expiryFixtureNow.addingTimeInterval(8 * 86_400))
     #expect(UpcomingDateSchedule(model: model).events.isEmpty)
     model.setCreditExpirationNote(try #require(CreditExpirationNote("2040-01-01")))

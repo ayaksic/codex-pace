@@ -189,6 +189,12 @@ func nativeHostedContentResizesWhenResetRowsArrive(menuPanel: Bool) throws {
     }
     try await settle()
     #expect(window.frame.width == PaceMenuLayout.width)
+    let heightWithoutCredits = window.contentLayoutRect.height
+    model.applyFreshSnapshot(PaceSnapshot(weeklyWindow: weeklyWindow, fetchedAt: now,
+        creditBalance: "62500.125"), now: now)
+    try await settle()
+    #expect(window.contentLayoutRect.height > heightWithoutCredits)
+    // Keep the balance constant while measuring the effect of banked resets.
     let initialHeight = window.contentLayoutRect.height
     model.applyFreshSnapshot(PaceSnapshot(weeklyWindow: weeklyWindow, fetchedAt: now,
         creditBalance: "62500.125", rateLimitResetCredits: RateLimitResetCredits(

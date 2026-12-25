@@ -446,6 +446,12 @@ public final class PaceViewModel: ObservableObject {
         UsageCreditBalance.compactFormatted(snapshot?.creditBalance)
     }
 
+    var hasUsageCredits: Bool {
+        guard let raw = snapshot?.creditBalance, UsageCreditBalance.formatted(raw) != nil,
+              let balance = Decimal(string: raw, locale: Locale(identifier: "en_US_POSIX")) else { return false }
+        return balance > 0
+    }
+
     public var creditExpirationAt: Date? { creditExpirationNote?.midnight() }
 
     public var usageCreditReadingLabel: String {
@@ -899,7 +905,7 @@ public final class PaceViewModel: ObservableObject {
     /// order for ties and undated rows.
     var visibleExpirationRows: [ExpirationRow] {
         let bankedCredits = availableBankedResetCount > 0 ? visibleBankedResetCredits : []
-        let rows = [ExpirationRow.usageCredits(creditExpirationAt)]
+        let rows = (hasUsageCredits ? [ExpirationRow.usageCredits(creditExpirationAt)] : [])
             + bankedCredits.map(ExpirationRow.bankedReset)
             + (visibleAPICredit.map { [ExpirationRow.apiCredits($0.expiration?.midnight())] } ?? [])
         return rows.sorted { ($0.expiresAt ?? .distantFuture) < ($1.expiresAt ?? .distantFuture) }

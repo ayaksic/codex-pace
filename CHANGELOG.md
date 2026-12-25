@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.16.1 — 2026-12-24
+
+- History and Timeline show the Codex credit balance and expiration only when the balance is positive. Upcoming Dates follows the same rule. Saved expiration dates and API credits are unchanged.
+
 ## 3.16.0 — 2026-12-23
 
 - Pace opens the full Credits timeline when spending begins. It stays there through idle periods and relaunches until Pace detects a reset. You can still switch views manually.

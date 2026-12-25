@@ -78,7 +78,7 @@ func usageCreditsSortBeforeBetweenOrAfterBankedExpirations(position: Int) throws
         RateLimitResetCredit(id: "sorted-\(index)", resetType: "codexRateLimits", status: "available",
             grantedAt: h.now, expiresAt: date.addingTimeInterval(Double(index - position) * 86_400 + 3_600))
     }
-    model.applyFreshSnapshot(PaceSnapshot(weeklyWindow: snapshot.weeklyWindow, fetchedAt: h.now,
+    model.applyFreshSnapshot(PaceSnapshot(weeklyWindow: snapshot.weeklyWindow, fetchedAt: h.now, creditBalance: "10",
         rateLimitResetCredits: RateLimitResetCredits(availableCount: 3, credits: [credits[1], active, credits[0]])),
         now: h.now)
     var expected = credits.map(ExpirationRow.bankedReset)
@@ -100,7 +100,7 @@ func usageCreditsSortBeforeBetweenOrAfterBankedExpirations(position: Int) throws
     let undated = RateLimitResetCredit(id: "undated", resetType: "codexRateLimits", status: "available",
         grantedAt: h.now, expiresAt: nil)
     let snapshot = try #require(model.snapshot)
-    model.applyFreshSnapshot(PaceSnapshot(weeklyWindow: snapshot.weeklyWindow, fetchedAt: h.now,
+    model.applyFreshSnapshot(PaceSnapshot(weeklyWindow: snapshot.weeklyWindow, fetchedAt: h.now, creditBalance: "10",
         rateLimitResetCredits: RateLimitResetCredits(availableCount: 3, credits: [undated, sameDate])), now: h.now)
     #expect(model.visibleExpirationRows == [.usageCredits(date), .bankedReset(sameDate), .bankedReset(undated)])
     #expect(model.bankedResetCountWithoutDetails == 1)
@@ -216,4 +216,27 @@ func usageCreditsSortBeforeBetweenOrAfterBankedExpirations(position: Int) throws
     #expect(model.visiblePaceTimeLabel == "Stoppage time")
     #expect(model.paceTimeFields != nil)
     #expect(model.stoppageEndsAt != nil)
+}
+
+@Test @MainActor func usageCreditRowTracksTheAccountBalanceAndKeepsTheSavedDate() throws {
+    let h = ResetRowHarness()
+    defer { h.cleanUp() }
+    let model = h.model()
+    let week = try #require(model.snapshot?.weeklyWindow)
+    #expect(model.visibleExpirationRows.isEmpty)
+    func update(_ balance: String?) {
+        model.applyFreshSnapshot(PaceSnapshot(weeklyWindow: week, fetchedAt: h.now, creditBalance: balance), now: h.now)
+    }
+    update("0.25")
+    #expect(model.visibleExpirationRows == [.usageCredits(nil)])
+    let note = try #require(CreditExpirationNote("2040-01-01"))
+    model.setCreditExpirationNote(note)
+    for balance in ["0", "0.00", "-1", "2bad", nil] as [String?] {
+        update(balance)
+        #expect(model.visibleExpirationRows.isEmpty)
+        #expect(!UpcomingDateSchedule(model: model).events.contains { $0.date == note.midnight() })
+    }
+    update("10")
+    #expect(model.visibleExpirationRows == [.usageCredits(note.midnight())])
+    #expect(UpcomingDateSchedule(model: model).events.contains { $0.date == note.midnight() })
 }
