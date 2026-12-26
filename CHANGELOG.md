@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.16.2 — 2026-12-25
+
+- The reset estimate picker only allows future minutes before the weekly reset. It adjusts if Codex reports a new deadline while the picker is open.
+
 ## 3.16.1 — 2026-12-24
 
 - History and Timeline show the Codex credit balance and expiration only when the balance is positive. Upcoming Dates follows the same rule. Saved expiration dates and API credits are unchanged.

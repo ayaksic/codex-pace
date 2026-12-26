@@ -921,18 +921,34 @@ struct CreditExpirationEditor: View {
     }
 }
 
-private struct ResetOverrideEditor: View {
+struct ResetOverrideEditor: View {
     @ObservedObject var model: PaceViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var selectedDate: Date
 
     init(model: PaceViewModel) {
         self.model = model
-        let earliestDate = model.now.addingTimeInterval(60)
-        let initialDate = model.manualResetAt
-            ?? model.snapshot?.weeklyWindow.resetsAt
-            ?? model.now.addingTimeInterval(3_600)
-        _selectedDate = State(initialValue: max(earliestDate, initialDate))
+        _selectedDate = State(initialValue: model.manualResetAt ?? model.now.addingTimeInterval(3_600))
+    }
+
+    // The picker edits whole minutes. A reset exactly at the weekly deadline
+    // would have no effect, so the upper bound is strictly earlier.
+    static func bounds(now: Date, reset: Date?) -> ClosedRange<Date>? {
+        guard let reset else { return nil }
+        let first = Date(timeIntervalSince1970: (floor(now.timeIntervalSince1970 / 60) + 1) * 60)
+        let last = Date(timeIntervalSince1970: (ceil(reset.timeIntervalSince1970 / 60) - 1) * 60)
+        return first <= last ? first...last : nil
+    }
+
+    private var bounds: ClosedRange<Date>? {
+        Self.bounds(now: model.now, reset: model.snapshot?.weeklyWindow.resetsAt)
+    }
+
+    private func selection(in range: ClosedRange<Date>) -> Binding<Date> {
+        Binding(get: {
+            let minute = Date(timeIntervalSince1970: floor(selectedDate.timeIntervalSince1970 / 60) * 60)
+            return min(max(minute, range.lowerBound), range.upperBound)
+        }, set: { selectedDate = $0 })
     }
 
     var body: some View {
@@ -945,12 +961,18 @@ private struct ResetOverrideEditor: View {
                 .foregroundStyle(PaceColors.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            DatePicker(
-                "Estimated reset by",
-                selection: $selectedDate,
-                in: model.now.addingTimeInterval(60)...,
-                displayedComponents: [.date, .hourAndMinute]
-            )
+            if let bounds {
+                DatePicker(
+                    "Estimated reset by",
+                    selection: selection(in: bounds),
+                    in: bounds,
+                    displayedComponents: [.date, .hourAndMinute]
+                )
+            } else {
+                Text(model.snapshot == nil
+                     ? "Waiting for Codex to report the weekly reset."
+                     : "No full minute remains before the weekly reset.")
+            }
 
             if let reportedResetAt = model.snapshot?.weeklyWindow.resetsAt {
                 LabeledContent("Codex reports") {
@@ -977,23 +999,17 @@ private struct ResetOverrideEditor: View {
                     dismiss()
                 }
                 Button("Save") {
-                    model.setManualResetAt(dateRoundedToMinute(selectedDate))
+                    guard let bounds else { return }
+                    model.setManualResetAt(selection(in: bounds).wrappedValue)
                     dismiss()
                 }
+                .disabled(bounds == nil)
                 .keyboardShortcut(.defaultAction)
             }
         }
         .font(Font.system(size: 13))
         .padding(20)
         .frame(width: 390)
-    }
-
-    private func dateRoundedToMinute(_ date: Date) -> Date {
-        let components = Calendar.current.dateComponents(
-            [.calendar, .timeZone, .year, .month, .day, .hour, .minute],
-            from: date
-        )
-        return Calendar.current.date(from: components) ?? date
     }
 }
 

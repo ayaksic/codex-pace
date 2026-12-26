@@ -862,3 +862,51 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     #expect(QuietWindow(start: 46, count: 7).scheduleTime == "11 PM–2:30 AM")
     #expect(QuietHours.fixed.overall.label == "3 AM–6:30 AM Eastern")
 }
+
+@Test @MainActor func resetPickerBoundsRespectWholeMinutes() {
+    let minute = Date(timeIntervalSince1970: 1_798_200_000)
+    let now = minute + 10
+    #expect(ResetOverrideEditor.bounds(now: now, reset: nil) == nil)
+    #expect(ResetOverrideEditor.bounds(now: now, reset: minute + 60) == nil)
+    #expect(ResetOverrideEditor.bounds(now: now, reset: minute + 61) == (minute + 60)...(minute + 60))
+    #expect(ResetOverrideEditor.bounds(now: now, reset: minute + 180) == (minute + 60)...(minute + 120))
+}
+
+@Test @MainActor func resetPickerLimitsTheNativeControlAcrossNewYear() throws {
+    _ = NSApplication.shared
+    let now = try Date("2026-12-25T23:57:12Z", strategy: .iso8601)
+    let tomorrow = try Date("2026-12-26T23:00:00Z", strategy: .iso8601)
+    let reset = try Date("2027-01-01T22:49:00Z", strategy: .iso8601)
+    let suite = "PaceMenuLayoutTests.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set(tomorrow + 365 * 86_400, forKey: "manualResetAt")
+    func reading(_ deadline: Date) -> PaceSnapshot {
+        PaceSnapshot(weeklyWindow: UsageWindow(usedPercent: 5, durationMinutes: 10_080,
+                                               resetsAt: deadline), fetchedAt: now)
+    }
+    let model = PaceViewModel(snapshot: reading(reset), now: now, pollingEnabled: false, defaults: defaults)
+    let panel = NSPanel(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+    panel.isReleasedWhenClosed = false
+    defer { panel.close() }
+    let host = NSHostingView(rootView: ResetOverrideEditor(model: model))
+    panel.contentView = host
+    panel.setContentSize(host.fittingSize)
+    func picker(in view: NSView) -> NSDatePicker? {
+        if let picker = view as? NSDatePicker { return picker }
+        return view.subviews.lazy.compactMap { picker(in: $0) }.first
+    }
+    func displayedPicker() throws -> NSDatePicker {
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        return try #require(picker(in: host))
+    }
+    let field = try displayedPicker()
+    #expect(field.minDate == now + 48)
+    #expect(field.maxDate == reset - 60)
+    #expect(field.dateValue == reset - 60)
+    model.applyFreshSnapshot(reading(tomorrow + 30), now: now)
+    let updated = try displayedPicker()
+    #expect(updated.maxDate == tomorrow)
+    #expect(updated.dateValue == tomorrow)
+}
