@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.16.5 — 2026-12-28
+
+- Pace shows a short warning when a usage check returns an HTML error page. The app retries automatically and clears the warning when fresh usage arrives.
+
 ## 3.16.4 — 2026-12-28
 
 - Ghost shows the nearest recorded percentage along continuous sections of the history line and stays hidden in gaps.

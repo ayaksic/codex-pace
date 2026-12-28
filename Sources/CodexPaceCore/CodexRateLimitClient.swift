@@ -10,6 +10,15 @@ public enum CodexRateLimitClientError: LocalizedError, Sendable {
     case rpcError(String)
     case weeklyWindowUnavailable
 
+    // Codex can embed an HTTP error page in the RPC message, sometimes truncated.
+    package var containsHTMLResponse: Bool {
+        guard case let .rpcError(message) = self else { return false }
+        return message.range(
+            of: #"(?i)\b(?:text/html|application/xhtml\+xml)\b|<!doctype\s+html\b|</?(?:html|head|body|title|meta|style|script|div|span|h[1-6]|p|br|pre|a|table|main|section|form|iframe|img|link)\b|</[a-z][a-z0-9-]*>"#,
+            options: .regularExpression
+        ) != nil
+    }
+
     public var errorDescription: String? {
         switch self {
         case .codexBinaryNotFound:
@@ -22,6 +31,8 @@ public enum CodexRateLimitClientError: LocalizedError, Sendable {
             "Codex closed before returning usage data."
         case .malformedResponse:
             "Codex returned usage data in an unexpected format."
+        case .rpcError where containsHTMLResponse:
+            "Usage service temporarily unavailable."
         case let .rpcError(message):
             "Codex returned an error: \(message)"
         case .weeklyWindowUnavailable:

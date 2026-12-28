@@ -1220,7 +1220,12 @@ public final class PaceViewModel: ObservableObject {
             applyFreshSnapshot(freshSnapshot)
             errorMessage = nil
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            if let clientError = error as? CodexRateLimitClientError, clientError.containsHTMLResponse {
+                errorMessage = message + " Retrying automatically."
+            } else {
+                errorMessage = message
+            }
         }
     }
 }

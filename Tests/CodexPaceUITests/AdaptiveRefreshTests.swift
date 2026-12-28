@@ -50,6 +50,51 @@ func adaptiveRefreshMatchesDisplayedRemainingUsage(usedPercent: Double) {
     }
 }
 
+@Test(arguments: [
+    "GET /usage failed: 504 Gateway Timeout; content-type=text/html; charset=UTF-8; body=<html>",
+    "403 Forbidden; Content-Type: TEXT/HTML",
+    "502 Bad Gateway; body=\n<!DOCTYPE html",
+    "503 unavailable\n<HTML lang=\"en\"><body>Unavailable</body>",
+    "Unexpected response: <div class=\"error\">Proxy failure</div>",
+    "body=<html lang=",
+    "Content-Type: application/xhtml+xml"
+])
+func htmlUsageErrorsHideResponseDetails(message: String) {
+    #expect(CodexRateLimitClientError.rpcError(message).errorDescription ==
+            "Usage service temporarily unavailable.")
+}
+
+@Test func plainUsageErrorsKeepActionableDetails() {
+    #expect(CodexRateLimitClientError.rpcError("Please sign in again. Missing <token>.").errorDescription ==
+            "Codex returned an error: Please sign in again. Missing <token>.")
+}
+
+@MainActor
+@Test func htmlRefreshFailureClearsWithFreshUsage() async throws {
+    let now = Date()
+    let suite = "AdaptiveRefreshTests.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let snapshot = PaceSnapshot(
+        weeklyWindow: UsageWindow(usedPercent: 45, durationMinutes: 10_080,
+                                  resetsAt: now.addingTimeInterval(3_600)),
+        fetchedAt: now
+    )
+    let model = PaceViewModel(snapshot: snapshot, now: now, pollingEnabled: false, defaults: defaults,
+                              snapshotProvider: { throw CodexRateLimitClientError.rpcError("504 <html>") })
+    await model.refresh()
+    #expect(model.errorMessage == "Usage service temporarily unavailable. Retrying automatically.")
+    #expect(model.snapshot?.weeklyWindow.usedPercent == 45)
+    #expect(!model.hasCurrentUsageReading)
+    #expect(model.nextRefreshAt != nil)
+    let renderer = ImageRenderer(content: PaceMenuView(model: model, isLargeDisplay: .constant(false)))
+    let image = try #require(renderer.nsImage)
+    #expect(image.size.width == PaceMenuLayout.width)
+    model.applyFreshSnapshot(snapshot, now: now)
+    #expect(model.errorMessage == nil)
+    #expect(model.hasCurrentUsageReading)
+}
+
 @MainActor
 @Test func failedRefreshKeepsFastRetryBasedOnLastAttempt() async {
     let now = Date()
