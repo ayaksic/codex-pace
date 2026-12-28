@@ -109,15 +109,9 @@ struct HistoryComparison: Sendable {
 
     static let segmentLimit: TimeInterval = 20 * 60
 
-    /// Never interpolate through a gap. Equal bracketing observations allow an approximate match.
+    /// Match the hover value on continuous segments and leave chart gaps empty.
     func ghost(at date: Date) -> Double? {
-        let i = points.firstIndex(onOrAfter: date, through: ghostCount)
-        guard i < ghostCount else { return nil }
-        let point = points[i]
-        if point.date == date { return point.remainingPercent }
-        guard i > 0, point.date.timeIntervalSince(points[i - 1].date) <= 6 * 3600,
-              points[i - 1].remainingPercent == point.remainingPercent else { return nil }
-        return point.remainingPercent
+        recorded(at: date, ghost: true)
     }
 }
 

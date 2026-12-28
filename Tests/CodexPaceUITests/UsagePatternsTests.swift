@@ -6,6 +6,23 @@ import Testing
 private let anchor = ISO8601DateFormatter().date(from: "2026-12-12T23:21:21Z")!
 private let window = UsageWindow(usedPercent: 24, durationMinutes: 10080, resetsAt: anchor.addingTimeInterval(539068))
 
+@Test func ghostFollowsNearestReadingOnlyOnContinuousSegments() {
+    let prior = anchor - 604800
+    let rows = [(0, 61), (8, 60), (1208, 59), (2409, 58)].map { offset, percent in
+        WeeklyUsageReading(date: prior + Double(offset), remainingPercent: Double(percent),
+                           resetsAt: window.startedAt)
+    }
+    let comparison = HistoryComparison(history: WeeklyUsageHistory(readings: rows), window: window)
+    #expect(comparison.ghost(at: anchor - 1) == nil)
+    #expect(comparison.ghost(at: anchor + 3) == 61)
+    #expect(comparison.ghost(at: anchor + 4) == 61)
+    #expect(comparison.ghost(at: anchor + 5) == 60)
+    #expect(comparison.ghost(at: anchor + 1207) == 59)
+    #expect(comparison.ghost(at: anchor + 1209) == nil)
+    #expect(comparison.ghost(at: anchor + 2409) == 58)
+    #expect(comparison.ghost(at: anchor + 2410) == nil)
+}
+
 @Test func ghostUsesOnlyPreviousObservedResetEvenAfterEarlyRollover() throws {
     let previous = window.startedAt.addingTimeInterval(48120)
     let priorTime = anchor.addingTimeInterval(previous.timeIntervalSince(window.resetsAt))
@@ -19,7 +36,10 @@ private let window = UsageWindow(usedPercent: 24, durationMinutes: 10080, resets
     let comparison = HistoryComparison(history: WeeklyUsageHistory(readings: points), window: window)
     #expect(comparison.points.count == 4)
     #expect(comparison.previousReset == previous)
-    #expect(comparison.ghost(at: anchor) == 64)
+    // Equal balances four hours apart still leave a break in the drawn line.
+    #expect(comparison.ghost(at: anchor - 7200) == 64)
+    #expect(comparison.ghost(at: anchor) == nil)
+    #expect(comparison.ghost(at: anchor + 7200) == 64)
     #expect(comparison.ghost(at: anchor.addingTimeInterval(9000)) == nil)
     #expect(comparison.ghost(at: anchor.addingTimeInterval(10800)) == 40)
     #expect(comparison.ghost(at: anchor.addingTimeInterval(12000)) == nil)

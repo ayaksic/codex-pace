@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.16.4 — 2026-12-28
+
+- Ghost shows the nearest recorded percentage along continuous sections of the history line and stays hidden in gaps.
+
 ## 3.16.3 — 2026-12-27
 
 - Ghost keeps showing the previous allowance period when the reset time shifts for several minutes during rollover.
