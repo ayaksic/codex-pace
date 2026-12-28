@@ -257,6 +257,33 @@ private func observedHour(_ values: [Double], start: Date = evening, span: Doubl
     #expect(firstWeek.previousReset == nil)
 }
 
+@Test func ghostIgnoresMovingFullBalanceDeadlinesUntilResetSettles() {
+    let start = window.startedAt
+    let previous = window.resetsAt - 92884
+    let elapsed: TimeInterval = 16812
+    let priorTime = previous - 604800 + elapsed
+    let prior = [
+        WeeklyUsageReading(date: priorTime - 5, remainingPercent: 93, resetsAt: previous),
+        WeeklyUsageReading(date: priorTime + 55, remainingPercent: 93, resetsAt: previous)
+    ]
+    let drift: [TimeInterval] = [544, 467, 344, 67, 17]
+    let rollover = drift.map { offset in
+        WeeklyUsageReading(date: start - offset + 3, remainingPercent: 100, resetsAt: window.resetsAt - offset)
+    } + [WeeklyUsageReading(date: start + elapsed, remainingPercent: 84, resetsAt: window.resetsAt)]
+    let chart = HistoryComparison(history: WeeklyUsageHistory(readings: prior + rollover), window: window)
+    #expect(chart.previousReset == previous)
+    #expect(chart.ghost(at: start + elapsed) == 93)
+    #expect(chart.points.count == 3)
+    #expect(HistoryComparison(history: WeeklyUsageHistory(readings: rollover), window: window).previousReset == nil)
+
+    // A short period with actual consumption still supersedes the older one.
+    let short = WeeklyUsageReading(date: start - 500, remainingPercent: 98, resetsAt: window.resetsAt - 544)
+    let rows = prior + [rollover[0], short] + rollover.dropFirst()
+    let brief = HistoryComparison(history: WeeklyUsageHistory(readings: rows), window: window)
+    #expect(brief.previousReset == short.resetsAt)
+    #expect(brief.ghost(at: start + elapsed) == nil)
+}
+
 @Test func currentDurationUsesFirstMatchingDisplayedBalanceInThisWeek() {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let reset = now.addingTimeInterval(86400)

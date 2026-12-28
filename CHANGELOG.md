@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.16.3 — 2026-12-27
+
+- Ghost keeps showing the previous allowance period when the reset time shifts for several minutes during rollover.
+
 ## 3.16.2 — 2026-12-25
 
 - The reset estimate picker only allows future minutes before the weekly reset. It adjusts if Codex reports a new deadline while the picker is open.

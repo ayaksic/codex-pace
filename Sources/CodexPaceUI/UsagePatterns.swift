@@ -60,13 +60,16 @@ struct HistoryComparison: Sendable {
         historicalRate = history.isPartial ? nil : profile.historicalRate(
             readings: readings, asOf: cutoff)
         reset = window.resetsAt
-        // At rollover the reported deadline can advance across the first
-        // couple of polls. Exclude those provisional deadlines from ghost
-        // selection without widening the match for actual balance readings.
-        let previousCutoff = window.resetsAt.addingTimeInterval(-2 * 60)
-        let previous = readings.last {
-            $0.date < window.startedAt && $0.resetsAt < previousCutoff
-                && $0.date < $0.resetsAt && $0.resetsAt.timeIntervalSince($0.date) <= 604801
+        // Until usage starts, each poll can advertise a fresh full week.
+        // Measure age against that poll's own deadline, since the deadline
+        // can keep moving for much longer than the first couple of minutes.
+        let duration = window.resetsAt.timeIntervalSince(window.startedAt)
+        let previous = readings.last { reading in
+            let remaining = reading.resetsAt.timeIntervalSince(reading.date)
+            guard reading.date < window.startedAt, reading.resetsAt < window.resetsAt - 2 * 60,
+                  remaining > 0, remaining <= duration + 1 else { return false }
+            return reading.resetsAt <= window.startedAt || reading.remainingPercent < 100
+                || duration - remaining >= 2 * 60
         }?.resetsAt
         previousReset = previous
         let alignedReadings: [WeeklyUsageReading] = readings.compactMap { reading in
