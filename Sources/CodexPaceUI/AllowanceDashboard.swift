@@ -55,9 +55,7 @@ struct AllowanceGaugeRow: View {
     }
 
     static func needlePosition(for points: Double) -> Double {
-        // Give small gaps more travel while keeping ±25 points at the stops.
-        let travel = asinh(points) / asinh(25.0)
-        return min(1, max(0, (1 + travel) / 2))
+        min(1, max(0, (points + 25) / 50))
     }
 
     private var timeText: String {

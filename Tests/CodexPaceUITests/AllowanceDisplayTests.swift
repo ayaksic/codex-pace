@@ -36,13 +36,18 @@ import Testing
     }
 }
 
-@Test @MainActor func paceNeedleShowsSmallGapsAndPreservesBothStops() {
+@Test @MainActor func paceNeedleIsLinearAndPreservesBothStops() {
     let position = AllowanceGaugeRow.needlePosition(for:)
     #expect(position(0) == 0.5)
-    #expect((0.38...0.41).contains(position(-0.9)))
+    for points in [-12.5, -5, -0.9, -0.4, 0.4, 5, 12.5] {
+        let degreesFromCenter = (position(points) - 0.5) * 180
+        #expect(abs(degreesFromCenter - points * 3.6) < 0.00001)
+    }
     #expect(abs(position(0.9) + position(-0.9) - 1) < 0.00001)
     #expect(position(-5) < position(-0.9))
+    #expect(position(-30) == 0)
     #expect(position(-25) == 0)
+    #expect(position(25) == 1)
     #expect(position(30) == 1)
 }
 

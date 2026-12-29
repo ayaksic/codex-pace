@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.20.2 — 2026-12-29
+
+- The third gauge now uses a linear scale from −25 to +25 percentage points. A gap of +0.4 points puts the needle 1.44° right of center.
+
 ## 3.20.1 — 2026-12-29
 
 - The amber projection keeps its history when the reported weekly reset shifts by up to 60 seconds. A refill or account change still clears that history.
