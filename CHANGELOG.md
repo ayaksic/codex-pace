@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.19.0 — 2026-12-29
+
+- The refresh dial now shows how long ago usage last updated. If a refresh fails, History shows the age in amber above the chart and indicates when a retry is underway. Hover for details.
+- When usage is stale, the Pace gauge shows a dash. The separate error row is gone, keeping the window size steady during a timeout and recovery.
+
 ## 3.18.0 — 2026-12-28
 
 - The dashed amber line in Adaptive History now starts at your two-hour average and gradually returns to your usual hourly pattern. The starting rate’s influence halves every two active hours. Quiet hours pause both spending and tapering. With too little history, the line keeps its steady pace.

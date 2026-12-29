@@ -260,13 +260,6 @@ public struct PaceMenuView: View {
                 .font(.system(size: 12 * displayScale)).foregroundStyle(PaceColors.secondary)
                 .frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
         }
-        if model.snapshot != nil, let error = model.errorMessage {
-            Text(error)
-                .font(.system(size: 12 * displayScale))
-                .foregroundStyle(PaceColors.warning)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-        }
     }
 
     private func header(presentsBuildDetails: Bool) -> some View {
@@ -374,6 +367,10 @@ public struct PaceMenuView: View {
             }
             .fixedSize()
             HStack(spacing: gap) {
+                if let snapshot = model.snapshot, comparisonMode != .history || model.hasCurrentUsageReading {
+                    UsageFreshness(snapshot: snapshot, model: model).label(compact: true)
+                        .font(.system(size: 10 * displayScale))
+                }
                 RefreshDial(model: model, scale: displayScale, updates: updates)
                 if let popOutAction {
                     Button(action: popOutAction) {

@@ -68,7 +68,8 @@ struct PaceNavigation {
     let stopUntil: Date?
     let reset: ResetCountdownTarget
     let pacingTarget: ResetCountdownTarget
-    let fresh: Bool
+    let freshness: UsageFreshness
+    var fresh: Bool { !freshness.stale }
     private let countdownDate: Date?
 
     init(history: WeeklyUsageHistory?, snapshot: PaceSnapshot, model: PaceViewModel, scale: CGFloat,
@@ -79,7 +80,7 @@ struct PaceNavigation {
         self.scale = scale
         forecast = model.historyForecast(using: self.comparison)
         sustained = forecast.flatMap { model.sustainedUsage.projection(through: snapshot, forecast: $0) }
-        fresh = model.hasCurrentUsageReading
+        freshness = UsageFreshness(snapshot: snapshot, model: model)
         now = model.now
         if let forecast {
             self.stopUntil = forecast.stop
@@ -237,10 +238,16 @@ struct PaceNavigation {
 
     private func projectionSummary(size: CGFloat) -> some View {
         HStack(spacing: 7 * scale) {
-            Text(outcome).foregroundStyle(runoutAt == nil ? Color.primary : runoutColor)
-                .fixedSize()
-                .frame(maxWidth: .infinity, alignment: runoutAt == nil ? .trailing : .center)
-            if let stopUntil {
+            if !fresh {
+                freshness.label(compact: false)
+                    .fixedSize()
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            } else {
+                Text(outcome).foregroundStyle(runoutAt == nil ? Color.primary : runoutColor)
+                    .fixedSize()
+                    .frame(maxWidth: .infinity, alignment: runoutAt == nil ? .trailing : .center)
+            }
+            if fresh, let stopUntil {
                 let duration = Duration.seconds(max(0, stopUntil.timeIntervalSince(now))).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
                 Text("Pause \(duration)").foregroundStyle(PaceColors.secondary).fixedSize()
                     .help("Pause until \(timestamp(stopUntil)) to return to target")
@@ -250,8 +257,8 @@ struct PaceNavigation {
     }
 
     var outcome: String {
+        guard fresh else { return freshness.summary }
         if snapshot.weeklyWindow.usageRemainingPercent == 0 { return "Allowance exhausted" }
-        guard fresh else { return "Waiting for fresh usage" }
         if let runoutAt { return "Runout \(timestamp(runoutAt))" }
         if let forecast, case .adaptive(nil) = forecast.basis, forecast.rates?.recentPerHour == 0 {
             return "Forecast unavailable · Limited history"

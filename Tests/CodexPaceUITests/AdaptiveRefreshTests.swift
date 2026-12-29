@@ -255,3 +255,48 @@ func refreshSweepPreservesPhaseAndReschedulesForANewDeadline(interval: TimeInter
     #expect(menu.label.text == "73% / 50.0%")
     #expect(menu.label.accessibilityLabel == model.menuBarLabel.accessibilityLabel)
 }
+
+@MainActor
+@Test(arguments: [false, true])
+func usageAgeSurvivesTimeoutAndRecoveryWithoutResizing(large: Bool) async throws {
+    let suite = "UsageAge.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let now = Date(timeIntervalSince1970: 1_797_055_600)
+    let window = UsageWindow(usedPercent: 61, durationMinutes: 10_080, resetsAt: now.addingTimeInterval(20_000))
+    let snapshot = PaceSnapshot(weeklyWindow: window, fetchedAt: now)
+    let model = PaceViewModel(snapshot: snapshot, now: now, pollingEnabled: false, defaults: defaults,
+                              snapshotProvider: { throw CodexRateLimitClientError.responseTimedOut })
+    func render(_ state: String) throws -> CGSize {
+        let renderer = ImageRenderer(content: PaceMenuView(model: model, isLargeDisplay: .constant(large),
+            initialComparison: .history, fixedHistory: WeeklyUsageHistory(readings: []))
+            .environment(\.colorScheme, .dark).background(Color(white: 0.15)))
+        renderer.scale = 2
+        let image = try #require(renderer.nsImage)
+        if let directory = ProcessInfo.processInfo.environment["CODEX_PACE_RESIZE_RENDER_DIRECTORY"] {
+            let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+            try bitmap.representation(using: .png, properties: [:])?.write(to:
+                URL(fileURLWithPath: directory).appendingPathComponent("usage-\(state)-\(Int(image.size.width)).png"))
+        }
+        return image.size
+    }
+    model.updateClock(at: now.addingTimeInterval(43))
+    #expect(UsageFreshness(snapshot: snapshot, model: model).age == "43s ago")
+    let size = try render("fresh")
+    #expect(size.width == PaceMenuLayout.width * (large ? 2 : 1))
+    await model.refresh()
+    let failed = UsageFreshness(snapshot: snapshot, model: model)
+    #expect(failed.stale && !failed.retrying)
+    #expect(failed.help.contains("15 seconds"))
+    #expect(failed.summary == "Updated 43s ago")
+    model.updateClock(at: now.addingTimeInterval(720))
+    let chart = WeeklyHistoryChart(history: nil, snapshot: snapshot, model: model, scale: 1)
+    #expect(chart.outcome == "Updated 12m ago")
+    #expect(try render("timeout") == size)
+    let recovered = PaceSnapshot(weeklyWindow: window, fetchedAt: model.now)
+    model.applyFreshSnapshot(recovered, now: model.now)
+    let current = UsageFreshness(snapshot: recovered, model: model)
+    #expect(!current.stale && current.age == "0s ago")
+    #expect(!current.help.contains("15 seconds"))
+    #expect(try render("recovered") == size)
+}

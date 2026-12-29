@@ -1,5 +1,42 @@
 import AppKit
+import CodexPaceCore
 import SwiftUI
+
+struct UsageFreshness {
+    let age: String
+    let stale: Bool
+    let retrying: Bool
+    let help: String
+
+    @MainActor init(snapshot: PaceSnapshot, model: PaceViewModel) {
+        let seconds = Int(max(0, model.now.timeIntervalSince(snapshot.fetchedAt)))
+        switch seconds {
+        case ..<60: age = "\(seconds)s ago"
+        case ..<3600: age = "\(seconds / 60)m ago"
+        case ..<86400: age = "\(seconds / 3600)h ago"
+        default: age = "\(seconds / 86400)d ago"
+        }
+        stale = !model.hasCurrentUsageReading
+        retrying = stale && model.isRefreshing
+        let timestamp = snapshot.fetchedAt.paceTimestamp(date: .abbreviated, time: .complete)
+        help = "Last successful update: \(timestamp)" + (model.errorMessage.map { "\n" + $0 } ?? "")
+    }
+
+    var summary: String { "Updated \(age)" + (retrying ? " · Retrying…" : "") }
+
+    func label(compact: Bool) -> some View {
+        HStack(spacing: 3) {
+            if stale { Image(systemName: "exclamationmark.triangle.fill") }
+            Text(compact ? age : summary).monospacedDigit()
+        }
+        .foregroundStyle(stale ? PaceColors.warning : PaceColors.secondary)
+        .lineLimit(1)
+        .help(help)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel((stale ? "Usage out of date. " : "") + summary)
+        .accessibilityHint(help)
+    }
+}
 
 struct RefreshDial: View {
     let model: PaceViewModel

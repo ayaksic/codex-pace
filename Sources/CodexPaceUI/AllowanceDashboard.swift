@@ -38,8 +38,11 @@ struct AllowanceGaugeRow: View {
             return ("Stopped", "\(label) \(duration)", 0, PaceColors.secondary)
         }
         guard let position = positionPoints else {
-            return (forecast?.remaining == 0 || model.plannedIdleSeconds > 0 && model.activeTimeRemainingSeconds == 0
-                    ? "No active time" : "Pace unavailable", "", nil, PaceColors.secondary)
+            if model.hasCurrentUsageReading,
+               forecast?.remaining == 0 || model.plannedIdleSeconds > 0 && model.activeTimeRemainingSeconds == 0 {
+                return ("No active time", "", nil, PaceColors.secondary)
+            }
+            return ("—", "Pace", nil, PaceColors.secondary)
         }
         if position == 0 { return ("0%", "On pace", 0.5, PaceColors.secondary) }
         let ahead = position > 0
@@ -71,7 +74,7 @@ struct AllowanceGaugeRow: View {
             let direction = points > 0 ? "above" : "below"
             return points == 0 ? "On pace" :
                 "\(abs(points).formatted()) percentage points \(direction) \(forecast?.hours.adaptive == nil ? "even pace" : "adaptive target"). \(reading.detail)"
-        } ?? "\(reading.title). \(reading.detail)"
+        } ?? (reading.title == "—" ? "Pace unavailable" : "\(reading.title). \(reading.detail)")
         return "\(snapshot.weeklyWindow.usageRemainingPercent.formatted()) percent usage left, "
             + "\(timeText) \(timeLabel), "
             + description
