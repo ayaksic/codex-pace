@@ -96,7 +96,7 @@ import CodexPaceCore
     #expect(model.paceMetricValue == "96%")
     model.setPlannedIdleHours(2.5)
     #expect(model.paceMetricValue == "95%")
-    #expect(model.paceMetricHelp == "Recent usage rate: 10%/hour\nRemaining rate: 0.545%/hour")
+    #expect(model.paceMetricHelp == "Recent usage rate: 10% per hour\nRemaining rate: 0.545% per hour")
     #expect(model.projectedRunoutAt == originalRunout)
     #expect(model.stoppageEndsAt == originalStoppage.addingTimeInterval(-2.5 * 3_600))
     model.setPlannedIdleHours(8)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.17.1 — 2026-12-28
+
+- **Sustained pace** now uses the same compact percent-per-hour symbol as **Recent** in History, Forecast details and chart hover labels. The symbol fits the font at each display size. VoiceOver and text-only help spell out “per hour.”
+
 ## 3.17.0 — 2026-12-28
 
 - Adaptive History adds a dashed amber **Sustained pace** line. It shows when you’d run out or how much you’d have left if your two-hour average continued through active hours. It respects quiet hours and planned idle time. The blue forecast, budgets and pause advice stay the same.

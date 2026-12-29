@@ -5,15 +5,26 @@ struct HistoryProjection: Equatable {
     let kind: Kind
     let date: Date
 
-    func description(at now: Date) -> String {
+    private func sustainedOutcome(_ balance: Double) -> String {
+        let result = balance == 0 ? "Runout" : "≈\(balance.formatted(.number.precision(.fractionLength(1))))% left"
+        return "\(result) \(date.paceTimestamp)"
+    }
+
+    @MainActor func hoverText(at now: Date, scale: CGFloat) -> Text {
+        guard case .sustained(let balance, let rate) = kind else { return Text(verbatim: description(at: now)) }
+        let label = HourlyRateLabel.sustained(rate, fontSize: PaceMenuLayout.historyLabelSize * scale)
+        return Text("\(label.text) · \(sustainedOutcome(balance))")
+    }
+
+    @MainActor func description(at now: Date) -> String {
         let title: String
         switch kind {
         case .runout: title = "Runout"
         case .stop: title = "Stop until"
         case .balance(let amount): title = "Projected \(amount.formatted(.number.precision(.fractionLength(1))))% left"
         case .sustained(let balance, let rate):
-            let result = balance == 0 ? "Runout" : "≈\(balance.formatted(.number.precision(.fractionLength(1))))% left"
-            return "Sustained pace · \(rate.formatted(.number.precision(.fractionLength(0...2))))%/h · \(result) \(date.paceTimestamp)"
+            let label = HourlyRateLabel.sustained(rate, fontSize: PaceMenuLayout.historyLabelSize)
+            return "\(label.spokenText) · \(sustainedOutcome(balance))"
         }
         let stamp = date.paceTimestamp
         let remaining = Duration.seconds(max(0, floor(date.timeIntervalSince(now))))

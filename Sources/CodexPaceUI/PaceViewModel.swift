@@ -18,7 +18,7 @@ struct PaceHourlyRates {
     }
 
     var summary: String {
-        "Recent usage rate: \(recentPercent)/hour\nRemaining rate: \(remainingPercent)/hour"
+        "Recent usage rate: \(recentPercent) per hour\nRemaining rate: \(remainingPercent) per hour"
     }
 }
 

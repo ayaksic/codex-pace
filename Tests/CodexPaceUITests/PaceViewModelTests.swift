@@ -200,7 +200,7 @@ private let cleanBuildInfo = AppBuildInfo(
     )
     oneMinuteLater.applyFreshSnapshot(snapshot, now: now.addingTimeInterval(60))
     #expect(oneMinuteLater.paceMetricHelp == model.paceMetricHelp)
-    #expect(model.paceMetricHelp == "Recent usage rate: 75%/hour\nRemaining rate: 37.5%/hour")
+    #expect(model.paceMetricHelp == "Recent usage rate: 75% per hour\nRemaining rate: 37.5% per hour")
     #expect(oneMinuteLater.projectedRunoutAt == now.addingTimeInterval(40 * 60))
     #expect(
         oneMinuteLater.projectedRunoutCountdownFields
@@ -261,8 +261,8 @@ func recommendsSlowingDownEvenWithAllowanceAboveTheChartLine(sampleMinutes: Int)
     #expect(model.currentPaceState == .ahead)
     #expect(model.paceText == "Slow down (28%)")
     #expect(model.paceMetricHelp == """
-        Recent usage rate: 9%/hour
-        Remaining rate: 6.49%/hour
+        Recent usage rate: 9% per hour
+        Remaining rate: 6.49% per hour
         """)
     #expect(model.paceMetricState == .behind)
     #expect(model.projectedRunoutAt == now.addingTimeInterval(6 * 3_600 + 13 * 60 + 20))
@@ -303,7 +303,7 @@ func recommendsSlowingDownEvenWithAllowanceAboveTheChartLine(sampleMinutes: Int)
     #expect(model.projectedRunoutAt == nil)
     let stale = PaceViewModel(snapshot: steady, now: now.addingTimeInterval(4 * 60),
                               pollingEnabled: false, defaults: defaults)
-    #expect(model.paceMetricHelp == "Recent usage rate: 1.28%/hour\nRemaining rate: 50.8%/hour")
+    #expect(model.paceMetricHelp == "Recent usage rate: 1.28% per hour\nRemaining rate: 50.8% per hour")
     #expect(stale.paceMetricLabel == "Unavailable")
     #expect(stale.hourlyRates == nil)
     #expect(stale.paceMetricHelp == "Rate unavailable")
@@ -335,7 +335,7 @@ func recommendsSlowingDownEvenWithAllowanceAboveTheChartLine(sampleMinutes: Int)
     }
 
     let slightlyBehind = model(usedPercent: 50.004)
-    #expect(slightlyBehind.paceMetricHelp.hasPrefix("Recent usage rate: 0%/hour\n"))
+    #expect(slightlyBehind.paceMetricHelp.hasPrefix("Recent usage rate: 0% per hour\n"))
     #expect(slightlyBehind.paceMetricState == .onPace)
     #expect(slightlyBehind.currentPaceState == .behind)
     #expect(slightlyBehind.paceTimeLabel == "Stoppage time")

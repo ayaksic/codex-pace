@@ -1,10 +1,37 @@
 import CodexPaceCore
 import Foundation
+import SwiftUI
 import Testing
 @testable import CodexPaceUI
 
 private let noon = ISO8601DateFormatter().date(from: "2026-12-28T12:00:00-05:00")!
 private let reset = noon.addingTimeInterval(3 * 86400)
+
+@Test(arguments: [CGFloat(1), CGFloat(2)]) @MainActor
+func sustainedPaceDrawsTheHourlyMarkInOnePercentSignWidth(scale: CGFloat) throws {
+    let size = PaceMenuLayout.historyLabelSize * scale
+    let track = HistoryProjection(kind: .sustained(balance: 0, perHour: 5.5), date: reset)
+    let rate = HourlyRateLabel.sustained(5.5, fontSize: size)
+    let hover = track.hoverText(at: noon, scale: scale)
+    let title = "Sustained pace · 5.5%"
+    let plain = Text(verbatim: title + " · Runout " + reset.paceTimestamp)
+    func render(_ text: Text) throws -> CGImage {
+        let view = text.font(.system(size: size)).fixedSize().environment(\.displayScale, 2)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        return try #require(renderer.cgImage)
+    }
+    // A literal slash and h widen the label. A plain percent sign fits but
+    // has different ink from the mark with a lowercase h in the lower ring.
+    for (custom, reference) in [(rate.text, Text(verbatim: title)), (hover, plain)] {
+        let mark = try render(custom)
+        let percent = try render(reference)
+        #expect(abs(mark.width - percent.width) <= 2)
+        let markPixels = try #require(mark.dataProvider?.data)
+        let percentPixels = try #require(percent.dataProvider?.data)
+        #expect(!CFEqual(markPixels, percentPixels))
+    }
+}
 
 private func snapshot(at date: Date = noon, used: Double = 40,
                       owner: String = "test", until end: Date = reset) -> PaceSnapshot {
@@ -182,7 +209,7 @@ private func polls(skipping: Set<Int> = [], used: (Int) -> Double = { 40 + Doubl
     #expect(!regular.accessibilitySummary.contains("Sustained pace"))
     let amber = try #require(extended.sustained)
     #expect(amber.perHour == 5.5 && amber.balance == 0)
-    #expect(extended.accessibilitySummary.contains("Sustained pace"))
+    #expect(extended.accessibilitySummary.contains("Sustained pace · 5.5% per hour · Runout"))
     #expect(extended.outcome == regular.outcome)
     #expect(extended.runoutAt == regular.runoutAt)
     #expect(extended.stopUntil == regular.stopUntil)
@@ -205,7 +232,7 @@ private func polls(skipping: Set<Int> = [], used: (Int) -> Double = { 40 + Doubl
     #expect(track.waypoints[0].y == track.waypoints[1].y)
     #expect(track.waypoints[0].x < track.waypoints[1].x)
     #expect(HistoryProjectionTrack.hovered(at: track.endpoint, tracks: added, scale: 1) == [track.projection])
-    #expect(track.projection.description(at: now).contains("Runout"))
+    #expect(track.projection.description(at: now) == "Sustained pace · 5.5% per hour · Runout \(amber.date.paceTimestamp)")
     full.setPlannedIdleHours(6)
     let shorter = try #require(chart(full).sustained)
     #expect(shorter.date == deadline.addingTimeInterval(-6 * 3600))

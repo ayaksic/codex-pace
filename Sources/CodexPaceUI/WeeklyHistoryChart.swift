@@ -180,7 +180,7 @@ struct PaceNavigation {
             }
             .lineLimit(1)
             if let sustained {
-                sustainedSummary(sustained, scale: scale)
+                sustainedSummary(sustained, scale: scale, fontSize: 11 * scale)
                     .font(.system(size: 11 * scale, weight: .medium))
             }
             HStack(spacing: 5 * scale) {
@@ -215,7 +215,7 @@ struct PaceNavigation {
         StrokeStyle(lineWidth: scale, dash: [5 * scale, 2 * scale])
     }
 
-    func sustainedSummary(_ pace: SustainedPace, scale: CGFloat) -> some View {
+    func sustainedSummary(_ pace: SustainedPace, scale: CGFloat, fontSize: CGFloat) -> some View {
         HStack(spacing: 5 * scale) {
             Path { path in
                 path.move(to: .zero)
@@ -224,7 +224,7 @@ struct PaceNavigation {
             .stroke(style: sustainedStroke(scale))
             .frame(width: 19 * scale, height: scale)
             .accessibilityHidden(true)
-            Text("Sustained pace · \(percent(pace.perHour))/h")
+            HourlyRateLabel.sustained(pace.perHour, fontSize: fontSize)
             Spacer(minLength: 0)
             Text(pace.balance == 0 ? "Runout \(timestamp(pace.date))"
                  : "≈\(percent(pace.balance)) left at \(stoppingTime == reset.date ? "reset" : "stop")")
@@ -326,7 +326,7 @@ struct PaceNavigation {
             Spacer(minLength: 0)
             Group {
                 if hourly, let amount {
-                    HourlyRateLabel(percent: amount, scale: scale)
+                    HourlyRateLabel(percent: amount, fontSize: PaceMenuLayout.historyLabelSize * scale)
                 } else {
                     Text(amount ?? "—")
                 }
@@ -486,20 +486,21 @@ struct PaceNavigation {
                     let chart = plotBounds(in: context, size: size, start: start, duration: duration)
                     let tracks = projectionTracks(in: chart, start: start, duration: duration)
                     let hits = HistoryProjectionTrack.hovered(at: point, tracks: tracks, scale: scale)
-                    var lines = [String]()
+                    var lines = [Text]()
                     if chart.contains(point), chart.width > 0 {
                         let date = start.addingTimeInterval(duration * (point.x - chart.minX) / chart.width)
                         let dx = date.timeIntervalSince(snapshot.fetchedAt) * chart.width / duration
                         let dotY = chart.maxY - snapshot.weeklyWindow.usageRemainingPercent / 100 * chart.height
                         let snap = hypot(dx, point.y - dotY) <= 4 * scale
-                        lines.append(hoverValues(at: snap ? snapshot.fetchedAt : date))
+                        lines.append(Text(verbatim: hoverValues(at: snap ? snapshot.fetchedAt : date)))
                     }
-                    lines += hits.map { $0.description(at: now) }
+                    lines += hits.map { $0.hoverText(at: now, scale: scale) }
                     if let band = quietBands(in: chart).first(where: { $0.rect.contains(point) }) {
-                        lines.append(band.label)
+                        lines.append(Text(verbatim: band.label))
                     }
-                    if !lines.isEmpty {
-                        drawHover(lines.joined(separator: "\n"), at: point, in: chart, context: context)
+                    if let first = lines.first {
+                        let text = lines.dropFirst().reduce(first) { Text("\($0)\n\($1)") }
+                        drawHover(text, at: point, in: chart, context: context)
                     }
                 }
             }
@@ -627,9 +628,9 @@ struct PaceNavigation {
         return "\(timestamp(date))\nCurrent \(current.map(percent) ?? "—")   Ghost \(ghost.map(percent) ?? "—")   Target \(target)"
     }
 
-    private func drawHover(_ text: String, at pointer: CGPoint, in chart: CGRect,
+    private func drawHover(_ text: Text, at pointer: CGPoint, in chart: CGRect,
                            context: GraphicsContext) {
-        let label = context.resolve(Text(text).font(.system(size: 10 * scale)).foregroundColor(.primary))
+        let label = context.resolve(text.font(.system(size: PaceMenuLayout.historyLabelSize * scale)).foregroundColor(.primary))
         let size = label.measure(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity))
         let inset = 4 * scale
         let width = size.width + 2 * inset
@@ -703,7 +704,7 @@ struct PaceNavigation {
         }
         if let hourlyRates {
             if forecast?.hours.adaptive != nil {
-                description += " Adaptive. Recent: \(hourlyRates.recentPercent)/hour. 1h budget: \(nextBudgetText)."
+                description += " Adaptive. Recent: \(hourlyRates.recentPercent) per hour. 1h budget: \(nextBudgetText)."
             } else { description += " " + hourlyRates.summary }
         }
         description += " " + outcome + "."
