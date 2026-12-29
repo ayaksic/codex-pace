@@ -44,7 +44,7 @@ The dashed amber line in Adaptive History starts at your average rate over the l
 
 The diamond marks the first of runout, your planned stop or the pacing deadline. The blue forecast, target, budgets and pause advice stay the same.
 
-Pace decides when to show amber using the original steady rate. Both conditions must hold for ten minutes. You must have used at least 9% of the weekly allowance over the trailing two hours, and holding that pace would leave at least 5 percentage points less than blue at the time the steady projection runs out or ends. The displayed curve can finish closer to blue because it tapers. Pace uses this Mac’s recent account checks and hides the line when evidence is stale, coverage is insufficient or either condition lapses.
+Pace decides when to show amber using the original steady rate. Both conditions must hold for ten minutes. A gap of up to 150 seconds between checks during those ten minutes is acceptable. The readings used for the one-hour and two-hour comparisons must still be within two minutes before their respective cutoffs. You must have used at least 9% of the weekly allowance over the trailing two hours, and holding that pace would leave at least 5 percentage points less than blue at the time the steady projection runs out or ends. The displayed curve can finish closer to blue because it tapers. Pace uses this Mac’s recent account checks and hides the line when evidence is stale, coverage is insufficient or either condition lapses.
 
 ## Patterns
 
@@ -242,7 +242,7 @@ During the final seven calendar days, Pace opens a reminder when the positive ba
 
 ## Window and refresh
 
-Click the Dock icon or the window button in the menu bar popover to bring back the main window. Drag a corner to resize it or choose **View → Toggle Window Size (1× / 2×)**. The popover stays compact.
+Click the Dock icon or the window button in the menu bar popover to bring back the main window. The main window opens at 2× by default. Drag a corner to resize it. The popover stays compact.
 
 Click the gold toolbar dial to refresh or hover for the next update time. Pace refreshes every minute at 2% allowance left or higher and every 15 seconds at 1% or 0%. Runout uses the timestamp of the latest reading, so the countdown ticks while the projected time stays put between readings.
 

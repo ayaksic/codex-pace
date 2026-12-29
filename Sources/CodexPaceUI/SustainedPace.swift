@@ -115,8 +115,10 @@ struct SustainedPace: Equatable {
 struct SustainedUsage {
     private static let window: TimeInterval = 2 * 3600
     private static let confirmation: TimeInterval = 10 * 60
-    private static let freshness: TimeInterval = 2 * 60
-    static let lookback = window + confirmation + 2 * freshness
+    private static let maximumConfirmationGap: TimeInterval = 150
+    private static let boundaryFreshness: TimeInterval = 2 * 60
+    // The first confirming poll can precede the ten-minute cutoff by a full gap.
+    static let lookback = window + confirmation + maximumConfirmationGap + boundaryFreshness
     private var accountID: String?
     private var polls: [WeeklyUsageReading] = []
 
@@ -158,7 +160,7 @@ struct SustainedUsage {
 
     private func boundary(at date: Date, before index: Int) -> Int? {
         guard let i = polls[..<index].lastIndex(where: { $0.date <= date }),
-              date.timeIntervalSince(polls[i].date) <= Self.freshness else { return nil }
+              date.timeIntervalSince(polls[i].date) <= Self.boundaryFreshness else { return nil }
         return i
     }
 
@@ -173,7 +175,7 @@ struct SustainedUsage {
         for index in polls.indices.reversed() {
             let poll = polls[index]
             let hour = poll.date.addingTimeInterval(-3600)
-            guard next.timeIntervalSince(poll.date) <= Self.freshness,
+            guard next.timeIntervalSince(poll.date) <= Self.maximumConfirmationGap,
                   let middle = boundary(at: hour, before: index),
                   let start = boundary(at: poll.date.addingTimeInterval(-Self.window), before: middle),
                   polls[start].matches(window: snapshot.weeklyWindow) else { return nil }

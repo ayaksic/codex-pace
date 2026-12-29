@@ -182,6 +182,28 @@ private func polls(skipping: Set<Int> = [], used: (Int) -> Double = { 40 + Doubl
     return usage
 }
 
+@Test(arguments: [120.0, 121.0, 150.0, 150.01, 180.0])
+func sustainedPaceAllowsOneDelayedRefresh(gap: TimeInterval) {
+    let current = snapshot()
+    var usage = polls(skipping: [-3, -2, -1, 0])
+    usage.record(snapshot(at: noon.addingTimeInterval(-gap), used: 39.7))
+    usage.record(current)
+    let amber = usage.projection(through: current, forecast: blue(current))
+    #expect((amber != nil) == (gap <= 150))
+}
+
+@Test(arguments: [120.0, 121.0])
+func sustainedPaceKeepsHistoricalBoundaryFreshness(age: TimeInterval) {
+    var usage = SustainedUsage()
+    usage.record(snapshot(at: noon.addingTimeInterval(-130 * 60 - age), used: 27))
+    for minute in -129...0 {
+        usage.record(snapshot(at: noon.addingTimeInterval(Double(minute) * 60), used: 40 + Double(minute) / 10))
+    }
+    let current = snapshot()
+    let amber = usage.projection(through: current, forecast: blue(current))
+    #expect((amber != nil) == (age <= 120))
+}
+
 @Test func sustainedPaceRequiresTenElapsedMinutesAndClearsOnEitherLapse() throws {
     var usage = polls(skipping: [0])
     let early = snapshot(at: noon.addingTimeInterval(-1), used: 40)

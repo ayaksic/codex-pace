@@ -323,11 +323,10 @@ struct CodexPacePreview {
 @MainActor
 private struct ResizablePacePreviewApp: App {
     static var model: PaceViewModel!
-    @State private var largePreset = false
 
     var body: some Scene {
         Window("Codex Pace Resize Preview", id: "pace-resize-preview") {
-            PaceMainWindowView(model: Self.model, isLargeDisplay: $largePreset)
+            PaceMainWindowView(model: Self.model)
                 .task {
                     while !Task.isCancelled {
                         do { try await Task.sleep(nanoseconds: 1_000_000_000) }
@@ -337,6 +336,6 @@ private struct ResizablePacePreviewApp: App {
                 }
         }
         .windowResizability(.automatic)
-        .defaultSize(width: 466, height: 380)
+        .defaultSize(width: PaceMainWindowView.defaultWidth, height: 380)
     }
 }

@@ -11,21 +11,13 @@ struct CodexPaceMenuApp: App {
     @StateObject private var menu = MenuBarPresentation(
         model: PaceViewModel(workloadStore: .local, enableCloudSync: true, opensAdaptiveHistory: true)
     )
-    @AppStorage("largeDisplayEnabled") private var isLargeDisplay = false
 
     var body: some Scene {
         Window("Codex Pace", id: PaceWindow.id) {
-            PaceMainWindowView(model: menu.model, isLargeDisplay: $isLargeDisplay)
+            PaceMainWindowView(model: menu.model)
         }
         .windowResizability(.automatic)
-        .defaultSize(width: 466, height: 380)
-        .commands {
-            CommandGroup(after: .toolbar) {
-                Button("Toggle Window Size (1× / 2×)") {
-                    isLargeDisplay.toggle()
-                }
-            }
-        }
+        .defaultSize(width: PaceMainWindowView.defaultWidth, height: 380)
 
         MenuBarExtra {
             MenuBarContent(model: menu.model)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.20.0 — 2026-12-29
+
+- The main window opens at 2× and still resizes by dragging a corner. The View menu size toggle is gone. The menu bar popover stays compact.
+- The amber projection now tolerates up to 150 seconds between checks during its ten-minute confirmation period. A missed refresh followed by a small delay no longer hides the line. The two-minute limit for historical readings is unchanged.
+
 ## 3.19.0 — 2026-12-29
 
 - The refresh dial now shows how long ago usage last updated. If a refresh fails, History shows the age in amber above the chart and indicates when a retry is underway. Hover for details.

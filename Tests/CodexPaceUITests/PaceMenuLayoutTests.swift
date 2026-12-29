@@ -176,9 +176,7 @@ func nativeHostedContentResizesWhenResetRowsArrive(menuPanel: Bool) throws {
     window.isReleasedWhenClosed = false
     defer { window.close() }
     var measuredSize = CGSize.zero
-    var largePreset = false
-    window.contentView = NSHostingView(rootView: PaceMainWindowView(
-        model: model, isLargeDisplay: Binding(get: { largePreset }, set: { largePreset = $0 }))
+    window.contentView = NSHostingView(rootView: PaceMainWindowView(model: model)
         .background(Color(nsColor: .windowBackgroundColor))
         .onPreferenceChange(PaceContentSizeKey.self) { measuredSize = $0 })
     func settle() async throws {
@@ -188,7 +186,7 @@ func nativeHostedContentResizesWhenResetRowsArrive(menuPanel: Bool) throws {
         }
     }
     try await settle()
-    #expect(window.frame.width == PaceMenuLayout.width)
+    #expect(window.frame.width == PaceMenuLayout.width * 2)
     let heightWithoutCredits = window.contentLayoutRect.height
     model.applyFreshSnapshot(PaceSnapshot(weeklyWindow: weeklyWindow, fetchedAt: now,
         creditBalance: "62500.125"), now: now)
@@ -241,15 +239,15 @@ func nativeHostedContentResizesWhenResetRowsArrive(menuPanel: Bool) throws {
                 URL(fileURLWithPath: directory).appendingPathComponent("resize-\(Int(size.width)).png"))
         }
     }
-    largePreset = true
-    model.objectWillChange.send()
-    try await settle()
-    #expect(window.frame.width == PaceMenuLayout.width * 2)
-    largePreset = false
-    model.objectWillChange.send()
-    try await settle()
-    #expect(window.frame.width == PaceMenuLayout.width)
-    #expect(abs(window.contentLayoutRect.height - measuredSize.height) < 1)
+    // Later updates must respect manual sizing, even at the old compact width.
+    for width in [PaceMenuLayout.width * 2, PaceMenuLayout.width] {
+        window.setContentSize(CGSize(width: width, height: 360))
+        try await settle()
+        model.objectWillChange.send()
+        try await settle()
+        #expect(window.contentLayoutRect.size == CGSize(width: width, height: 360))
+        #expect(abs(measuredSize.width - width) < 1)
+    }
 }
 
 @MainActor private func findScrollView(in view: NSView) -> NSScrollView? {
@@ -292,7 +290,7 @@ func nativeHostedContentResizesWhenResetRowsArrive(menuPanel: Bool) throws {
     window.isReleasedWhenClosed = false
     window.appearance = NSAppearance(named: .darkAqua)
     defer { window.close() }
-    let host = NSHostingView(rootView: PaceMainWindowView(model: model, isLargeDisplay: .constant(true))
+    let host = NSHostingView(rootView: PaceMainWindowView(model: model)
         .environment(\.colorScheme, .dark)
         .background(Color(nsColor: .windowBackgroundColor)))
     window.contentView = host
@@ -381,7 +379,7 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
                           styleMask: [.titled, .resizable], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     defer { window.close() }
-    window.contentView = NSHostingView(rootView: PaceMainWindowView(model: model, isLargeDisplay: .constant(false)))
+    window.contentView = NSHostingView(rootView: PaceMainWindowView(model: model))
     func settle() async throws {
         for _ in 0..<30 {
             window.contentView?.layoutSubtreeIfNeeded()
@@ -401,7 +399,7 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
     try await settle()
     if manualResize { #expect(window.contentLayoutRect.size == initialSize) }
     else {
-        #expect(window.frame.width == PaceMenuLayout.width)
+        #expect(window.frame.width == PaceMenuLayout.width * 2)
         #expect(window.contentLayoutRect.height > initialSize.height)
         let host = try #require(window.contentView)
         let scroll = try #require(findScrollView(in: host))
@@ -428,8 +426,7 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
                           styleMask: [.titled, .resizable], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     defer { window.close() }
-    window.contentView = NSHostingView(rootView: PaceMainWindowView(model: model,
-        isLargeDisplay: .constant(false)).environment(\.colorScheme, .dark)
+    window.contentView = NSHostingView(rootView: PaceMainWindowView(model: model).environment(\.colorScheme, .dark)
         .background(Color(nsColor: .windowBackgroundColor)))
     func settle() async throws {
         for _ in 0..<30 {
@@ -446,7 +443,8 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
             URL(fileURLWithPath: directory).appendingPathComponent(name + ".png"))
     }
     try await settle()
-    let baseHeight = window.contentLayoutRect.height
+    #expect(window.frame.width == PaceMenuLayout.width * 2)
+    let baseHeight = window.contentLayoutRect.height / 2
     for width: CGFloat in [466, 700, 932] {
         let scale = width / PaceMenuLayout.width
         window.setContentSize(CGSize(width: width, height: ceil(baseHeight * scale)))

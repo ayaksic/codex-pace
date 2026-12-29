@@ -5,24 +5,23 @@ import SwiftUI
 /// content aspect ratio. Row changes fit the height at the chosen width;
 /// content scrolls once the available screen height is reached.
 public struct PaceMainWindowView: View {
+    public static let defaultWidth = PaceMenuLayout.width * 2
+
     private let model: PaceViewModel
     @StateObject private var updates = DashboardUpdates()
-    @Binding private var isLargeDisplay: Bool
     @StateObject private var sizer = PaceWindowSizer(allowsManualResize: true)
     @State private var awaitingFirstReading = true
     @State private var initialContentSize: CGSize?
     @State private var latestMeasurement = PaceNaturalMeasurement()
 
-    public init(model: PaceViewModel, isLargeDisplay: Binding<Bool>) {
+    public init(model: PaceViewModel) {
         self.model = model
-        self._isLargeDisplay = isLargeDisplay
     }
 
     public var body: some View {
         GeometryReader { geometry in
             PaceMenuView(
                 model: model,
-                isLargeDisplay: $isLargeDisplay,
                 maximumHeight: geometry.size.height,
                 displayScale: geometry.size.width / PaceMenuLayout.width
             )
@@ -45,10 +44,6 @@ public struct PaceMainWindowView: View {
                 fitFirstReadingIfReady()
             }
         }
-        .onChange(of: isLargeDisplay) { large in
-            awaitingFirstReading = false
-            sizer.usePreset(scale: large ? 2 : 1)
-        }
     }
 
     private func fitFirstReadingIfReady() {
@@ -57,7 +52,9 @@ public struct PaceMainWindowView: View {
         // The readiness flag and size come from the same layout pass, so a fast
         // refresh cannot fit the older loading view. Respect a resize while waiting.
         if window.contentLayoutRect.size == initialContentSize {
-            sizer.usePreset(scale: isLargeDisplay ? 2 : 1)
+            let available = window.screen?.visibleFrame.width ?? Self.defaultWidth
+            let width = max(PaceMenuLayout.width, min(Self.defaultWidth, available))
+            sizer.usePreset(scale: width / PaceMenuLayout.width)
         }
     }
 }
