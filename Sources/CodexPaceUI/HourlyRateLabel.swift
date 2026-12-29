@@ -7,9 +7,9 @@ struct HourlyRateLabel: View {
     let percent: String
     let fontSize: CGFloat
 
-    static func sustained(_ rate: Double, fontSize: CGFloat) -> Self {
-        let percent = rate.formatted(.number.precision(.fractionLength(0...2))) + "%"
-        return Self(title: "Sustained pace ·", percent: percent, fontSize: fontSize)
+    static func sustained(_ pace: SustainedPace, fontSize: CGFloat) -> Self {
+        let percent = pace.perHour.formatted(.number.precision(.fractionLength(0...2))) + "%"
+        return Self(title: pace.isTapered ? "Tapering from" : "Sustained pace ·", percent: percent, fontSize: fontSize)
     }
 
     private var prefix: String { title.isEmpty ? "" : title + " " }

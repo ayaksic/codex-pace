@@ -40,9 +40,11 @@ History estimates allowance spent per weighted hour over up to 13 weeks, includi
 
 Hover over the forecast for expected spending and the projected balance. For example, a quiet period in the next six hours can lower the forecast even after a busy hour.
 
-The dashed amber **Sustained pace** line in Adaptive History asks what would happen if your average usage over the last two hours continued during active hours. It pauses for quiet hours and ends at the first of runout, your planned stop or the pacing deadline. The diamond marks that outcome. The regular forecast, target, budgets and pause advice stay the same.
+The dashed amber line in Adaptive History starts at your average rate over the last two hours. **Tapering from** shows that starting rate. As you work, Pace gradually blends it with your usual rate for each hour of the day. After two active hours, the starting rate has half the weight. After four, it has a quarter. Quiet hours pause both spending and tapering. If there’s too little history to estimate your usual rate, **Sustained pace** holds the starting rate constant during active hours.
 
-Pace shows this line once both conditions have held for ten minutes. You must have used at least 9% of the weekly allowance over the trailing two hours, and the sustained pace must leave at least 5 percentage points less than the regular forecast at the amber endpoint. Pace checks both balances at the same time, even if both would eventually run out. It uses this Mac’s recent account checks and hides the line when evidence is stale, coverage is insufficient or either condition lapses.
+The diamond marks the first of runout, your planned stop or the pacing deadline. The blue forecast, target, budgets and pause advice stay the same.
+
+Pace decides when to show amber using the original steady rate. Both conditions must hold for ten minutes. You must have used at least 9% of the weekly allowance over the trailing two hours, and holding that pace would leave at least 5 percentage points less than blue at the time the steady projection runs out or ends. The displayed curve can finish closer to blue because it tapers. Pace uses this Mac’s recent account checks and hides the line when evidence is stale, coverage is insufficient or either condition lapses.
 
 ## Patterns
 

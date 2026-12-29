@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.18.0 — 2026-12-28
+
+- The dashed amber line in Adaptive History now starts at your two-hour average and gradually returns to your usual hourly pattern. The starting rate’s influence halves every two active hours. Quiet hours pause both spending and tapering. With too little history, the line keeps its steady pace.
+- The same rules decide when amber appears. Pace still checks the five-point gap against blue using the steady rate, so the tapered line can finish closer to blue. The blue forecast, budgets and pause advice are unchanged.
+
 ## 3.17.1 — 2026-12-28
 
 - **Sustained pace** now uses the same compact percent-per-hour symbol as **Recent** in History, Forecast details and chart hover labels. The symbol fits the font at each display size. VoiceOver and text-only help spell out “per hour.”

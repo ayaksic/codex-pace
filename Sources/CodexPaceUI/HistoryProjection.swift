@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct HistoryProjection: Equatable {
-    enum Kind: Equatable { case runout, stop, balance(Double), sustained(balance: Double, perHour: Double) }
+    enum Kind: Equatable { case runout, stop, balance(Double), sustained(SustainedPace) }
     let kind: Kind
     let date: Date
 
@@ -11,9 +11,9 @@ struct HistoryProjection: Equatable {
     }
 
     @MainActor func hoverText(at now: Date, scale: CGFloat) -> Text {
-        guard case .sustained(let balance, let rate) = kind else { return Text(verbatim: description(at: now)) }
-        let label = HourlyRateLabel.sustained(rate, fontSize: PaceMenuLayout.historyLabelSize * scale)
-        return Text("\(label.text) · \(sustainedOutcome(balance))")
+        guard case .sustained(let pace) = kind else { return Text(verbatim: description(at: now)) }
+        let label = HourlyRateLabel.sustained(pace, fontSize: PaceMenuLayout.historyLabelSize * scale)
+        return Text("\(label.text) · \(sustainedOutcome(pace.balance))")
     }
 
     @MainActor func description(at now: Date) -> String {
@@ -22,9 +22,9 @@ struct HistoryProjection: Equatable {
         case .runout: title = "Runout"
         case .stop: title = "Stop until"
         case .balance(let amount): title = "Projected \(amount.formatted(.number.precision(.fractionLength(1))))% left"
-        case .sustained(let balance, let rate):
-            let label = HourlyRateLabel.sustained(rate, fontSize: PaceMenuLayout.historyLabelSize)
-            return "\(label.spokenText) · \(sustainedOutcome(balance))"
+        case .sustained(let pace):
+            let label = HourlyRateLabel.sustained(pace, fontSize: PaceMenuLayout.historyLabelSize)
+            return "\(label.spokenText) · \(sustainedOutcome(pace.balance))"
         }
         let stamp = date.paceTimestamp
         let remaining = Duration.seconds(max(0, floor(date.timeIntervalSince(now))))

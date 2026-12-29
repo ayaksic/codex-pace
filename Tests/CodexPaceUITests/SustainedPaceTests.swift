@@ -10,11 +10,15 @@ private let reset = noon.addingTimeInterval(3 * 86400)
 @Test(arguments: [CGFloat(1), CGFloat(2)]) @MainActor
 func sustainedPaceDrawsTheHourlyMarkInOnePercentSignWidth(scale: CGFloat) throws {
     let size = PaceMenuLayout.historyLabelSize * scale
-    let track = HistoryProjection(kind: .sustained(balance: 0, perHour: 5.5), date: reset)
-    let rate = HourlyRateLabel.sustained(5.5, fontSize: size)
+    let sample = snapshot(used: 88)
+    let amber = try #require(pace(11, blue(sample), sample: sample))
+    #expect(amber.balance == 0)
+    let track = HistoryProjection(kind: .sustained(amber), date: amber.date)
+    let rate = HourlyRateLabel.sustained(amber, fontSize: size)
     let hover = track.hoverText(at: noon, scale: scale)
-    let title = "Sustained pace · 5.5%"
-    let plain = Text(verbatim: title + " · Runout " + reset.paceTimestamp)
+    let title = "Tapering from 5.5%"
+    let plain = Text(verbatim: title + " · Runout " + amber.date.paceTimestamp)
+    #expect(track.description(at: noon) == title + " per hour · Runout " + amber.date.paceTimestamp)
     func render(_ text: Text) throws -> CGImage {
         let view = text.font(.system(size: size)).fixedSize().environment(\.displayScale, 2)
         let renderer = ImageRenderer(content: view)
@@ -39,7 +43,7 @@ private func snapshot(at date: Date = noon, used: Double = 40,
                  fetchedAt: date, accountID: owner)
 }
 
-private func blue(_ sample: PaceSnapshot, hours: Double = 6, baseline: Double = 1,
+private func blue(_ sample: PaceSnapshot, hours: Double = 6, baseline: Double? = 1,
                   recent: Double? = nil, fresh: Bool = true, adaptive: Bool = true) -> ActiveForecast {
     let now = sample.fetchedAt
     let profile = HourlyUsage(readings: [], asOf: now)
@@ -59,13 +63,29 @@ private func pace(_ used: Double, _ forecast: ActiveForecast, sample: PaceSnapsh
     let sample = snapshot()
     let exact = try #require(pace(9, blue(sample, hours: 2, baseline: 2)))
     #expect(exact.perHour == 4.5)
-    #expect(exact.balance == 51)
+    // At exactly five points of steady-pace separation the trigger still fires,
+    // even though the tapered endpoint is less than five points below blue.
+    let expectedUse = 2 * 2.0 + (4.5 - 2) / log(2.0)
+    #expect(abs(exact.balance - (60 - expectedUse)) < 1e-9)
+    #expect(56 - exact.balance < 5)
     #expect(exact.date == noon.addingTimeInterval(7200))
     #expect(pace(8.99, blue(sample)) == nil)
     #expect(pace(9, blue(sample, hours: 2, baseline: 2.01)) == nil)
     #expect(pace(12, blue(sample, hours: 2, baseline: 7)) == nil)
     #expect(pace(12, blue(sample, fresh: false)) == nil)
     #expect(pace(12, blue(sample, adaptive: false)) == nil)
+}
+
+@Test func sustainedPaceHalvesExcessEveryTwoActiveHoursWithoutBlendingInRecent() throws {
+    let sample = snapshot()
+    let first = try #require(pace(12, blue(sample, hours: 2, baseline: 1)))
+    let second = try #require(pace(12, blue(sample, hours: 4, baseline: 1)))
+    let third = try #require(pace(12, blue(sample, hours: 6, baseline: 1, recent: 7)))
+    let excess = 60 - first.balance - 2
+    #expect(abs(excess - 5 / log(2.0)) < 1e-9)
+    #expect(abs(first.balance - second.balance - 2 - excess / 2) < 1e-9)
+    #expect(abs(second.balance - third.balance - 2 - excess / 4) < 1e-9)
+    #expect(third == pace(12, blue(sample, hours: 6, baseline: 1, recent: 0)))
 }
 
 @Test func sustainedPaceComparesAtRunoutEvenWhenBothEndEmptyAndPausesThroughQuietHours() throws {
@@ -75,13 +95,46 @@ private func pace(_ used: Double, _ forecast: ActiveForecast, sample: PaceSnapsh
     #expect(forecast.projectedBalance == 0)
     let amber = try #require(pace(12, forecast, sample: sample))
     #expect(amber.balance == 0)
-    // 1:30–3 AM and 6:30–7 AM are exactly two active hours.
-    #expect(amber.date == beforeBreak.addingTimeInterval(5.5 * 3600))
+    // The steady comparison reaches zero at 7 AM. Solve 2h + 8(1 − 2^(-h/2))/ln(2) = 12
+    // for active hours, then add the 3–6:30 AM break.
+    let active = forecast.hours.seconds(from: beforeBreak, to: amber.date) / 3600
+    #expect(abs(2 * active + 8 * (1 - exp2(-active / 2)) / log(2.0) - 12) < 0.00001)
+    #expect(amber.date > beforeBreak.addingTimeInterval(5.5 * 3600))
+    #expect(amber.waypoints.allSatisfy { $0.balance > 0 && $0.date < amber.date })
     #expect(amber.date < (try #require(forecast.runout)))
     #expect(pace(12, blue(sample, hours: 12, baseline: 4), sample: sample) == nil)
     let inBreak = snapshot(at: noon.addingTimeInterval(16 * 3600), used: 88)
     let late = try #require(pace(12, blue(inBreak, hours: 12), sample: inBreak))
-    #expect(late.date == inBreak.fetchedAt.addingTimeInterval(4.5 * 3600))
+    let opening = snapshot(at: noon.addingTimeInterval(18.5 * 3600), used: 88)
+    let afterBreak = try #require(pace(12, blue(opening, hours: 12), sample: opening))
+    #expect(late.date == afterBreak.date)
+    #expect(late.waypoints.first == .init(date: opening.fetchedAt, balance: 12))
+}
+
+@Test func sustainedPaceStopsAtTheFirstZeroEvenOnASampleOrQuietBoundary() throws {
+    // At a starting rate of 9 and a normal rate of 1, this balance lasts
+    // exactly 45 active minutes. The second case reaches zero just as quiet hours begin.
+    let remaining = 0.75 + 16 * (1 - exp2(-0.75 / 2)) / log(2.0)
+    for minute in [10, 15] {
+        let start = noon.addingTimeInterval(14 * 3600 + Double(minute * 60))
+        let sample = snapshot(at: start, used: 100 - remaining)
+        let amber = try #require(pace(18, blue(sample, hours: 8), sample: sample))
+        #expect(amber.balance == 0)
+        #expect(abs(amber.date.timeIntervalSince(start) - 2700) <= 0.001)
+        #expect(amber.waypoints.map(\.date) == [start.addingTimeInterval(900), start.addingTimeInterval(1800)])
+    }
+}
+
+@Test @MainActor func sustainedPaceKeepsTheSteadyProjectionWithoutHistoricalRates() throws {
+    let sample = snapshot(at: noon.addingTimeInterval(13.5 * 3600), used: 88)
+    let limited = blue(sample, hours: 12, baseline: nil, recent: 2)
+    let amber = try #require(pace(12, limited, sample: sample))
+    #expect(!amber.isTapered)
+    #expect(amber.date == sample.fetchedAt.addingTimeInterval(5.5 * 3600))
+    #expect(amber.balance == 0)
+    #expect(amber.waypoints.map(\.balance) == [3, 3])
+    #expect(HourlyRateLabel.sustained(amber, fontSize: 11).spokenText == "Sustained pace · 6% per hour")
+    #expect(pace(12, blue(sample, hours: 12, baseline: nil, recent: 0), sample: sample) == nil)
 }
 
 @Test func sustainedPaceUsesTheLearnedQuietScheduleAndAnUnweightedTwoHourRate() throws {
@@ -101,8 +154,24 @@ private func pace(_ used: Double, _ forecast: ActiveForecast, sample: PaceSnapsh
     let amber = try #require(pace(11, forecast, sample: sample))
     #expect(amber.perHour == 5.5)
     #expect(hours.units(from: now, to: amber.date) != hours.seconds(from: now, to: amber.date))
-    let expected = ISO8601DateFormatter().date(from: "2026-12-29T15:15:27-05:00")!
-    #expect(abs(amber.date.timeIntervalSince(expected)) < 1)
+    #expect(amber.date == deadline)
+    #expect(amber.balance > 0)
+    // Independently approximate the integrated blend with one-minute midpoints.
+    var expected = 83.0
+    var activeMinutes = 0
+    for t in stride(from: now, to: deadline, by: 60) {
+        let next = t.addingTimeInterval(60)
+        guard hours.seconds(from: t, to: next) > 0 else { continue }
+        let normal = 2 * hours.units(from: t, to: next) / 60
+        let share = exp2(-(Double(activeMinutes) + 0.5) / 120)
+        expected -= (share * 5.5 + (1 - share) * normal) / 60
+        activeMinutes += 1
+    }
+    #expect(abs(amber.balance - expected) < 0.0001)
+    let pause = try #require(hours.breaks.first { $0.start > now })
+    let edges = amber.waypoints.filter { pause.start <= $0.date && $0.date <= pause.end }
+    #expect(edges.map(\.date) == [pause.start, pause.end])
+    #expect(edges.first?.balance == edges.last?.balance)
 }
 
 private func polls(skipping: Set<Int> = [], used: (Int) -> Double = { 40 + Double($0) / 10 }) -> SustainedUsage {
@@ -207,9 +276,15 @@ private func polls(skipping: Set<Int> = [], used: (Int) -> Double = { 40 + Doubl
     let extended = chart(full)
     #expect(regular.sustained == nil)
     #expect(!regular.accessibilitySummary.contains("Sustained pace"))
+    #expect(!regular.accessibilitySummary.contains("Tapering from"))
     let amber = try #require(extended.sustained)
-    #expect(amber.perHour == 5.5 && amber.balance == 0)
-    #expect(extended.accessibilitySummary.contains("Sustained pace · 5.5% per hour · Runout"))
+    #expect(amber.isTapered && amber.perHour == 5.5)
+    #expect(amber.date == deadline)
+    func remaining(after activeHours: Double) -> Double {
+        83 - activeHours - 4.5 * 2 * (1 - exp2(-activeHours / 2)) / log(2.0)
+    }
+    #expect(abs(amber.balance - remaining(after: 18.5)) < 1e-9)
+    #expect(extended.accessibilitySummary.contains("Tapering from 5.5% per hour · ≈51.5% left"))
     #expect(extended.outcome == regular.outcome)
     #expect(extended.runoutAt == regular.runoutAt)
     #expect(extended.stopUntil == regular.stopUntil)
@@ -227,16 +302,21 @@ private func polls(skipping: Set<Int> = [], used: (Int) -> Double = { 40 + Doubl
     #expect(added[1].pathPoints == original[0].pathPoints)
     let track = added[0]
     #expect(track.origin == original[0].origin)
-    #expect(track.endpoint.y == 100)
-    #expect(track.waypoints.count == 2)
-    #expect(track.waypoints[0].y == track.waypoints[1].y)
-    #expect(track.waypoints[0].x < track.waypoints[1].x)
+    #expect(track.endpoint.x == 400)
+    #expect(abs(track.endpoint.y - (100 - amber.balance)) < 1e-9)
+    #expect(track.waypoints.count == amber.waypoints.count)
+    let pause = try #require(zip(track.waypoints, track.waypoints.dropFirst()).first { $0.y == $1.y })
+    #expect(abs(pause.0.y - (100 - remaining(after: 6))) < 1e-9)
+    #expect(abs((pause.1.x - pause.0.x) / 400 * deadline.timeIntervalSince(start) - 3.5 * 3600) < 1e-6)
+    let early = try #require(track.waypoints.first)
+    #expect(abs(early.y - (100 - remaining(after: 0.25))) < 1e-9)
+    #expect(HistoryProjectionTrack.hovered(at: pause.0, tracks: added, scale: 1) == [track.projection])
     #expect(HistoryProjectionTrack.hovered(at: track.endpoint, tracks: added, scale: 1) == [track.projection])
-    #expect(track.projection.description(at: now) == "Sustained pace · 5.5% per hour · Runout \(amber.date.paceTimestamp)")
+    #expect(track.projection.description(at: now) == "Tapering from 5.5% per hour · ≈51.5% left \(amber.date.paceTimestamp)")
     full.setPlannedIdleHours(6)
     let shorter = try #require(chart(full).sustained)
     #expect(shorter.date == deadline.addingTimeInterval(-6 * 3600))
-    #expect(shorter.balance == 83 - 5.5 * (16 - 3.5))
+    #expect(abs(shorter.balance - remaining(after: 12.5)) < 1e-9)
     full.updateClock(at: now.addingTimeInterval(121))
     #expect(chart(full).sustained == nil)
 }
