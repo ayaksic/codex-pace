@@ -180,6 +180,7 @@ enum PaceColors {
     static let time = adaptive(light: 0xBD26D0, dark: 0xD72FE9)
     static let secondary = adaptive(light: 0x686A72, dark: 0xACADB5)
     static let warning = adaptive(light: 0xA94A00, dark: 0xFFAB56)
+    static let sustained = adaptive(light: 0x956000, dark: 0xFFD15C)
     static let success = adaptive(light: 0x277544, dark: 0x71CB8C)
 
     private static func adaptive(light: UInt32, dark: UInt32) -> Color {

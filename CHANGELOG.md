@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.17.0 — 2026-12-28
+
+- Adaptive History adds a dashed amber **Sustained pace** line. It shows when you’d run out or how much you’d have left if your two-hour average continued through active hours. It respects quiet hours and planned idle time. The blue forecast, budgets and pause advice stay the same.
+- The line appears when both conditions have held for 10 minutes. You’ve used at least 9% of your allowance in the past two hours, and the blue forecast shows at least 5 percentage points more remaining where the amber line ends.
+
 ## 3.16.5 — 2026-12-28
 
 - Pace shows a short warning when a usage check returns an HTML error page. The app retries automatically and clears the warning when fresh usage arrives.

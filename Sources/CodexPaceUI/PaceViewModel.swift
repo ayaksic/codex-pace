@@ -181,6 +181,7 @@ public final class PaceViewModel: ObservableObject {
     private let bankedResetWarning: @MainActor ([BankedResetExpiryWarning], Bool) -> Void
 
     private let workloadStore: WorkloadStore?
+    private(set) var sustainedUsage = SustainedUsage()
     @Published private(set) var workload: WorkloadHistory?
     @Published private(set) var workloadFailed = false
 
@@ -237,9 +238,15 @@ public final class PaceViewModel: ObservableObject {
             workloadFailed = false
         }
         guard fresh.accountID?.isEmpty == false else { return }
+        let needsPolls = workload == nil
         Task(priority: .utility) { [weak self] in
             do {
                 let result = try await workloadStore.refresh(fresh)
+                if needsPolls, let polls = try? await workloadStore.allowancePolls(
+                    before: fresh, since: fresh.fetchedAt.addingTimeInterval(-SustainedUsage.lookback)
+                ) {
+                    self?.sustainedUsage.restore(polls, before: fresh)
+                }
                 guard self?.snapshot?.accountID == fresh.accountID,
                       (self?.workload?.asOf ?? .distantPast) <= result.asOf else { return }
                 guard self?.workload?.asOf != result.asOf || self?.workloadFailed == true else { return }
@@ -306,6 +313,7 @@ public final class PaceViewModel: ObservableObject {
         self.recentUsage = defaults.data(forKey: Self.recentUsageKey)
             .flatMap { try? JSONDecoder().decode(RecentUsage.self, from: $0) }
         if let snapshot {
+            sustainedUsage.record(snapshot)
             if recentUsage == nil {
                 recentUsage = RecentUsage(snapshot)
             } else {
@@ -1084,6 +1092,7 @@ public final class PaceViewModel: ObservableObject {
         }
         rememberWeeklyUsageRemainingPercent(usageRemainingPercent)
         recordRecentUsage(freshSnapshot)
+        sustainedUsage.record(freshSnapshot)
         recordWorkload(freshSnapshot)
         snapshot = freshSnapshot
         self.now = now

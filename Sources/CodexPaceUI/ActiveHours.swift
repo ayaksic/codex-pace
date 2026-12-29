@@ -228,6 +228,10 @@ struct ActiveHours {
 
     func advancing(_ date: Date, by seconds: TimeInterval) -> Date {
         if let adaptive { return adaptive.advancing(date, by: seconds) }
+        return advancingActiveTime(date, by: seconds)
+    }
+
+    func advancingActiveTime(_ date: Date, by seconds: TimeInterval) -> Date {
         var result = date.addingTimeInterval(seconds)
         for pause in breaks where pause.end > date && pause.start < result {
             result.addTimeInterval(pause.end.timeIntervalSince(max(date, pause.start)))

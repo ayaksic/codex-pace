@@ -44,6 +44,7 @@ struct CodexPacePreview {
         let showsDates = arguments.contains("--upcoming-dates")
         let usesDateFixtures = showsDates || spendsCredits
         let hasResetOverride = arguments.contains("--reset-override")
+        let sustained = arguments.contains("--sustained")
         let reviewsSpacing = arguments.contains("--spacing-review")
         let hasBankedResets = arguments.contains("--banked-resets") || reviewsSpacing || usesDateFixtures
         let showsExpiryAlert = arguments.contains("--expiry-alert")
@@ -65,11 +66,13 @@ struct CodexPacePreview {
         } else {
             18.0
         }
-        let now = Date(timeIntervalSince1970: usesDateFixtures ? 1_796_144_400 : 1_787_181_600)
+        let now = Date(timeIntervalSince1970: sustained ? 1_798_510_200 : usesDateFixtures ? 1_796_144_400 : 1_787_181_600)
         let requestedTimePercent = arguments.first { $0.hasPrefix("--time-left-percent=") }
             .flatMap { Double($0.dropFirst("--time-left-percent=".count)) }
         let reportedResetAt: Date = if let requestedTimePercent {
             now.addingTimeInterval(requestedTimePercent / 100 * 7 * 86_400)
+        } else if sustained {
+            now.addingTimeInterval(7 * 86_400 - 160 * 60)
         } else if usesDateFixtures {
             now.addingTimeInterval(3 * 86_400)
         } else if reviewsSpacing {
@@ -116,7 +119,7 @@ struct CodexPacePreview {
         let sampleHistory: WeeklyUsageHistory
         if arguments.contains("--empty-history") {
             sampleHistory = WeeklyUsageHistory(readings: [])
-        } else if arguments.contains("--ghost") || arguments.contains("--patterns") {
+        } else if sustained || arguments.contains("--ghost") || arguments.contains("--patterns") {
             let fixture = patternFixture(snapshot)
             if arguments.contains("--ghost-gap") {
                 let prior = now.addingTimeInterval(-604800)
@@ -162,7 +165,7 @@ struct CodexPacePreview {
                 fetchedAt: now.addingTimeInterval(-3_600))
         }
         let model = PaceViewModel(
-            snapshot: earlierSnapshot ?? snapshot,
+            snapshot: sustained ? nil : earlierSnapshot ?? snapshot,
             now: now,
             pollingEnabled: false,
             defaults: defaults,
@@ -177,6 +180,17 @@ struct CodexPacePreview {
             usageResetAlert: {},
             bankedResetWarning: { _, _ in }
         )
+        if sustained {
+            // Feed the same two-hour detector as the live chart, including confirmation.
+            for minute in (1...135).reversed() {
+                let age = Double(minute) / 60
+                let spent = min(age, 1) * 7 + max(0, age - 1) * 4
+                let window = UsageWindow(usedPercent: max(0, usedPercent - spent),
+                                         durationMinutes: 10080, resetsAt: reportedResetAt)
+                let reading = PaceSnapshot(weeklyWindow: window, fetchedAt: now.addingTimeInterval(-age * 3600))
+                model.applyFreshSnapshot(reading, now: reading.fetchedAt)
+            }
+        }
         if showsGaugeHistory {
             for (age, balance) in [(96.0, "62544.575"), (80.0, "62518.575"), (64.0, "62513.075"),
                                    (48.0, "62507.675"), (32.0, "62507.675")] {
@@ -185,14 +199,16 @@ struct CodexPacePreview {
                 model.applyFreshSnapshot(reading, now: reading.fetchedAt)
             }
         }
-        if earlierSnapshot != nil { model.applyFreshSnapshot(snapshot, now: now) }
+        if sustained || earlierSnapshot != nil { model.applyFreshSnapshot(snapshot, now: now) }
         if arguments.contains("--credits") || usesDateFixtures {
             model.setCreditExpirationNote(CreditExpirationNote("2026-12-31")!)
         }
         if arguments.contains("--api-credits") {
             model.saveAPICredit(balance: 123.45, expiration: CreditExpirationNote("2026-12-31"), confirmBalance: true)
         }
-        if hasResetOverride {
+        if sustained && !hasResetOverride {
+            model.setManualResetAt(now.addingTimeInterval(21 * 3600 + 50 * 60))
+        } else if hasResetOverride {
             model.setManualResetAt(now.addingTimeInterval(showsDates ? 7 * 3_600 : 11 * 3_600))
         }
         if let hours = arguments.first(where: { $0.hasPrefix("--idle-hours=") })

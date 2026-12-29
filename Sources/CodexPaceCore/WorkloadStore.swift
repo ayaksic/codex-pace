@@ -204,6 +204,24 @@ public actor WorkloadStore {
         return try load(accountID: id, asOf: snapshot.fetchedAt)
     }
 
+    // Restore local account checks after launch without extending the shared history packet.
+    package func allowancePolls(before snapshot: PaceSnapshot, since start: Date) throws -> [WeeklyUsageReading] {
+        guard let id = snapshot.accountID, !id.isEmpty else { throw StoreError.missingOwner }
+        guard let db = connection else { throw StoreError.database }
+        var polls: [WeeklyUsageReading] = []
+        try db.run("""
+            SELECT stamp,used,reset FROM readings
+            WHERE owner=? AND stamp>=? AND stamp<? AND source='poll'
+              AND used BETWEEN 0 AND 100 AND reset BETWEEN stamp AND stamp+604801
+            ORDER BY stamp
+            """, [digest(id), start.timeIntervalSince1970, snapshot.fetchedAt.timeIntervalSince1970]) { row in
+                polls.append(WeeklyUsageReading(date: Date(timeIntervalSince1970: sqlite3_column_double(row, 0)),
+                    remainingPercent: 100 - sqlite3_column_double(row, 1),
+                    resetsAt: Date(timeIntervalSince1970: sqlite3_column_double(row, 2))))
+            }
+        return polls
+    }
+
     func load(accountID: String, asOf now: Date) throws -> WorkloadHistory {
         guard !accountID.isEmpty else { throw StoreError.missingOwner }
         let owner = digest(accountID)

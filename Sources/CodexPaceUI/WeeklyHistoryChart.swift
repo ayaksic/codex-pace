@@ -59,6 +59,7 @@ struct PaceNavigation {
     let comparison: HistoryComparison?
     let snapshot: PaceSnapshot
     let forecast: ActiveForecast?
+    let sustained: SustainedPace?
     let stoppingTime: Date
     let now: Date
     let scale: CGFloat
@@ -77,6 +78,7 @@ struct PaceNavigation {
         self.snapshot = snapshot
         self.scale = scale
         forecast = model.historyForecast(using: self.comparison)
+        sustained = forecast.flatMap { model.sustainedUsage.projection(through: snapshot, forecast: $0) }
         fresh = model.hasCurrentUsageReading
         now = model.now
         if let forecast {
@@ -120,11 +122,18 @@ struct PaceNavigation {
     }
 
     private var projections: [HistoryProjection] {
-        if let forecast, forecast.hours.adaptive != nil, runoutAt == nil, let amount = forecast.projectedBalance {
-            return [HistoryProjection(kind: .balance(amount), date: forecast.hours.deadline)]
+        var result = [HistoryProjection]()
+        if let sustained {
+            result.append(HistoryProjection(kind: .sustained(balance: sustained.balance, perHour: sustained.perHour),
+                                            date: sustained.date))
         }
-        return [runoutAt.map { HistoryProjection(kind: .runout, date: $0) },
-                stopUntil.map { HistoryProjection(kind: .stop, date: $0) }].compactMap { $0 }
+        if let forecast, forecast.hours.adaptive != nil, runoutAt == nil, let amount = forecast.projectedBalance {
+            result.append(HistoryProjection(kind: .balance(amount), date: forecast.hours.deadline))
+        } else {
+            if let runoutAt { result.append(HistoryProjection(kind: .runout, date: runoutAt)) }
+            if let stopUntil { result.append(HistoryProjection(kind: .stop, date: stopUntil)) }
+        }
+        return result
     }
 
     func evenPacePercent(at date: Date) -> Double {
@@ -170,6 +179,10 @@ struct PaceNavigation {
                 }
             }
             .lineLimit(1)
+            if let sustained {
+                sustainedSummary(sustained, scale: scale)
+                    .font(.system(size: 11 * scale, weight: .medium))
+            }
             HStack(spacing: 5 * scale) {
                 plot
                     .contentShape(Rectangle())
@@ -196,6 +209,31 @@ struct PaceNavigation {
             legendKeys.fixedSize()
             projectionSummary(size: size)
         }
+    }
+
+    private func sustainedStroke(_ scale: CGFloat) -> StrokeStyle {
+        StrokeStyle(lineWidth: scale, dash: [5 * scale, 2 * scale])
+    }
+
+    func sustainedSummary(_ pace: SustainedPace, scale: CGFloat) -> some View {
+        HStack(spacing: 5 * scale) {
+            Path { path in
+                path.move(to: .zero)
+                path.addLine(to: CGPoint(x: 19 * scale, y: 0))
+            }
+            .stroke(style: sustainedStroke(scale))
+            .frame(width: 19 * scale, height: scale)
+            .accessibilityHidden(true)
+            Text("Sustained pace · \(percent(pace.perHour))/h")
+            Spacer(minLength: 0)
+            Text(pace.balance == 0 ? "Runout \(timestamp(pace.date))"
+                 : "≈\(percent(pace.balance)) left at \(stoppingTime == reset.date ? "reset" : "stop")")
+                .fontWeight(.semibold)
+        }
+        .foregroundStyle(PaceColors.sustained)
+        .monospacedDigit()
+        .accessibilityElement(children: .combine)
+        .help("What if your last two hours of use continue through active hours? Quiet hours and planned idle time still apply.")
     }
 
     private func projectionSummary(size: CGFloat) -> some View {
@@ -409,6 +447,19 @@ struct PaceNavigation {
                     }
                     let tracks = projectionTracks(in: chart, start: start, duration: duration)
                     for track in tracks {
+                        if case .sustained = track.projection.kind {
+                            var path = Path()
+                            path.addLines(track.pathPoints)
+                            context.stroke(path, with: .color(PaceColors.sustained), style: sustainedStroke(scale))
+                            let end = track.endpoint
+                            let radius = 2.5 * scale
+                            var diamond = Path()
+                            diamond.addLines([CGPoint(x: end.x, y: end.y - radius), CGPoint(x: end.x + radius, y: end.y),
+                                              CGPoint(x: end.x, y: end.y + radius), CGPoint(x: end.x - radius, y: end.y)])
+                            diamond.closeSubpath()
+                            context.fill(diamond, with: .color(PaceColors.sustained))
+                            continue
+                        }
                         let color = track.projection.kind == .runout ? runoutColor : PaceColors.usage
                         dashedPath([track.origin] + track.waypoints + [track.bend], color)
                         if track.bend != track.endpoint {
@@ -528,7 +579,7 @@ struct PaceNavigation {
                       height: size.height - topInset * scale - bottom)
     }
 
-    private func projectionTracks(in chart: CGRect, start: Date, duration: TimeInterval) -> [HistoryProjectionTrack] {
+    func projectionTracks(in chart: CGRect, start: Date, duration: TimeInterval) -> [HistoryProjectionTrack] {
         func point(_ date: Date, _ percent: Double) -> CGPoint {
             CGPoint(x: chart.minX + date.timeIntervalSince(start) / duration * chart.width,
                     y: chart.maxY - percent / 100 * chart.height)
@@ -539,9 +590,18 @@ struct PaceNavigation {
             case .runout: 0.0
             case .stop: evenPacePercent(at: projection.date)
             case .balance(let amount): amount
+            case .sustained(let balance, _): balance
             }
             var track = HistoryProjectionTrack(projection: projection, origin: origin, endpoint: point(projection.date, percent))
-            if projection.kind != .stop, let forecast, forecast.projectedRate != nil {
+            if case .sustained(_, let rate) = projection.kind, let hours = forecast?.hours {
+                let from = snapshot.fetchedAt
+                track.waypoints = hours.breaks.flatMap { [$0.start, $0.end] }
+                    .filter { from < $0 && $0 < projection.date }
+                    .map { date in
+                        let used = rate * hours.seconds(from: from, to: date) / 3600
+                        return point(date, snapshot.weeklyWindow.usageRemainingPercent - used)
+                    }
+            } else if projection.kind != .stop, let forecast, forecast.projectedRate != nil {
                 let from = snapshot.fetchedAt
                 var dates = forecast.hours.boundaries(from: from, to: projection.date)
                 let transition = from.addingTimeInterval(3600)

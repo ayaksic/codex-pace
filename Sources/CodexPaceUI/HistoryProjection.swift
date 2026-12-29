@@ -1,15 +1,19 @@
 import SwiftUI
 
 struct HistoryProjection: Equatable {
-    enum Kind: Equatable { case runout, stop, balance(Double) }
+    enum Kind: Equatable { case runout, stop, balance(Double), sustained(balance: Double, perHour: Double) }
     let kind: Kind
     let date: Date
 
     func description(at now: Date) -> String {
-        let title = switch kind {
-        case .runout: "Runout"
-        case .stop: "Stop until"
-        case .balance(let amount): "Projected \(amount.formatted(.number.precision(.fractionLength(1))))% left"
+        let title: String
+        switch kind {
+        case .runout: title = "Runout"
+        case .stop: title = "Stop until"
+        case .balance(let amount): title = "Projected \(amount.formatted(.number.precision(.fractionLength(1))))% left"
+        case .sustained(let balance, let rate):
+            let result = balance == 0 ? "Runout" : "≈\(balance.formatted(.number.precision(.fractionLength(1))))% left"
+            return "Sustained pace · \(rate.formatted(.number.precision(.fractionLength(0...2))))%/h · \(result) \(date.paceTimestamp)"
         }
         let stamp = date.paceTimestamp
         let remaining = Duration.seconds(max(0, floor(date.timeIntervalSince(now))))

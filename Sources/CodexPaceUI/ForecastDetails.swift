@@ -71,6 +71,11 @@ import SwiftUI
             } else {
                 Text(chart.outcome).font(.title3.bold())
             }
+            if let sustained = chart.sustained {
+                chart.sustainedSummary(sustained, scale: 1)
+                Text("The amber line continues your two-hour average through active hours. It appears after 10 minutes with at least 9% used in two hours and a gap of at least 5 points below the forecast.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             if chart.fresh, let stop = chart.stopUntil {
                 row("Pause until", stop.paceTimestamp + "  (" + countdown(stop) + ")")
             }

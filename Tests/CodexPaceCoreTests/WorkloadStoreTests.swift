@@ -39,6 +39,24 @@ private struct Fixture {
     }
 }
 
+@Test func sustainedPaceRestoresOnlyEarlierLocalPollsForThisAccount() async throws {
+    let fixture = try Fixture()
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    let store = fixture.store
+    try Data((fixture.header("fixture-owner") + fixture.event(3)).utf8).write(to: fixture.log)
+    let other = PaceSnapshot(weeklyWindow: fixture.snapshot(4).weeklyWindow,
+                             fetchedAt: fixture.start.addingTimeInterval(4), accountID: "another")
+    for sample in [fixture.snapshot(1), fixture.snapshot(2), other, fixture.snapshot(5.5)] {
+        _ = try await store.refresh(sample)
+    }
+    let reopened = fixture.store
+    let current = fixture.snapshot(10)
+    _ = try await reopened.refresh(current)
+    let polls = try await reopened.allowancePolls(before: current, since: fixture.snapshot(2).fetchedAt)
+    #expect(polls.map(\.date) == [fixture.snapshot(2).fetchedAt, fixture.snapshot(5.5).fetchedAt])
+    #expect(polls.allSatisfy { $0.remainingPercent == 0 && $0.matches(window: current.weeklyWindow) })
+}
+
 @Test func workloadRetainsExhaustedActivityAcrossRestartAndRemoval() async throws {
     let f = try Fixture()
     defer { try? FileManager.default.removeItem(at: f.root) }
