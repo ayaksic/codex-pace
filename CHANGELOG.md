@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.20.1 — 2026-12-29
+
+- The amber projection keeps its history when the reported weekly reset shifts by up to 60 seconds. A refill or account change still clears that history.
+- The age beside the refresh dial appears in seconds only when the last successful reading is more than a minute old.
+
 ## 3.20.0 — 2026-12-29
 
 - The main window opens at 2× and still resizes by dragging a corner. The View menu size toggle is gone. The menu bar popover stays compact.

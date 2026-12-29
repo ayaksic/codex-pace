@@ -230,12 +230,38 @@ func sustainedPaceKeepsHistoricalBoundaryFreshness(age: TimeInterval) {
     #expect(burst.projection(through: current, forecast: close) == nil)
 }
 
+@Test(arguments: [-61.0, -60.0, -4.0, 4.0, 60.0, 60.01])
+func sustainedPaceToleratesResetJitterInLiveAndRestoredPolls(offset: TimeInterval) {
+    let current = snapshot()
+    let forecast = blue(current)
+    let reference = polls().projection(through: current, forecast: forecast)
+    #expect(reference != nil)
+    let expected = abs(offset) <= 60 ? reference : nil
+    var live = SustainedUsage()
+    var earlier: [WeeklyUsageReading] = []
+    for minute in -130 ... -1 {
+        let date = noon.addingTimeInterval(Double(minute) * 60)
+        let used = 40 + Double(minute) / 10
+        // A single correction at the two-hour boundary exercises both retention and lookup.
+        let end = minute == -120 ? reset.addingTimeInterval(offset) : reset
+        live.record(snapshot(at: date, used: used, until: end))
+        earlier.append(WeeklyUsageReading(date: date, remainingPercent: 100 - used, resetsAt: end))
+    }
+    live.record(current)
+    var restored = SustainedUsage()
+    restored.record(current)
+    restored.restore(earlier, before: current)
+    #expect(live.projection(through: current, forecast: forecast) == expected)
+    #expect(restored.projection(through: current, forecast: forecast) == expected)
+}
+
 @Test func sustainedPaceDoesNotBridgeMissingDataRefillsAccountsOrWindowChanges() {
     let current = snapshot()
     for missing in [[-130], [-120, -121, -122], [-81, -80, -79, -78, -77], [-70, -71, -72], [-7, -6]] {
         #expect(polls(skipping: Set(missing)).projection(through: current, forecast: blue(current)) == nil)
     }
-    for changed in [snapshot(used: 20), snapshot(owner: "another"), snapshot(until: reset.addingTimeInterval(60))] {
+    for changed in [snapshot(used: 20, until: reset.addingTimeInterval(4)), snapshot(owner: "another"),
+                    snapshot(until: reset.addingTimeInterval(61))] {
         var usage = polls()
         usage.record(changed)
         #expect(usage.projection(through: changed, forecast: blue(changed)) == nil)

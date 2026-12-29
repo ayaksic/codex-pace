@@ -239,7 +239,7 @@ struct PaceNavigation {
     private func projectionSummary(size: CGFloat) -> some View {
         HStack(spacing: 7 * scale) {
             if !fresh {
-                freshness.label(compact: false)
+                freshness.warningLabel()
                     .fixedSize()
                     .frame(maxWidth: .infinity, alignment: .trailing)
             } else {

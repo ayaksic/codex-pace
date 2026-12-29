@@ -367,8 +367,10 @@ public struct PaceMenuView: View {
             }
             .fixedSize()
             HStack(spacing: gap) {
-                if let snapshot = model.snapshot, comparisonMode != .history || model.hasCurrentUsageReading {
-                    UsageFreshness(snapshot: snapshot, model: model).label(compact: true)
+                if let snapshot = model.snapshot {
+                    UsageFreshness(snapshot: snapshot, model: model).headerLabel(history: comparisonMode == .history)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .font(.system(size: 10 * displayScale))
                 }
                 RefreshDial(model: model, scale: displayScale, updates: updates)

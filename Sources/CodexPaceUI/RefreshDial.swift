@@ -4,6 +4,7 @@ import SwiftUI
 
 struct UsageFreshness {
     let age: String
+    let headerAge: String?
     let stale: Bool
     let retrying: Bool
     let help: String
@@ -16,6 +17,7 @@ struct UsageFreshness {
         case ..<86400: age = "\(seconds / 3600)h ago"
         default: age = "\(seconds / 86400)d ago"
         }
+        headerAge = seconds > 60 ? "\(seconds)s ago" : nil
         stale = !model.hasCurrentUsageReading
         retrying = stale && model.isRefreshing
         let timestamp = snapshot.fetchedAt.paceTimestamp(date: .abbreviated, time: .complete)
@@ -24,10 +26,30 @@ struct UsageFreshness {
 
     var summary: String { "Updated \(age)" + (retrying ? " · Retrying…" : "") }
 
-    func label(compact: Bool) -> some View {
+    @ViewBuilder
+    func headerLabel(history: Bool) -> some View {
+        if stale && !history {
+            HStack(spacing: 3) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                if let headerAge { Text(headerAge).monospacedDigit() }
+            }
+            .foregroundStyle(PaceColors.warning)
+            .help(help)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Usage out of date. " + summary)
+            .accessibilityHint(help)
+        } else if let headerAge {
+            Text(headerAge).monospacedDigit()
+                .foregroundStyle(PaceColors.secondary)
+                .help(help)
+                .accessibilityLabel("Updated " + headerAge)
+        }
+    }
+
+    func warningLabel() -> some View {
         HStack(spacing: 3) {
             if stale { Image(systemName: "exclamationmark.triangle.fill") }
-            Text(compact ? age : summary).monospacedDigit()
+            Text(summary).monospacedDigit()
         }
         .foregroundStyle(stale ? PaceColors.warning : PaceColors.secondary)
         .lineLimit(1)

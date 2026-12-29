@@ -116,6 +116,11 @@ struct SustainedUsage {
     private static let window: TimeInterval = 2 * 3600
     private static let confirmation: TimeInterval = 10 * 60
     private static let maximumConfirmationGap: TimeInterval = 150
+    // Only amber's local poll history tolerates corrections to the reported reset.
+    private static func sameReset(_ a: Date, _ b: Date) -> Bool {
+        abs(a.timeIntervalSince(b)) <= 60
+    }
+
     private static let boundaryFreshness: TimeInterval = 2 * 60
     // The first confirming poll can precede the ten-minute cutoff by a full gap.
     static let lookback = window + confirmation + maximumConfirmationGap + boundaryFreshness
@@ -149,7 +154,7 @@ struct SustainedUsage {
 
     private mutating func append(_ poll: WeeklyUsageReading) {
         if polls.last?.date == poll.date { polls.removeLast() }
-        if let last = polls.last, abs(last.resetsAt.timeIntervalSince(poll.resetsAt)) > 1
+        if let last = polls.last, !Self.sameReset(last.resetsAt, poll.resetsAt)
             || poll.remainingPercent > last.remainingPercent || poll.date.timeIntervalSince(last.date) > 5 * 60 {
             polls.removeAll()
         }
@@ -166,7 +171,7 @@ struct SustainedUsage {
 
     func projection(through snapshot: PaceSnapshot, forecast: ActiveForecast) -> SustainedPace? {
         guard accountID == snapshot.accountID, let last = polls.last, last.date == snapshot.fetchedAt,
-              last.matches(window: snapshot.weeklyWindow), forecast.projectedRate != nil else { return nil }
+              Self.sameReset(last.resetsAt, snapshot.weeklyWindow.resetsAt), forecast.projectedRate != nil else { return nil }
         let since = last.date.addingTimeInterval(-Self.confirmation)
         var latest: SustainedPace?
         var next = last.date
@@ -178,7 +183,7 @@ struct SustainedUsage {
             guard next.timeIntervalSince(poll.date) <= Self.maximumConfirmationGap,
                   let middle = boundary(at: hour, before: index),
                   let start = boundary(at: poll.date.addingTimeInterval(-Self.window), before: middle),
-                  polls[start].matches(window: snapshot.weeklyWindow) else { return nil }
+                  Self.sameReset(polls[start].resetsAt, snapshot.weeklyWindow.resetsAt) else { return nil }
             let used = polls[start].remainingPercent - poll.remainingPercent
             if poll.date == last.date {
                 guard let pace = SustainedPace(usedInTwoHours: used, reading: poll, forecast: forecast) else { return nil }
