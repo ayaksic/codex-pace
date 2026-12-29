@@ -344,3 +344,22 @@ private func observedHour(_ values: [Double], start: Date = evening, span: Doubl
     #expect(QuietScheduleView.weeklyTotal(quiet) == Duration.seconds(19 * 3600).formatted(.units(allowed: [.hours, .minutes], width: .narrow)))
     #expect(QuietScheduleView.weeklyTotal(.fixed) == Duration.seconds(1470 * 60).formatted(.units(allowed: [.hours, .minutes], width: .narrow)))
 }
+
+@Test func resetJitterDoesNotHideTheCurrentBalanceAge() {
+    let reset = anchor + 86400
+    let live = UsageWindow(usedPercent: 74, durationMinutes: 10080, resetsAt: reset)
+    for drift in [6.0, 60.0] {
+        let rows: [WeeklyUsageReading] = [
+            .init(date: anchor - 5400, remainingPercent: 42, resetsAt: reset),
+            .init(date: anchor - 5100, remainingPercent: 41, resetsAt: reset + drift),
+            .init(date: anchor - 400, remainingPercent: 27, resetsAt: reset + 1),
+            .init(date: anchor - 157, remainingPercent: 26, resetsAt: reset),
+            .init(date: anchor - 120, remainingPercent: 27, resetsAt: reset),
+            .init(date: anchor - 21, remainingPercent: 26, resetsAt: reset)
+        ]
+        let history = WeeklyUsageHistory(readings: rows)
+        let chart = HistoryComparison(history: history, window: live, asOf: anchor - 20)
+        #expect(chart.points == [rows[0], rows[2], rows[3], rows[5]])
+        #expect(chart.currentDuration(window: live, now: anchor) == "2m")
+    }
+}

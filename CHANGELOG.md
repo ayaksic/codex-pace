@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.20.3 — 2026-12-29
+
+- Fixed a bug that could hide how long the current balance had held in History. The history filter now tolerates weekly reset time corrections of up to 60 seconds while still rejecting stale balances.
+
 ## 3.20.2 — 2026-12-29
 
 - The third gauge now uses a linear scale from −25 to +25 percentage points. A gap of +0.4 points puts the needle 1.44° right of center.

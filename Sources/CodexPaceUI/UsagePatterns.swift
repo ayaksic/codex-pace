@@ -16,14 +16,16 @@ private extension WeeklyUsageHistory {
     /// Both local logs and merged packets arrive in time order. A resumed session
     /// may repeat an old balance. Reject it without manufacturing gap coverage.
     var acceptedReadings: [WeeklyUsageReading] {
+        // A small forward correction must not make subsequent on-time readings look
+        // like a prior week. Keep the anchor fixed so repeated shifts cannot accumulate.
+        let resetTolerance: TimeInterval = 60
         var reset = Date.distantPast
         var low = 100.0
         return readings.filter { point in
             guard (0...100).contains(point.remainingPercent), point.date <= point.resetsAt else { return false }
-            // Session timestamps for the same weekly reset can drift by several seconds.
             let shift = point.resetsAt.timeIntervalSince(reset)
-            guard shift >= -5 else { return false }
-            if shift > 5 {
+            guard shift >= -resetTolerance else { return false }
+            if shift > resetTolerance {
                 reset = point.resetsAt
                 low = 100
             }
