@@ -28,6 +28,8 @@ Adaptive uses up to 13 weeks of completed Eastern hours from the combined token 
 
 For each weekday and clock hour, Pace requires five matching dates. Each full week of age halves the vote weight. The overall activity frequency from the past 14 days contributes two additional votes when it has five observations. Below 50% weighted activity an hour is quiet. Ties stay active. The longest continuous stretch wins, including across midnight, with a two-hour minimum and ten-hour cap. Each Eastern calendar date uses its own weekday’s mask. A fully observed pattern with no qualifying stretch keeps all hours active.
 
+If your allowance drops twice during a learned quiet period, 10 to 30 minutes apart, Pace resumes active pacing at the second drop. This leaves the recurring schedule and planned idle time unchanged.
+
 Patterns shows each weekday’s quiet window and activity date count. **Overall** means there was insufficient weekday evidence and the 14-day schedule applies. **Default** means neither estimate was available, or workload data was missing or partial. Adaptive then excludes 3:00–6:30 AM Eastern daily. Allowance readings still determine spending weights and rates. The clock countdown always reports actual active time.
 
 ### Budgets and forecasts

@@ -195,7 +195,7 @@ struct ActiveHours {
         self.start = start
         self.deadline = deadline
         quiet = profile?.quiet ?? .fixed
-        let intervals = quiet.intervals(from: start, to: deadline)
+        let intervals = quiet.intervals(from: start, to: deadline).map { profile?.adjustedBreak($0) ?? $0 }
         breaks = intervals
         adaptive = profile.map { AdaptivePace(profile: $0, start: start, deadline: deadline, breaks: intervals) }
     }

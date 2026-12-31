@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.21.0 — 2026-12-31
+
+- Pace resumes active budgeting and forecasting early when your allowance drops twice 10 to 30 minutes apart during a learned quiet period. Future quiet periods and planned idle time stay unchanged.
+
 ## 3.20.3 — 2026-12-29
 
 - Fixed a bug that could hide how long the current balance had held in History. The history filter now tolerates weekly reset time corrections of up to 60 seconds while still rejecting stale balances.

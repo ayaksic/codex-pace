@@ -18,6 +18,22 @@ struct HourlyUsage: Sendable {
 
     let hours: [Hour]
     let quiet: QuietHours
+    private var drops = [DateInterval]()
+
+    // End only this occurrence, at the second confirmed drop. Keep the learned schedule intact.
+    func adjustedBreak(_ pause: DateInterval) -> DateInterval {
+        if !quiet.learned {
+            let day = UsagePatterns.eastern.component(.weekday, from: pause.start) - 1
+            guard !quiet.weekdays.isEmpty, quiet.weekdays[day].specific else { return pause }
+        }
+        let inside = drops.filter { $0.start >= pause.start && $0.end < pause.end }
+        for drop in inside {
+            if inside.contains(where: { (600...1800).contains(drop.end.timeIntervalSince($0.end)) }) {
+                return DateInterval(start: pause.start, end: drop.end)
+            }
+        }
+        return pause
+    }
 
     init(readings: [WeeklyUsageReading], asOf now: Date, quiet: QuietHours = .fixed) {
         self.quiet = quiet
@@ -47,6 +63,9 @@ struct HourlyUsage: Sendable {
             let change = max(0, low - point.remainingPercent)
             low = min(low, point.remainingPercent)
             guard span > 0 else { continue }
+            if change > 0, point.date >= now.addingTimeInterval(-7 * 86400) {
+                drops.append(DateInterval(start: prior.date, end: point.date))
+            }
             func add(_ key: Date, seconds: Double) {
                 guard seconds > 0, key >= cutoff, key < end else { return }
                 samples[key, default: Observation()].seconds += seconds

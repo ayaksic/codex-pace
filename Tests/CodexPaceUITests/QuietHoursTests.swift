@@ -151,3 +151,26 @@ private func routine(_ days: Int, quiet: (Int, Int) -> Bool) -> WorkloadHistory 
     let workload = WorkloadHistory(hours: hours, asOf: midnight)
     #expect(QuietHours.learn(workload, asOf: midnight).label == "2 AM–5 AM Eastern")
 }
+
+@Test func sustainedUseEndsOnlyTheObservedQuietPeriod() {
+    let start = midnight.addingTimeInterval(6 * 3600)
+    let now = start.addingTimeInterval(1800)
+    let deadline = start.addingTimeInterval(30 * 3600)
+    let schedule = QuietHours(start: 12, count: 10, learned: true)
+    func plan(_ balances: [Double], quiet: QuietHours = schedule) -> ActiveHours {
+        let readings = balances.enumerated().map { index, balance in
+            WeeklyUsageReading(date: start.addingTimeInterval(Double(index) * 300),
+                               remainingPercent: balance, resetsAt: deadline)
+        }
+        let profile = HourlyUsage(readings: readings, asOf: now, quiet: quiet)
+        return ActiveHours(start: start, deadline: deadline, profile: profile)
+    }
+
+    let active = plan([50, 49, 49, 48, 48, 48, 48])
+    #expect(active.breaks.map(\.duration) == [900, 18000])
+    #expect(active.seconds(from: now, to: now + 3600) == 3600)
+    #expect(active.units(from: now, to: now + 3600) > 0)
+    #expect(plan([50, 42, 42, 42]).breaks.first?.duration == 18000)
+    #expect(plan([50, 49, 48, 48]).breaks.first?.duration == 18000)
+    #expect(plan([50, 49, 49, 48], quiet: .fixed).breaks.first?.duration == 1800)
+}

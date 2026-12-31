@@ -300,7 +300,8 @@ struct PaceNavigation {
         }
         if let hours = forecast?.hours, hours.quiet.hasBreak {
             let end = snapshot.fetchedAt.addingTimeInterval(Double(plan.span) * 3600)
-            let breaks = hours.quiet.intervals(from: snapshot.fetchedAt, to: end)
+            let span = DateInterval(start: snapshot.fetchedAt, end: end)
+            let breaks = hours.breaks.compactMap { $0.intersection(with: span) }.filter { $0.duration > 0 }
             for pause in breaks {
                 lines.append("Quiet time from \(timestamp(pause.start)) to \(timestamp(pause.end)).")
             }
