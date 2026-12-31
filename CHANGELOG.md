@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.21.1 — 2026-12-31
+
+- History now aligns both runout times on the right. When Pause appears, it sits between the legend and the first runout time.
+
 ## 3.21.0 — 2026-12-31
 
 - Pace resumes active budgeting and forecasting early when your allowance drops twice 10 to 30 minutes apart during a learned quiet period. Future quiet periods and planned idle time stay unchanged.

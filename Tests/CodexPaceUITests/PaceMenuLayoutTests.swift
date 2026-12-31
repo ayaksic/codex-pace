@@ -671,13 +671,13 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
                 }
             }
             let runoutRows = try (88...102).filter { y in
-                try (235...340).contains { x in
+                try (360...440).contains { x in
                     let c = try color(x, y)
                     return c.redComponent - c.blueComponent > 0.5
                 }
             }
             #expect(Set(legendRows).intersection(runoutRows).count >= 4)
-            // Compare the two visible gaps around Runout, allowing for glyph bearings.
+            // Compare the two visible gaps around Pause, allowing for glyph bearings.
             let ink = try (13...452).filter { x in
                 try (88...102).contains { y in try color(x, y).brightnessComponent > 0.55 }
             }
@@ -687,11 +687,13 @@ func firstReadingFitsStartupWindowOnceUnlessUserAlreadyResized(manualResize: Boo
                     return c.redComponent - c.blueComponent > 0.5
                 }
             }
-            let first = try #require(orange.first)
-            let last = try #require(orange.last)
-            let legendEnd = try #require(ink.last { $0 < first - 3 })
-            let pauseStart = try #require(ink.first { $0 > last + 3 })
-            #expect(abs((first - legendEnd) - (pauseStart - last)) <= 3)
+            let runoutStart = try #require(orange.first)
+            #expect(try #require(orange.last) >= 450)
+            let beforeRunout = ink.prefix { $0 < runoutStart }
+            let pauseEnd = try #require(beforeRunout.last)
+            let gaps = zip(beforeRunout, beforeRunout.dropFirst()).map { $1 - $0 }
+            let legendToPause = try #require(gaps.max())
+            #expect(abs(legendToPause - (runoutStart - pauseEnd)) <= 3)
             // The reset line extends past the old plot edge at x = 286.
             let resetLine = try (300...310).contains { x in
                 try (120...220).allSatisfy { y in try color(x, y).brightnessComponent > 0.35 }

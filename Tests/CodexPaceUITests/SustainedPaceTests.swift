@@ -368,3 +368,42 @@ func sustainedPaceToleratesResetJitterInLiveAndRestoredPolls(offset: TimeInterva
     full.updateClock(at: now.addingTimeInterval(121))
     #expect(chart(full).sustained == nil)
 }
+
+@Test(arguments: [false, true]) @MainActor
+func historyLegendAlignsRunouts(showPause: Bool) throws {
+    let suite = "Legend.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let sample = snapshot(used: 88)
+    let model = PaceViewModel(snapshot: snapshot(at: noon - 3500, used: 82),
+                              now: noon, pollingEnabled: false, defaults: defaults)
+    model.applyFreshSnapshot(sample, now: noon)
+    let chart = WeeklyHistoryChart(history: nil, snapshot: sample, model: model, scale: 1,
+                                   stopUntil: showPause ? noon + 4500 : nil)
+    try #require(chart.runoutAt != nil)
+    let amber = try #require(pace(11, blue(sample), sample: sample))
+    let view = VStack(spacing: PaceMenuLayout.pairGap) {
+        chart.legend(sustained: amber)
+    }
+    .font(.system(size: PaceMenuLayout.historyLabelSize))
+    .frame(width: 440)
+    .environment(\.colorScheme, .dark)
+    .background(Color(white: 0.15))
+    let renderer = ImageRenderer(content: view)
+    renderer.scale = 3
+    let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+    if let directory = ProcessInfo.processInfo.environment["CODEX_PACE_RESIZE_RENDER_DIRECTORY"] {
+        try bitmap.representation(using: .png, properties: [:])?.write(to:
+            URL(fileURLWithPath: directory).appendingPathComponent("legend-\(showPause).png"))
+    }
+    #expect(bitmap.pixelsHigh <= 3 * 34)
+    for top in [0, bitmap.pixelsHigh / 2] {
+        let right = try (0..<bitmap.pixelsWide).reversed().first { x in
+            try (top..<(top + bitmap.pixelsHigh / 2)).contains { y in
+                let c = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB))
+                return c.redComponent - c.blueComponent > 0.5
+            }
+        }
+        #expect(try #require(right) >= bitmap.pixelsWide - 6)
+    }
+}

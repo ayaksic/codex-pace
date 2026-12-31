@@ -170,19 +170,7 @@ struct PaceNavigation {
     func dashboard<Countdowns: View>(showForecast: @escaping () -> Void,
                                      @ViewBuilder countdowns: () -> Countdowns) -> some View {
         VStack(spacing: PaceMenuLayout.pairGap * scale) {
-            ViewThatFits(in: .horizontal) {
-                summaryRow(size: 11)
-                summaryRow(size: PaceMenuLayout.historyLabelSize)
-                VStack(alignment: .trailing, spacing: PaceMenuLayout.pairGap * scale) {
-                    legendKeys.frame(maxWidth: .infinity, alignment: .leading)
-                    projectionSummary(size: 11)
-                }
-            }
-            .lineLimit(1)
-            if let sustained {
-                sustainedSummary(sustained, scale: scale, fontSize: 11 * scale)
-                    .font(.system(size: 11 * scale, weight: .medium))
-            }
+            legend(sustained: sustained)
             HStack(spacing: 5 * scale) {
                 plot
                     .contentShape(Rectangle())
@@ -202,6 +190,22 @@ struct PaceNavigation {
             }
         }
         .font(.system(size: PaceMenuLayout.historyLabelSize * scale))
+    }
+
+    @ViewBuilder func legend(sustained: SustainedPace?) -> some View {
+        ViewThatFits(in: .horizontal) {
+            summaryRow(size: 11)
+            summaryRow(size: PaceMenuLayout.historyLabelSize)
+            VStack(alignment: .trailing, spacing: PaceMenuLayout.pairGap * scale) {
+                legendKeys.frame(maxWidth: .infinity, alignment: .leading)
+                projectionSummary(size: 11)
+            }
+        }
+        .lineLimit(1)
+        if let sustained {
+            sustainedSummary(sustained, scale: scale, fontSize: 11 * scale)
+                .font(.system(size: 11 * scale, weight: .medium))
+        }
     }
 
     private func summaryRow(size: CGFloat) -> some View {
@@ -238,21 +242,22 @@ struct PaceNavigation {
 
     private func projectionSummary(size: CGFloat) -> some View {
         HStack(spacing: 7 * scale) {
-            if !fresh {
-                freshness.warningLabel()
-                    .fixedSize()
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-            } else {
-                Text(outcome).foregroundStyle(runoutAt == nil ? Color.primary : runoutColor)
-                    .fixedSize()
-                    .frame(maxWidth: .infinity, alignment: runoutAt == nil ? .trailing : .center)
-            }
             if fresh, let stopUntil {
                 let duration = Duration.seconds(max(0, stopUntil.timeIntervalSince(now))).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
                 Text("Pause \(duration)").foregroundStyle(PaceColors.secondary).fixedSize()
+                    .frame(maxWidth: .infinity)
                     .help("Pause until \(timestamp(stopUntil)) to return to target")
             }
+            if !fresh {
+                freshness.warningLabel().fixedSize()
+            } else {
+                Text(outcome)
+                    .foregroundStyle(runoutAt == nil ? Color.primary : runoutColor)
+                    .monospacedDigit()
+                    .fixedSize()
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
         .font(.system(size: size * scale, weight: .semibold))
     }
 
